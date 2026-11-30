@@ -3105,6 +3105,30 @@ def parse_external_playlist(url: str):
                             'cover_url': track_cover,
                             'language': t_lang
                         })
+
+                # Infer dominant language across playlist tracks when playlist title has no language tag (e.g. "Romance")
+                if not playlist_lang and tracks:
+                    lang_counts = {}
+                    for tr in tracks:
+                        l = (tr.get('language') or '').strip()
+                        if l:
+                            lang_counts[l] = lang_counts.get(l, 0) + 1
+                    total_tagged = sum(lang_counts.values())
+                    if total_tagged >= 3:
+                        top_lang, top_cnt = max(lang_counts.items(), key=lambda x: x[1])
+                        if (top_cnt / total_tagged) >= 0.6:
+                            for tr in tracks:
+                                if not tr.get('language'):
+                                    tr['language'] = top_lang
+                                else:
+                                    # If track language came only from a pan-Indian singer (no explicit tag in title/album), align with dominant playlist language
+                                    explicit_lang = detect_song_language(title=tr['title'], album=tr.get('album', ''), url=clean_url, playlist_name=name)
+                                    if not explicit_lang and tr['language'] != top_lang:
+                                        pan_indian_singers = ['armaan malik', 'shreya ghoshal', 'arijit singh', 'sonu nigam', 'sunidhi chauhan', 'kk', 'jubin nautiyal', 'palak muchhal']
+                                        art_l = (tr.get('artist') or '').lower()
+                                        if any(s in art_l for s in pan_indian_singers):
+                                            tr['language'] = top_lang
+
                 return {
                     'platform': 'Spotify',
                     'name': name,
