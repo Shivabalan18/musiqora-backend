@@ -2685,7 +2685,7 @@ def verify_song_details(target: dict, cand: dict) -> dict:
     title_verified = (sim >= 0.55 or t_norm in c_norm or c_norm in t_norm)
 
     # 3. Artist verification
-    art_verified = check_artists_match(t_artist, c_artist)
+    art_verified = check_artists_match(t_artist, c_artist) if t_artist else True
 
     # 4. Album / Movie verification
     alb_verified = True
@@ -2695,14 +2695,22 @@ def verify_song_details(target: dict, cand: dict) -> dict:
         t_alb_norm = normalize_music_str(clean_t_alb)
         c_alb_norm = normalize_music_str(clean_c_alb)
         if t_alb_norm and c_alb_norm:
-            alb_verified = (t_alb_norm in c_alb_norm or c_alb_norm in t_alb_norm or any(w in c_alb_norm for w in t_alb_norm.split() if len(w) > 3))
+            alb_verified = (
+                t_alb_norm == c_alb_norm
+                or t_alb_norm in c_alb_norm
+                or c_alb_norm in t_alb_norm
+                or any(w in c_alb_norm.split() for w in t_alb_norm.split() if len(w) > 3)
+            )
 
     # 5. Duration verification
     dur_verified = True
     if t_dur > 0 and c_dur > 0:
         dur_verified = (abs(t_dur - c_dur) <= 25)
 
-    all_passed = lang_verified and title_verified and (art_verified or alb_verified or dur_verified)
+    # Strict check: language, title, artist, and movie/album (when present) must all align
+    artist_ok = art_verified or (not t_artist)
+    album_ok = alb_verified or (not clean_t_alb) or (not clean_c_alb)
+    all_passed = lang_verified and title_verified and artist_ok and album_ok
     effective_lang = t_lang or c_lang or 'universal'
 
     return {
@@ -2763,8 +2771,13 @@ def calculate_match_score(target_title: str, target_artist: str, target_dur_s: i
         if f'({t_lang_clean})' in cand_title_lower or f'[{t_lang_clean}]' in cand_title_lower or f'{t_lang_clean} version' in cand_title_lower:
             score += 40.0
             
-    # Artist match with acronym awareness
-    if check_artists_match(target_artist, cand_artist):
+    # Artist match with acronym awareness + mismatch penalty
+    if target_artist and cand_artist:
+        if check_artists_match(target_artist, cand_artist):
+            score += 35.0
+        else:
+            score -= 65.0
+    elif check_artists_match(target_artist, cand_artist):
         score += 30.0
             
     # Duration match (within ±12s gives +25 boost, >60s difference is penalized)
@@ -2795,7 +2808,7 @@ def calculate_match_score(target_title: str, target_artist: str, target_dur_s: i
                 if overlap:
                     score += 25.0
                 else:
-                    score -= 40.0
+                    score -= 70.0
             
     return score
 
@@ -3351,10 +3364,18 @@ def resolve_track_to_song(t: dict):
             )
             scored.append((sc, cand, src))
         scored.sort(key=lambda x: x[0], reverse=True)
-        if scored[0][0] >= 30:
-            top_score, top_cand, top_src = scored[0]
+        for top_score, top_cand, top_src in scored:
+            if top_score < 55:
+                break
             res = dict(top_cand)
-            res['title'] = raw_title # Guarantee exact original title
+            verification = verify_song_details(t, res)
+            if not (verification['language_verified'] and verification['title_verified']):
+                continue
+            if raw_artist and not verification['artist_verified'] and not verification['album_verified']:
+                continue
+            if clean_movie and clean_album_name(res.get('album', '')) and not verification['album_verified']:
+                continue
+            res['title'] = raw_title  # Guarantee exact original title
             if raw_artist and not res.get('artist'):
                 res['artist'] = raw_artist
             if raw_album and (not res.get('album') or res.get('album') == 'Unknown Album'):
@@ -3363,9 +3384,6 @@ def resolve_track_to_song(t: dict):
                 res['cover_url'] = t['cover_url']
             res['resolution_source'] = 'Studio 320k' if top_src == 'jiosaavn' else 'YouTube Music HD'
             res['match_score'] = top_score
-
-            # Verify all details (Language, Title, Artist, Album, Duration)
-            verification = verify_song_details(t, res)
             res['language'] = verification['language']
             res['verified'] = verification['verified']
             res['verification'] = verification
