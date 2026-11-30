@@ -940,15 +940,30 @@ async def stream_youtube_song(video_id: str, request: Request):
 @app.get("/api/resolve/audio")
 def resolve_audio(title: str = "", artist: str = "", album: str = "", lang: str = "", query: str = ""):
     """Universal audio fallback resolver: Finds verified working stream on JioSaavn or YouTube Music."""
-    search_q = query.strip() or f"{title} {artist}".strip()
-    if not search_q:
-        raise HTTPException(status_code=400, detail="Missing query")
-
     target_lang = (lang or detect_song_language(title=title, artist=artist, album=album) or "").lower().strip()
+    search_queries = []
+    if query.strip():
+        search_queries.append(query.strip())
+    if title and album and target_lang:
+        search_queries.append(f"{title} {clean_album_name(album)} {target_lang}".strip())
+    if title and artist and target_lang:
+        search_queries.append(f"{title} {artist} {target_lang}".strip())
+    if title and album:
+        search_queries.append(f"{title} {clean_album_name(album)}".strip())
+    if title or artist:
+        search_queries.append(f"{title} {artist}".strip())
+    if not search_queries:
+        raise HTTPException(status_code=400, detail="Missing query")
 
     # 1. Try JioSaavn first and score candidates instead of blindly taking index 0
     try:
-        saavn_songs = online_search(search_q, n=6, type="songs")
+        saavn_songs = []
+        seen_ids = set()
+        for sq in search_queries[:3]:
+            for item in online_search(sq, n=5, type="songs"):
+                if item.get("id") and item["id"] not in seen_ids:
+                    seen_ids.add(item["id"])
+                    saavn_songs.append(item)
         scored = []
         for s in saavn_songs:
             if not s.get("stream_url"):
@@ -985,11 +1000,32 @@ def resolve_audio(title: str = "", artist: str = "", album: str = "", lang: str 
     except Exception as e:
         print("Saavn fallback search error:", e)
         
-    # 2. Try YouTube Music safety net
+    # 2. Try YouTube Music safety net (scored, not blind index 0)
     try:
-        yt_songs = search_youtube_music(search_q, limit=3)
+        yt_q = search_queries[0]
+        yt_songs = search_youtube_music(yt_q, limit=5)
         if yt_songs:
-            top = yt_songs[0]
+            if title:
+                yt_scored = []
+                for y in yt_songs:
+                    c_lang = (y.get("language") or detect_song_language(title=y.get("title", ""), artist=y.get("artist", ""), album=y.get("album", "")) or "").lower().strip()
+                    sc = calculate_match_score(
+                        target_title=title,
+                        target_artist=artist,
+                        target_dur_s=0,
+                        cand_title=y.get("title", ""),
+                        cand_artist=y.get("artist", ""),
+                        cand_dur_s=y.get("duration_seconds", 0),
+                        target_album=album,
+                        cand_album=y.get("album", ""),
+                        target_lang=target_lang,
+                        cand_lang=c_lang,
+                    )
+                    yt_scored.append((sc, y))
+                yt_scored.sort(key=lambda x: x[0], reverse=True)
+                top = yt_scored[0][1]
+            else:
+                top = yt_songs[0]
             return {
                 "found": True,
                 "source": "youtube",
