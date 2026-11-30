@@ -938,26 +938,50 @@ async def stream_youtube_song(video_id: str, request: Request):
     return RedirectResponse(url=f"/api/resolve/audio?query={urllib.parse.quote(video_id)}", status_code=307)
 
 @app.get("/api/resolve/audio")
-def resolve_audio(title: str = "", artist: str = "", query: str = ""):
-    """Universal audio fallback resolver: Finds working stream on JioSaavn or YouTube Music."""
+def resolve_audio(title: str = "", artist: str = "", album: str = "", lang: str = "", query: str = ""):
+    """Universal audio fallback resolver: Finds verified working stream on JioSaavn or YouTube Music."""
     search_q = query.strip() or f"{title} {artist}".strip()
     if not search_q:
         raise HTTPException(status_code=400, detail="Missing query")
-        
-    # 1. Try JioSaavn first for 320kbps studio stream
+
+    target_lang = (lang or detect_song_language(title=title, artist=artist, album=album) or "").lower().strip()
+
+    # 1. Try JioSaavn first and score candidates instead of blindly taking index 0
     try:
-        saavn_songs = online_search(search_q, n=3, type="songs")
+        saavn_songs = online_search(search_q, n=6, type="songs")
+        scored = []
         for s in saavn_songs:
-            if s.get("stream_url"):
-                return {
-                    "found": True,
-                    "source": "jiosaavn",
-                    "badge": "Studio 320k",
-                    "stream_url": s["stream_url"],
-                    "cover_url": s.get("cover_url", ""),
-                    "title": s.get("title", ""),
-                    "artist": s.get("artist", "")
-                }
+            if not s.get("stream_url"):
+                continue
+            if title:
+                c_lang = (s.get("language") or "").lower().strip()
+                sc = calculate_match_score(
+                    target_title=title,
+                    target_artist=artist,
+                    target_dur_s=0,
+                    cand_title=s.get("title", ""),
+                    cand_artist=s.get("artist", ""),
+                    cand_dur_s=s.get("duration_seconds", 0),
+                    target_album=album,
+                    cand_album=s.get("album", ""),
+                    target_lang=target_lang,
+                    cand_lang=c_lang,
+                )
+                scored.append((sc, s))
+            else:
+                scored.append((100.0, s))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        if scored and scored[0][0] >= 40:
+            s = scored[0][1]
+            return {
+                "found": True,
+                "source": "jiosaavn",
+                "badge": "Studio 320k",
+                "stream_url": s["stream_url"],
+                "cover_url": s.get("cover_url", ""),
+                "title": s.get("title", ""),
+                "artist": s.get("artist", "")
+            }
     except Exception as e:
         print("Saavn fallback search error:", e)
         
@@ -2610,7 +2634,7 @@ def detect_song_language(title: str = "", artist: str = "", album: str = "", url
     # 0. Check explicit language indicators in title/album/URL text first
     for lang, keywords in LANG_KEYWORDS.items():
         for kw in keywords:
-            pattern = r'(?:|_|-)' + re.escape(kw) + r'(?:|_|-)'
+            pattern = r'\b' + re.escape(kw) + r'\b'
             if re.search(pattern, combined):
                 return lang
 
@@ -2661,7 +2685,7 @@ def verify_song_details(target: dict, cand: dict) -> dict:
     t_artist = target.get('artist', '')
     t_album = target.get('album', '')
     t_dur = target.get('duration_seconds') or 0
-    t_lang = (target.get('language') or '').lower().strip()
+    t_lang = (target.get('language') or detect_song_language(title=t_title, artist=t_artist, album=t_album) or '').lower().strip()
 
     c_title = cand.get('title', '')
     c_artist = cand.get('artist', '')
@@ -2675,14 +2699,25 @@ def verify_song_details(target: dict, cand: dict) -> dict:
         lang_verified = (t_lang == c_lang)
     elif t_lang and not c_lang:
         other_langs = [l for l in ['tamil', 'telugu', 'hindi', 'malayalam', 'kannada', 'punjabi'] if l != t_lang]
-        has_conflict = any(re.search(r'(?:|_|-)' + re.escape(l) + r'(?:|_|-)', c_title.lower()) for l in other_langs)
+        cand_meta_text = f"{c_title} {c_album}".lower()
+        has_conflict = any(re.search(r'\b' + re.escape(l) + r'\b', cand_meta_text) for l in other_langs)
         lang_verified = not has_conflict
 
-    # 2. Title verification
-    t_norm = normalize_music_str(t_title)
-    c_norm = normalize_music_str(c_title)
+    # 2. Strict Title verification (prevents same-starting / prefix mismatches)
+    strip_tags = lambda s: re.sub(r'\(From\s+[^)]+\)|\[[^\]]+\]|\([^)]*\)', '', s or '', flags=re.I).strip()
+    t_norm = normalize_music_str(strip_tags(t_title) or t_title)
+    c_norm = normalize_music_str(strip_tags(c_title) or c_title)
     sim = difflib.SequenceMatcher(None, t_norm, c_norm).ratio()
-    title_verified = (sim >= 0.55 or t_norm in c_norm or c_norm in t_norm)
+    t_words = [w for w in t_norm.split() if len(w) > 1]
+    c_words = [w for w in c_norm.split() if len(w) > 1]
+    word_overlap = (len(set(t_words) & set(c_words)) / max(len(set(t_words)), 1)) if t_words else 0.0
+    title_verified = (
+        bool(t_norm)
+        and (
+            t_norm == c_norm
+            or (sim >= 0.78 and word_overlap >= 0.7)
+        )
+    )
 
     # 3. Artist verification
     art_verified = check_artists_match(t_artist, c_artist) if t_artist else True
@@ -2725,16 +2760,19 @@ def verify_song_details(target: dict, cand: dict) -> dict:
     }
 
 def calculate_match_score(target_title: str, target_artist: str, target_dur_s: int, cand_title: str, cand_artist: str, cand_dur_s: int, target_album: str = "", cand_album: str = "", target_lang: str = "", cand_lang: str = "") -> float:
-    t_norm = normalize_music_str(target_title)
-    c_norm = normalize_music_str(cand_title)
+    strip_tags = lambda s: re.sub(r'\(From\s+[^)]+\)|\[[^\]]+\]|\([^)]*\)', '', s or '', flags=re.I).strip()
+    t_norm = normalize_music_str(strip_tags(target_title) or target_title)
+    c_norm = normalize_music_str(strip_tags(cand_title) or cand_title)
     sim = difflib.SequenceMatcher(None, t_norm, c_norm).ratio()
     score = sim * 50.0
     
-    # Exact or prefix match
+    # Exact match vs prefix/same-starting rejection
     if t_norm == c_norm:
-        score += 35.0
-    elif c_norm.startswith(t_norm) or t_norm in c_norm:
+        score += 40.0
+    elif sim >= 0.78:
         score += 20.0
+    elif sim < 0.72:
+        score -= 80.0
         
     # STRICT ANTI-MASHUP RULE: "i dont want song1 x song2 songs"
     target_is_mashup = any(x in target_title.lower() for x in [' x ', 'mashup', 'remix'])
@@ -3420,7 +3458,7 @@ def resolve_track_to_song(t: dict):
         'duration': format_duration(dur_s) if dur_s else '3:30',
         'duration_seconds': dur_s or 210,
         'cover_url': t.get('cover_url') or f'/api/cover/resolve?title={urllib.parse.quote(raw_title)}&artist={urllib.parse.quote(raw_artist or "")}',
-        'stream_url': t.get('preview_url') or f'/api/resolve/audio?title={urllib.parse.quote(raw_title)}&artist={urllib.parse.quote(raw_artist)}',
+        'stream_url': t.get('preview_url') or f'/api/resolve/audio?title={urllib.parse.quote(raw_title)}&artist={urllib.parse.quote(raw_artist)}&album={urllib.parse.quote(raw_album)}&lang={urllib.parse.quote(target_lang)}',
         'badge': 'Studio HD',
         'source': 'imported',
         'language': effective_lang,
