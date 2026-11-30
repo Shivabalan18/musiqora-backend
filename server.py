@@ -1023,18 +1023,22 @@ def resolve_audio(title: str = "", artist: str = "", album: str = "", lang: str 
                     )
                     yt_scored.append((sc, y))
                 yt_scored.sort(key=lambda x: x[0], reverse=True)
-                top = yt_scored[0][1]
+                if yt_scored and yt_scored[0][0] >= 35:
+                    top = yt_scored[0][1]
+                else:
+                    top = None
             else:
                 top = yt_songs[0]
-            return {
-                "found": True,
-                "source": "youtube",
-                "badge": "YouTube HQ",
-                "stream_url": top["stream_url"],
-                "cover_url": top.get("cover_url", ""),
-                "title": top.get("title", ""),
-                "artist": top.get("artist", "")
-            }
+            if top:
+                return {
+                    "found": True,
+                    "source": "youtube",
+                    "badge": "YouTube HQ",
+                    "stream_url": top["stream_url"],
+                    "cover_url": top.get("cover_url", ""),
+                    "title": top.get("title", ""),
+                    "artist": top.get("artist", "")
+                }
     except Exception as e:
         logger.warning(f"YouTube fallback search error: {e}")
 
@@ -3394,15 +3398,15 @@ def resolve_track_to_song(t: dict):
     candidates = []
     seen_ids = set()
 
-    # 1. Search JioSaavn first for CD-quality 320kbps audio
-    for q in queries[:3]:
+    # 1. Search JioSaavn first for CD-quality 320kbps audio (includes movie query without lang)
+    for q in queries[:4]:
         try:
-            s_res = online_search(q, n=4, type='songs')
+            s_res = online_search(q, n=5, type='songs')
             for item in s_res:
                 if item.get('id') and item['id'] not in seen_ids:
                     seen_ids.add(item['id'])
                     candidates.append(('jiosaavn', item))
-            if len(candidates) >= 5:
+            if len(candidates) >= 8:
                 break
         except Exception:
             pass
@@ -3410,12 +3414,12 @@ def resolve_track_to_song(t: dict):
     # 2. Search YouTube Music for comprehensive catalog coverage
     for q in queries[:3]:
         try:
-            yt_res = search_youtube_music(q, limit=3)
+            yt_res = search_youtube_music(q, limit=4)
             for item in yt_res:
                 if item.get('id') and item['id'] not in seen_ids:
                     seen_ids.add(item['id'])
                     candidates.append(('yt', item))
-            if len(candidates) >= 8:
+            if len(candidates) >= 12:
                 break
         except Exception:
             pass
@@ -3436,6 +3440,8 @@ def resolve_track_to_song(t: dict):
                 target_lang=target_lang,
                 cand_lang=c_lang
             )
+            if src == 'jiosaavn' and target_lang and c_lang == target_lang:
+                sc += 25.0
             scored.append((sc, cand, src))
         scored.sort(key=lambda x: x[0], reverse=True)
         for top_score, top_cand, top_src in scored:
@@ -3463,19 +3469,25 @@ def resolve_track_to_song(t: dict):
             res['verification'] = verification
             return res
 
-    # 3. Search Apple iTunes official catalog as high-fidelity safety net
+    # 3. Search Apple iTunes official catalog as high-fidelity safety net (strictly verified)
     try:
-        it_res = search_itunes(f'{clean_search_title} {primary_artist}'.strip() or clean_search_title, limit=2)
-        if it_res:
-            res = dict(it_res[0])
+        it_res = search_itunes(f'{clean_search_title} {primary_artist}'.strip() or clean_search_title, limit=4)
+        for it_cand in (it_res or []):
+            res = dict(it_cand)
+            verification = verify_song_details(t, res)
+            if not (verification['language_verified'] and verification['title_verified']):
+                continue
+            if raw_artist and not verification['artist_verified'] and not verification['album_verified']:
+                continue
+            if clean_movie and clean_album_name(res.get('album', '')) and not verification['album_verified']:
+                continue
             res['title'] = raw_title
-            if raw_artist:
+            if raw_artist and not res.get('artist'):
                 res['artist'] = raw_artist
-            if raw_album:
+            if raw_album and not res.get('album'):
                 res['album'] = raw_album
             res['resolution_source'] = 'iTunes HD'
             res['match_score'] = 90
-            verification = verify_song_details(t, res)
             res['language'] = verification['language']
             res['verified'] = verification['verified']
             res['verification'] = verification
