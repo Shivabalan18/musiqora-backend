@@ -1,0 +1,3227 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Musiqora - Premium Music</title>
+  <meta name="description" content="Musiqora - Ad-free Indian & Global Music Streaming & 320 kbps Offline Downloads">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Musiqora">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=3.2.0">
+  <link rel="stylesheet" href="rooms.css?v=3.2.0">
+  <script>
+    (function () {
+      try {
+        var sess = localStorage.getItem('musiqora_user_session');
+        var isLogin = window.location.search.indexOf('login') !== -1 || window.location.hash.indexOf('login') !== -1;
+        var isGuest = sess && (sess.indexOf('"id":0') !== -1 || sess.indexOf('guest@musiqora.local') !== -1);
+        if (!sess || sess === 'null' || isGuest || isLogin) {
+          document.documentElement.classList.add('needs-auth');
+        }
+      } catch (e) { }
+    })();
+  </script>
+</head>
+
+<body>
+
+  <!-- Main Mobile App Shell Container -->
+  <main id="app-container">
+
+    <!-- Animated Floating Liquid Glass Orbs -->
+    <div class="liquid-orbs-container">
+      <div class="liquid-orb liquid-orb-1"></div>
+      <div class="liquid-orb liquid-orb-2"></div>
+      <div class="liquid-orb liquid-orb-3"></div>
+      <div class="liquid-orb liquid-orb-4"></div>
+    </div>
+
+    <!-- ================= FULLSCREEN DISCOVER / WELCOME GATEWAY (MATCHING SCREENSHOT) ================= -->
+    <section id="view-auth-onboarding" class="auth-gateway-screen discover-screen">
+      <div class="discover-container">
+        <!-- Close / Skip Button -->
+        <button type="button" id="btn-close-gate-auth" class="auth-gate-close-btn" aria-label="Skip to Home"
+          title="Continue to Home">✕</button>
+
+        <!-- Concentric Curved Lyrics Arcs in Soft White/Silver -->
+        <div class="discover-lyrics-container" aria-hidden="true">
+          <svg class="discover-lyrics-svg" viewBox="0 0 500 500" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <path id="lyricArcPath1" d="M 90,60 A 280,280 0 0,1 480,270" />
+              <path id="lyricArcPath2" d="M 120,95 A 245,245 0 0,1 450,280" />
+              <path id="lyricArcPath3" d="M 150,130 A 210,210 0 0,1 420,290" />
+              <path id="lyricArcPath4" d="M 180,165 A 175,175 0 0,1 390,300" />
+            </defs>
+            <text class="discover-lyric-text lyric-arc-1">
+              <textPath href="#lyricArcPath1">♫ We Dance Together Where Time Feels Frozen In Soft Silence</textPath>
+            </text>
+            <text class="discover-lyric-text lyric-arc-2">
+              <textPath href="#lyricArcPath2">♫ Heartbeats Whisper Secrets Gently Across The Endless Midnight Sky</textPath>
+            </text>
+            <text class="discover-lyric-text lyric-arc-3">
+              <textPath href="#lyricArcPath3">♫ Even as seasons change around us, I hold onto the tune reminding me you</textPath>
+            </text>
+            <text class="discover-lyric-text lyric-arc-4">
+              <textPath href="#lyricArcPath4">♫ When the night grows quiet, my heart searches softly for the melodies</textPath>
+            </text>
+          </svg>
+        </div>
+
+        <!-- Radial Photo Fan Wheel (Right Side) -->
+        <div class="discover-wheel-stage" id="discover-wheel-stage">
+          <svg class="discover-wheel-svg" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <clipPath id="wedgeClip1">
+                <path d="M 199.8 107.1 L 219.5 14.2 A 190 190 0 0 1 307.1 58.8 L 243.6 129.4 A 95 95 0 0 0 199.8 107.1 Z" />
+              </clipPath>
+              <clipPath id="wedgeClip2">
+                <path d="M 246.0 131.7 L 312.0 63.3 A 190 190 0 0 1 362.6 147.6 L 271.3 173.8 A 95 95 0 0 0 246.0 131.7 Z" />
+              </clipPath>
+              <clipPath id="wedgeClip3">
+                <path d="M 272.2 177.0 L 364.4 154.0 A 190 190 0 0 1 362.6 252.4 L 271.3 226.2 A 95 95 0 0 0 272.2 177.0 Z" />
+              </clipPath>
+              <clipPath id="wedgeClip4">
+                <path d="M 270.4 229.4 L 360.7 258.7 A 190 190 0 0 1 307.1 341.2 L 243.6 270.6 A 95 95 0 0 0 270.4 229.4 Z" />
+              </clipPath>
+              <clipPath id="wedgeClip5">
+                <path d="M 241.1 272.8 L 302.1 345.5 A 190 190 0 0 1 213.0 387.1 L 196.5 293.6 A 95 95 0 0 0 241.1 272.8 Z" />
+              </clipPath>
+            </defs>
+
+            <!-- Slice 1: Rocker in blue/magenta light -->
+            <image href="images/discover/artist1.jpg" clip-path="url(#wedgeClip1)" x="195" y="10" width="120" height="125" preserveAspectRatio="xMidYMid slice" />
+            <path class="wedge-border" d="M 199.8 107.1 L 219.5 14.2 A 190 190 0 0 1 307.1 58.8 L 243.6 129.4 A 95 95 0 0 0 199.8 107.1 Z" />
+
+            <!-- Slice 2: Vocalist with headphones & mic in studio -->
+            <image href="images/discover/artist2.jpg" clip-path="url(#wedgeClip2)" x="240" y="60" width="130" height="120" preserveAspectRatio="xMidYMid slice" />
+            <path class="wedge-border" d="M 246.0 131.7 L 312.0 63.3 A 190 190 0 0 1 362.6 147.6 L 271.3 173.8 A 95 95 0 0 0 246.0 131.7 Z" />
+
+            <!-- Slice 3: Moody indie vocalist singing at mic -->
+            <image href="images/discover/artist3.jpg" clip-path="url(#wedgeClip3)" x="265" y="150" width="110" height="110" preserveAspectRatio="xMidYMid slice" />
+            <path class="wedge-border" d="M 272.2 177.0 L 364.4 154.0 A 190 190 0 0 1 362.6 252.4 L 271.3 226.2 A 95 95 0 0 0 272.2 177.0 Z" />
+
+            <!-- Slice 4: Mustache singer with retro shades -->
+            <image href="images/discover/artist4.jpg" clip-path="url(#wedgeClip4)" x="238" y="225" width="130" height="125" preserveAspectRatio="xMidYMid slice" />
+            <path class="wedge-border" d="M 270.4 229.4 L 360.7 258.7 A 190 190 0 0 1 307.1 341.2 L 243.6 270.6 A 95 95 0 0 0 270.4 229.4 Z" />
+
+            <!-- Slice 5: Female folk acoustic artist -->
+            <image href="images/discover/artist5.jpg" clip-path="url(#wedgeClip5)" x="190" y="270" width="120" height="125" preserveAspectRatio="xMidYMid slice" />
+            <path class="wedge-border" d="M 241.1 272.8 L 302.1 345.5 A 190 190 0 0 1 213.0 387.1 L 196.5 293.6 A 95 95 0 0 0 241.1 272.8 Z" />
+          </svg>
+        </div>
+
+        <!-- Center-Left Discover Card Overlay -->
+        <div class="discover-card-overlay">
+          <!-- Animated Coral Equalizer Icon -->
+          <div class="discover-eq-badge">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+
+          <!-- Hero Heading -->
+          <h1 class="discover-hero-title">
+            <span class="discover-title-italic">Discover</span>
+            <span class="discover-title-coral">Music Made</span>
+            <span class="discover-title-bold">For You</span>
+          </h1>
+
+          <p class="discover-hero-subtitle">Enjoy personalized music every moment</p>
+
+          <!-- Carousel Dots -->
+          <div class="discover-carousel-dots">
+            <span class="discover-dot active"></span>
+            <span class="discover-dot"></span>
+            <span class="discover-dot"></span>
+          </div>
+        </div>
+
+        <!-- Bottom Action Capsule Bar (< Start ↗) -->
+        <div class="discover-bottom-bar-wrap">
+          <div class="discover-capsule-bar">
+            <button type="button" class="discover-capsule-nav-btn" id="btn-discover-prev" aria-label="Previous">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+            </button>
+            <span class="discover-capsule-start-text" id="btn-discover-start">Start</span>
+            <button type="button" class="discover-capsule-action-btn" id="btn-discover-launch" aria-label="Start Musiqora">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="7" y1="17" x2="17" y2="7"></line>
+                <polyline points="7 7 17 7 17 17"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Subtle Sign In / Google Option -->
+          <div class="discover-login-hint">
+            <button type="button" id="btn-gate-do-gmail" class="discover-text-action">
+              <span>Continue with Google / Gmail</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Hidden Compatibility Elements for background auth scripts -->
+        <div style="display: none !important;" aria-hidden="true">
+          <div id="gate-auth-alert"></div>
+          <div id="gate-accounts-list-container"><div id="gate-accounts-list"></div></div>
+          <div id="gate-gmail-manual-box">
+            <input type="text" id="gate-modal-gmail-input">
+            <button id="btn-gate-manual-submit"></button>
+            <input type="password" id="gate-modal-pwd-input">
+          </div>
+          <button id="btn-gate-toggle-manual"></button>
+          <button id="btn-gate-open-modal"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Viewport for Scrollable Pages -->
+    <div class="view-viewport" id="view-viewport">
+
+      <!-- ================= 1. HOME VIEW (MATCHING DESIGN SCREENSHOT) ================= -->
+      <section id="view-home" class="page-view active home-lux-view">
+        <div class="content-section home-lux-content">
+
+          <!-- Top Bar: Avatar + "Hi, Alexander" & Notification Bell -->
+          <div class="home-user-header-row">
+            <div class="home-user-profile-badge" id="btn-open-auth-modal" title="View Profile & Settings">
+              <div class="home-avatar-circle" id="auth-header-avatar">
+                <img id="home-avatar-img" class="home-avatar-img" src="images/discover/avatar_alexander.jpg" alt="User Profile">
+                <span id="auth-header-initial" style="display: none;">A</span>
+              </div>
+              <div class="home-user-greeting-box">
+                <span class="home-greeting-name" id="home-greeting-text">Hi, Alexander</span>
+                <span id="auth-header-username" style="display: none;">Alexander</span>
+              </div>
+            </div>
+
+            <div class="home-header-actions">
+              <button type="button" class="home-icon-circle-btn" id="btn-home-search-quick" title="Search" aria-label="Search">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+              </button>
+              <button type="button" class="home-icon-circle-btn" id="btn-home-notifications" title="Notifications" aria-label="Notifications">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Category Filter Pills: All | Popular | Trending | New Release -->
+          <div class="home-filter-pills-row" id="home-filter-pills-row">
+            <button type="button" class="cat-pill active" data-filter="all">All</button>
+            <button type="button" class="cat-pill" data-filter="popular">Popular</button>
+            <button type="button" class="cat-pill" data-filter="trending">Trending</button>
+            <button type="button" class="cat-pill" data-filter="new_release">New Release</button>
+          </div>
+
+          <!-- Section 1: "Top Trending" with large featured card -->
+          <div class="home-lux-section">
+            <div class="home-lux-section-header">
+              <h2 class="home-lux-title">Top Trending</h2>
+              <span class="home-lux-see-all" id="btn-see-all-trending">See All</span>
+            </div>
+
+            <div class="trending-showcase-container">
+              <div class="trending-featured-card" id="trending-featured-card">
+                <div class="trending-card-thumb-wrap">
+                  <img class="trending-card-thumb" id="trending-card-thumb" src="images/discover/trending_rockfest.jpg" alt="Fock fest 2025">
+                  <button type="button" class="trending-play-bubble-btn" id="btn-trending-play" aria-label="Play Top Trending">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                  </button>
+                </div>
+                <div class="trending-card-bottom-row">
+                  <div class="trending-card-text">
+                    <h3 class="trending-card-title" id="trending-card-title">Fock fest 2025</h3>
+                    <p class="trending-card-sub" id="trending-card-sub"><span class="music-note-glyph">♫</span> 15 Songs</p>
+                  </div>
+                  <button type="button" class="trending-heart-circle-btn" id="btn-trending-heart" aria-label="Like Playlist">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="#FF5A62">
+                      <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 2: "Top Playlists" with sleek frosted horizontal pill cards -->
+          <div class="home-lux-section" style="margin-top: 18px;">
+            <div class="home-lux-section-header">
+              <h2 class="home-lux-title">Top Playlists</h2>
+              <span class="home-lux-see-all" id="btn-see-all-playlists">See All</span>
+            </div>
+
+            <div class="top-playlists-list" id="top-playlists-list">
+              <!-- Item 1: Midnight Confessions -->
+              <div class="top-playlist-item" data-id="1080335349" data-title="Midnight Confessions">
+                <div class="top-pl-avatar-wrap">
+                  <img class="top-pl-avatar" src="images/discover/pl_midnight.jpg" alt="Midnight Confessions">
+                </div>
+                <div class="top-pl-info">
+                  <h4 class="top-pl-title">Midnight Confessions</h4>
+                  <p class="top-pl-sub">By Alexiao &nbsp;♫ 12 Songs</p>
+                </div>
+                <button type="button" class="top-pl-play-btn" aria-label="Play Midnight Confessions">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                </button>
+              </div>
+
+              <!-- Item 2: Starlit Reverie -->
+              <div class="top-playlist-item" data-id="903166403" data-title="Starlit Reverie">
+                <div class="top-pl-avatar-wrap">
+                  <img class="top-pl-avatar" src="images/discover/pl_starlit.jpg" alt="Starlit Reverie">
+                </div>
+                <div class="top-pl-info">
+                  <h4 class="top-pl-title">Starlit Reverie</h4>
+                  <p class="top-pl-sub">By Budiarti &nbsp;♫ 15 Songs</p>
+                </div>
+                <button type="button" class="top-pl-play-btn" aria-label="Play Starlit Reverie">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                </button>
+              </div>
+
+              <!-- Item 3: Acoustic Sunset -->
+              <div class="top-playlist-item" data-id="902306817" data-title="Acoustic Sunset">
+                <div class="top-pl-avatar-wrap">
+                  <img class="top-pl-avatar" src="images/discover/pl_acoustic.jpg" alt="Acoustic Sunset">
+                </div>
+                <div class="top-pl-info">
+                  <h4 class="top-pl-title">Acoustic Sunset</h4>
+                  <p class="top-pl-sub">By Luna Echo &nbsp;♫ 18 Songs</p>
+                </div>
+                <button type="button" class="top-pl-play-btn" aria-label="Play Acoustic Sunset">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Existing dynamic containers kept for full background script safety -->
+          <div id="quick-playlists-grid" style="display: none;"></div>
+          <div id="user-playlists-section" style="display: none;"><div id="user-playlists-scroll-row"></div></div>
+          <div id="recently-played-section" style="display: none;"><div id="recent-scroll-row"></div></div>
+          <div id="made-for-you-section" style="display: none;"><div id="daily-mixes-scroll-row"></div></div>
+          <div id="featured-playlists-shelf" style="display: none;"></div>
+          <h2 id="featured-shelf-title" style="display: none;"></h2>
+
+          <!-- Hidden elements container for background script safety -->
+          <div style="display: none !important;" aria-hidden="true">
+            <button id="btn-home-jam"></button>
+            <div id="home-taste-banner"><button id="btn-taste-banner-tune"></button></div>
+            <div id="spotlight-discovery-section">
+              <div id="spotlight-discovery-cards-row"></div>
+            </div>
+            <div id="time-context-section">
+              <h2 id="time-context-shelf-title"></h2>
+              <p id="time-context-shelf-subtitle"></p>
+              <button id="btn-play-time-context"></button>
+              <div id="time-context-scroll-row"></div>
+            </div>
+            <div id="taste-recommendations-section">
+              <h2 id="taste-shelf-title"></h2>
+              <p id="taste-shelf-subtitle"></p>
+              <button id="btn-taste-shelf-play-all"></button>
+              <div id="taste-reco-scroll-row"></div>
+            </div>
+            <div id="taste-moods-section">
+              <p id="taste-moods-shelf-subtitle"></p>
+              <div id="taste-mood-filter-chips"></div>
+              <div id="taste-mood-scroll-row"></div>
+            </div>
+            <div id="taste-artists-section">
+              <div id="taste-artists-scroll-row"></div>
+            </div>
+            <div id="home-recommendations-section">
+              <div id="home-reco-scroll-row"></div>
+            </div>
+            <div id="family-blends-section">
+              <div id="family-blends-scroll-row"></div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ================= 2. PLAYLIST VIEW ================= -->
+      <section id="view-playlist" class="playlist-view">
+        <div class="playlist-hero" id="playlist-hero">
+          <div class="hero-back-bar">
+            <button class="icon-btn" id="btn-playlist-back" aria-label="Go back">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="hero-artwork-wrap">
+            <div class="hero-artwork-inner">
+              <img id="playlist-hero-art" class="hero-artwork" src="icon.png" alt="Playlist Cover">
+            </div>
+          </div>
+
+          <h2 class="hero-title" id="playlist-hero-title">Playlist Title</h2>
+          <div class="hero-meta" id="playlist-hero-meta">
+            <span id="playlist-hero-stats">0 songs</span>
+          </div>
+
+          <div class="hero-actions-bar">
+            <div class="hero-actions-left">
+              <button class="icon-btn" id="btn-playlist-like" title="Add to favorites">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path
+                    d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+                </svg>
+              </button>
+              <button class="icon-btn" id="btn-playlist-download" title="Download entire playlist">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                  <path
+                    d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14l-4-4 1.41-1.41L11 13.17V7h2v6.17l2.59-2.58L17 12l-5 4z" />
+                </svg>
+              </button>
+              <button class="icon-btn" id="btn-playlist-shuffle" title="Play in order (Tap to shuffle)">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                  <path
+                    d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z" />
+                </svg>
+              </button>
+              <button class="icon-btn" id="btn-custom-pl-menu" title="Playlist options" style="display: none;">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                  <path
+                    d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" />
+                </svg>
+              </button>
+            </div>
+            <button class="hero-play-btn" id="btn-hero-play-all" title="Play in order (1, 2, 3...)">
+              <svg id="hero-play-icon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Real-Time Playlist Download Progress Banner -->
+          <div id="playlist-download-progress-bar" class="download-progress-banner" style="display: none;">
+            <div class="dl-progress-info">
+              <div class="dl-progress-title-row">
+                <span class="dl-pulse-dot"></span>
+                <span id="dl-progress-text">Downloading 1 of 12 songs...</span>
+              </div>
+              <span id="dl-progress-percent">8%</span>
+            </div>
+            <div class="dl-progress-track">
+              <div id="dl-progress-fill" class="dl-progress-fill" style="width: 8%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tracklist items container -->
+        <div class="tracklist-container" id="playlist-tracklist">
+          <!-- Tracks injected via JS -->
+        </div>
+
+        <!-- Spotify-Style Recommended Songs Section -->
+        <div class="playlist-recommendations-section" id="playlist-recommendations-section" style="display: none;">
+          <div class="reco-section-header">
+            <div>
+              <h3 class="reco-section-title">Recommended Songs</h3>
+              <p class="reco-section-subtitle" id="reco-section-subtitle">Based on what's in this playlist</p>
+            </div>
+            <button class="reco-refresh-btn" id="btn-refresh-recos" title="Refresh recommendations"
+              aria-label="Refresh recommendations">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
+              </svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+          <div class="reco-tracklist" id="playlist-reco-tracklist"></div>
+        </div>
+
+        <!-- Artist Discography / Albums Section -->
+        <div id="artist-discography-section" style="display: none; padding: 24px 16px 40px;">
+          <h3 class="search-subheading" style="margin-bottom: 14px;">Albums & Singles</h3>
+          <div id="artist-albums-grid" class="albums-shelf-grid"></div>
+        </div>
+      </section>
+
+      <!-- ================= 3. SPOTIFY SEARCH VIEW ================= -->
+      <section id="view-search" class="search-view search-lux-view">
+        <!-- Top App Bar: Back Button + "Search" Header -->
+        <div class="search-top-header">
+          <button type="button" class="search-back-btn" id="btn-search-back" aria-label="Go Back" title="Back to Home">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+            </svg>
+          </button>
+          <h1 class="search-main-title">Search</h1>
+          <div class="search-header-spacer"></div>
+        </div>
+
+        <!-- Offline Search Mode Status Tag -->
+        <div id="search-offline-status" class="search-offline-tag" style="display: none;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14l-4-4 1.41-1.41L11 13.17V7h2v6.17l2.59-2.58L17 12l-5 4z" />
+          </svg>
+          <span>Offline Mode • Browsing Downloaded Library</span>
+        </div>
+
+        <!-- Search Bar with Spotify Mobile Soft Keyboard Support & Voice Search -->
+        <form class="search-form-wrapper" id="search-form" action="javascript:void(0);" role="search">
+          <div class="search-input-box" id="search-box">
+            <svg class="search-lens-icon" viewBox="0 0 24 24">
+              <path
+                d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+            </svg>
+            <input type="search" id="input-search" placeholder="What do you want to listen to?" autocomplete="off"
+              autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" role="combobox"
+              aria-autocomplete="list" aria-expanded="false" aria-controls="search-autocomplete-panel">
+            <button type="button" id="btn-search-clear" class="search-clear-btn" aria-label="Clear search"
+              style="display: none;">✕</button>
+            <button type="button" id="btn-voice-search" class="voice-search-btn" aria-label="Voice Search"
+              title="Speak to search">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z" />
+              </svg>
+            </button>
+          </div>
+        </form>
+
+        <!-- Voice Search Listening Overlay -->
+        <div class="voice-search-indicator" id="voice-search-indicator">
+          <div class="voice-mic-pulse">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z" />
+            </svg>
+          </div>
+          <div class="voice-title">Listening...</div>
+          <div class="voice-sub" id="voice-transcript-preview">Say a song, artist, or movie title</div>
+          <button type="button" class="voice-cancel-btn" id="btn-cancel-voice">Cancel</button>
+        </div>
+
+        <!-- Instant Spotify Predictive Search Autocomplete Dropdown -->
+        <div id="search-autocomplete-panel" class="search-autocomplete-panel" role="listbox" style="display: none;">
+        </div>
+
+        <!-- Typo Correction / Did You Mean Banner -->
+        <div id="search-did-you-mean" class="search-did-you-mean" style="display: none;"></div>
+
+        <!-- Spotify Category Filter Chips -->
+        <div class="filter-chips search-filter-chips" id="search-filter-chips"
+          style="display: none; margin-bottom: 10px;">
+          <button class="chip active" data-search-filter="all">All</button>
+          <button class="chip" data-search-filter="songs">Songs</button>
+          <button class="chip" data-search-filter="youtube">YouTube Music</button>
+          <button class="chip" data-search-filter="artists">Artists</button>
+          <button class="chip" data-search-filter="albums">Albums</button>
+          <button class="chip" data-search-filter="playlists">Playlists</button>
+        </div>
+
+        <!-- Language Filter Chips -->
+        <div class="search-lang-chips" id="search-lang-chips"
+          style="display: flex; margin-bottom: 16px;">
+          <button class="lang-chip active" data-lang-filter="all">🌐 All</button>
+          <button class="lang-chip" data-lang-filter="english">English</button>
+          <button class="lang-chip" data-lang-filter="hindi">Hindi</button>
+          <button class="lang-chip" data-lang-filter="tamil">Tamil</button>
+          <button class="lang-chip" data-lang-filter="telugu">Telugu</button>
+          <button class="lang-chip" data-lang-filter="punjabi">Punjabi</button>
+          <button class="lang-chip" data-lang-filter="malayalam">Malayalam</button>
+          <button class="lang-chip" data-lang-filter="kannada">Kannada</button>
+        </div>
+
+        <!-- Trending Quick-Search Pills Section (Shows when search is empty) -->
+        <div id="search-trending-pills-section" class="search-trending-pills-section">
+          <div class="search-trending-header">
+            <span class="search-trending-title">🔥 Trending Searches</span>
+          </div>
+          <div class="search-trending-chips" id="search-trending-chips">
+            <button type="button" class="trending-chip" data-query="Fock fest 2025">Fock fest 2025</button>
+            <button type="button" class="trending-chip" data-query="Midnight Confessions">Midnight Confessions</button>
+            <button type="button" class="trending-chip" data-query="Starlit Reverie">Starlit Reverie</button>
+            <button type="button" class="trending-chip" data-query="Acoustic Sunset">Acoustic Sunset</button>
+            <button type="button" class="trending-chip" data-query="Anirudh Ravichander">Anirudh</button>
+            <button type="button" class="trending-chip" data-query="A.R. Rahman Hits">A.R. Rahman</button>
+            <button type="button" class="trending-chip" data-query="Trending Hits 2026">Trending Hits</button>
+            <button type="button" class="trending-chip" data-query="Arijit Singh Best Songs">Arijit Singh</button>
+            <button type="button" class="trending-chip" data-query="English Pop Top 50">Pop Hits</button>
+          </div>
+        </div>
+
+        <!-- Recent Searches Shelf (Spotify Recent History) -->
+        <div id="recent-searches-section" class="recent-searches-section" style="display: none;">
+          <div class="section-header-flex">
+            <h2 class="shelf-title">Recent searches</h2>
+            <button id="btn-clear-recent-searches" class="text-action-btn">Clear all</button>
+          </div>
+          <div id="recent-searches-list" class="recent-searches-list"></div>
+        </div>
+
+        <!-- Multi-Category Spotify Search Results Container -->
+        <div id="search-results-container" class="spotify-search-results" style="display: none;">
+
+          <!-- Spotify Top Result Card -->
+          <div id="search-top-result-wrapper" style="display: none; margin-bottom: 24px;">
+            <h3 class="search-subheading">Top result</h3>
+            <div id="search-top-result-card" class="top-result-card"></div>
+          </div>
+
+          <!-- Songs Shelf -->
+          <div id="search-songs-section" style="margin-bottom: 24px;">
+            <div class="section-header-flex">
+              <h3 class="search-subheading" id="search-songs-heading">Songs</h3>
+              <button id="btn-search-see-all-songs" class="text-action-btn" style="display: none;">See all</button>
+            </div>
+            <div id="search-results-list" class="tracklist-container"></div>
+            <div id="search-load-more-wrap" class="search-load-more-wrap" style="display: none; flex-direction: column; align-items: center; justify-content: center; width: 100%;">
+              <div id="search-infinite-sentinel" style="height: 2px; width: 100%; opacity: 0; pointer-events: none;"></div>
+              <div id="search-infinite-loading" style="display: none; align-items: center; justify-content: center; gap: 10px; padding: 18px 0; color: var(--text-subdued); font-size: 13px; font-weight: 600;">
+                <div class="search-mini-spinner"></div>
+                <span>Loading more tracks...</span>
+              </div>
+              <button type="button" id="btn-search-load-more" class="load-more-btn" style="display: none; margin: 12px auto;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+                </svg>
+                <span>Load more songs</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Artists Shelf -->
+          <div id="search-artists-section" style="margin-bottom: 24px; display: none;">
+            <div class="section-header-flex">
+              <h3 class="search-subheading">Artists</h3>
+            </div>
+            <div id="search-artists-grid" class="artists-shelf-grid"></div>
+          </div>
+
+          <!-- Albums Shelf -->
+          <div id="search-albums-section" style="margin-bottom: 24px; display: none;">
+            <div class="section-header-flex">
+              <h3 class="search-subheading">Albums</h3>
+            </div>
+            <div id="search-albums-grid" class="albums-shelf-grid"></div>
+          </div>
+
+          <!-- Playlists Shelf -->
+          <div id="search-playlists-section" style="margin-bottom: 24px; display: none;">
+            <div class="section-header-flex">
+              <h3 class="search-subheading">Playlists</h3>
+            </div>
+            <div id="search-playlists-grid" class="playlists-shelf-grid"></div>
+          </div>
+        </div>
+
+        <!-- Browse All / Spotify Explore Grid -->
+        <div id="browse-categories-section">
+          <h2 class="shelf-title" style="margin-bottom: 14px;">Browse all</h2>
+          <div class="genre-tiles-grid">
+            <div class="genre-tile" style="background: linear-gradient(135deg, #E13300, #8A1F00);"
+              data-query="Tamil Hits 2026">
+              <span>Tamil</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #148A08, #0B4E04);"
+              data-query="Anirudh Ravichander">
+              <span>Anirudh</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #E8115B, #8C0733);"
+              data-query="A.R. Rahman Hits">
+              <span>A.R. Rahman</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #8400E7, #480080);"
+              data-query="Bollywood Romantic Hits">
+              <span>Romance</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #1E3264, #0F1932);"
+              data-query="Ilaiyaraaja 80s 90s">
+              <span>Ilaiyaraaja</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #BC5900, #612E00);"
+              data-query="Arijit Singh Best Songs">
+              <span>Arijit Singh</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #006450, #00362B);"
+              data-query="Devotional Songs Tamil Hindi">
+              <span>Devotional</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #503750, #2B1D2B);"
+              data-query="English Pop Top 50">
+              <span>Pop</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #D84000, #732200);"
+              data-query="Telugu Top Hits 2026">
+              <span>Telugu</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #BA2525, #611313);"
+              data-query="Workout Energy Bass">
+              <span>Workout</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #0D723B, #073D20);"
+              data-query="Malayalam Melodies">
+              <span>Malayalam</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #7D4B32, #3E2519);"
+              data-query="Lo-Fi Chill Beats">
+              <span>Chill & Lo-Fi</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #E91429, #7D0B16);"
+              data-query="Party Dance Club Hits">
+              <span>Party</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #477D95, #24414E);"
+              data-query="Hip Hop Rap Hits">
+              <span>Hip-Hop</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #E66C2C, #783816);"
+              data-query="Punjabi Hits 2026">
+              <span>Punjabi</span>
+            </div>
+            <div class="genre-tile" style="background: linear-gradient(135deg, #595959, #292929);"
+              data-query="Classic Rock Legends">
+              <span>Rock</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 4. YOUR LIBRARY VIEW ================= -->
+      <section id="view-library" class="library-view">
+        <!-- Top App Bar: Profile S, "Your Library", Search Icon, Plus Icon -->
+        <div class="lib-top-header">
+          <div class="lib-header-left">
+            <div class="avatar lib-avatar-spotify" id="btn-lib-profile" title="Settings & Storage">
+              <span>S</span>
+              <span class="avatar-dot"></span>
+            </div>
+            <h1 class="greeting-title" style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.4px;">
+              Your Library</h1>
+          </div>
+          <div class="lib-header-actions">
+            <button class="icon-btn lib-action-btn" id="btn-open-jam" title="Family Wi-Fi Jam Session"
+              style="position: relative; color: #c084fc;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M7 2v11h3v9l7-12h-4l4-8z" />
+              </svg>
+              <span class="jam-active-dot"
+                style="display: none; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: #00FFA3; box-shadow: 0 0 6px #00FFA3;"></span>
+            </button>
+            <button class="icon-btn lib-action-btn" id="btn-lib-search" title="Search Library">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </button>
+            <button class="icon-btn lib-action-btn" id="btn-lib-add-playlist" title="Create Playlist">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline Library Search Bar (Expandable) -->
+        <div class="lib-search-box" id="lib-search-box" style="display: none;">
+          <svg class="lib-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+          </svg>
+          <input type="text" id="input-lib-search" placeholder="Find in your library" class="lib-search-input"
+            autocomplete="off">
+          <button class="lib-search-clear" id="btn-lib-search-clear" style="display: none;">✕</button>
+        </div>
+
+
+
+        <!-- Main Library Items Container (Renders Liked Songs + Playlists + Artists) -->
+        <div id="lib-custom-playlists-container" class="library-content-container list-layout"></div>
+
+        <!-- Floating Playlist Selection Action Bar -->
+        <div class="lib-selection-bar" id="lib-selection-bar" style="display: none;">
+          <div class="lib-selection-bar-content">
+            <div class="lib-selection-info">
+              <span class="lib-selection-count" id="lib-selection-count">0 selected</span>
+              <button class="lib-select-all-btn" id="btn-lib-select-all">Select all</button>
+            </div>
+            <div class="lib-selection-actions">
+              <button class="lib-selection-cancel-btn" id="btn-cancel-playlist-selection">Cancel</button>
+              <button class="lib-selection-delete-btn disabled" id="btn-delete-selected-playlists" disabled>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+                </svg>
+                <span id="lib-delete-btn-text">Delete</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active View Tracklist (When viewing song list inside a playlist/downloads) -->
+        <div id="library-tracks-list" class="tracklist-container" style="display: none;"></div>
+
+        <!-- Local Device Audio Scanner Section -->
+        <div id="lib-local-section" style="display: none;">
+          <div class="local-scanner-card">
+            <div class="local-card-left">
+              <div class="local-icon-circle">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                  <path
+                    d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-1 8h-3v3h-2v-3h-3v-2h3v-3h2v3h3v2z" />
+                </svg>
+              </div>
+              <div>
+                <div style="font-weight: 700; font-size: 15px; color: #fff;">Device Audio Files</div>
+                <div style="font-size: 12px; color: var(--text-subdued);" id="local-scanner-status">Scan your phone for
+                  MP3, M4A & FLAC files</div>
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <button class="scanner-btn" id="btn-scan-local">Scan Device</button>
+              <label class="scanner-btn-secondary" id="btn-import-local-label" title="Import from folder">
+                Import
+                <input type="file" id="input-local-files" multiple accept="audio/*" style="display: none;">
+              </label>
+            </div>
+          </div>
+          <div id="local-tracks-list" class="tracklist-container" style="padding: 0;"></div>
+        </div>
+      </section>
+
+      <!-- ================= FEATURE: ROOM DISCOVERY SCREEN ================= -->
+      <section id="view-rooms" class="rooms-view page-view">
+        <div class="rooms-hero-header">
+          <div class="rooms-hero-title-wrap">
+            <h1>Music Rooms</h1>
+            <p>Listen together in real-time with friends worldwide</p>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <button type="button" class="btn-rooms-search" id="btn-rooms-search" aria-label="Search Songs" title="Search Songs to Play in Rooms" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); color: #fff; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+              </svg>
+            </button>
+            <div class="rooms-live-indicator">
+              <span class="pulse-dot"></span>
+              <span>Live Social Audio</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Cards Grid -->
+        <div class="rooms-action-cards-grid">
+          <!-- 1. Create Room Card -->
+          <div class="room-action-card card-create-room" id="btn-open-create-room" onclick="window.musicRooms?.openCreateRoomModal?.()">
+            <div>
+              <div class="room-action-card-icon">✨</div>
+              <div class="room-action-card-title">Create a Music Room</div>
+              <div class="room-action-card-desc">Host your own live listening session with custom moods, DJ privileges, or a shared democratic queue.</div>
+            </div>
+            <div class="room-action-card-btn">
+              <span>Start Hosting</span>
+              <span>→</span>
+            </div>
+          </div>
+
+          <!-- 2. Fast Join with Code Card -->
+          <div class="room-action-card card-join-room">
+            <div>
+              <div class="room-action-card-icon">🔑</div>
+              <div class="room-action-card-title">Join with Invite Code</div>
+              <div class="room-action-card-desc">Got a code from a friend? Enter the 6-digit code or room ID to jump into their live room instantly.</div>
+              <div class="fast-join-wrap">
+                <input type="text" id="fast-join-code-input" class="fast-join-input" placeholder="e.g. 774012" maxlength="10">
+                <button type="button" id="btn-fast-join-room" class="fast-join-btn">Join</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= FEATURE: MAIN LISTENING ROOM INTERFACE ================= -->
+      <section id="view-active-room" class="active-room-view mood-chill">
+        <div class="room-ambient-glow"></div>
+
+        <!-- Top Header Navigation Bar -->
+        <header class="room-header-bar">
+          <div class="room-header-left">
+            <button class="btn-room-back" id="btn-room-leave" title="Leave Room">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M15 18l-6-6 6-6"/>
+              </svg>
+            </button>
+            <div class="room-header-info">
+              <h2>
+                <span id="room-current-title">Music Room</span>
+                <span class="room-code-tag" id="room-current-code" title="Click to copy code" onclick="window.musicRooms.copyRoomCode()">RM-000000</span>
+              </h2>
+              <div class="room-header-meta">
+                <span id="room-privacy-badge">🌐 Public</span>
+                <span>•</span>
+                <span id="room-mood-badge" style="padding: 2px 8px; border-radius: 12px; background: rgba(255,255,255,0.08);">🌙 CHILL</span>
+                <span>•</span>
+                <span id="room-member-count">1 online</span>
+              </div>
+            </div>
+          </div>
+          <div class="room-header-actions">
+            <button class="btn-room-pill accent-btn" id="btn-room-invite-friends">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="8.5" cy="7" r="4"></circle>
+                <line x1="20" y1="8" x2="20" y2="14"></line>
+                <line x1="23" y1="11" x2="17" y2="11"></line>
+              </svg>
+              <span>Invite</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Horizontal Members Bar -->
+        <div class="room-members-bar" id="room-members-row"></div>
+
+        <!-- Central Main Layout (Player Left, Queue & Chat Right) -->
+        <div class="room-main-layout">
+          <!-- Left Column: Synchronized Music Player Card -->
+          <div class="room-player-card">
+            <!-- Artwork Stage with Floating Reactions Canvas -->
+            <div class="room-artwork-stage">
+              <img id="room-player-artwork" class="room-artwork-img" src="icon.png" alt="Room Cover">
+              <canvas id="floating-reactions-canvas"></canvas>
+            </div>
+
+            <!-- Dynamic Audio Visualizer Canvas -->
+            <div class="room-visualizer-canvas-wrap">
+              <canvas id="room-visualizer-canvas"></canvas>
+            </div>
+
+            <!-- Title & Artist -->
+            <div class="room-track-title" id="room-player-title">Waiting for music...</div>
+            <div class="room-track-artist" id="room-player-artist">Join or queue a track</div>
+
+            <!-- Synchronized Scrubber -->
+            <div class="room-progress-container">
+              <div class="room-progress-bar-wrap" id="room-progress-bar-wrap">
+                <div class="room-progress-fill" id="room-progress-fill"></div>
+              </div>
+              <div class="room-time-row">
+                <span id="room-time-elapsed">0:00</span>
+                <span id="room-time-total">3:30</span>
+              </div>
+            </div>
+
+            <!-- Playback Controls Row -->
+            <div class="room-controls-row">
+              <button class="btn-room-ctrl" id="btn-room-like" title="Like Song">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="room-like-icon">
+                  <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                </svg>
+              </button>
+              <button class="btn-room-ctrl" id="btn-room-prev" title="Previous Song">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
+                </svg>
+              </button>
+              <button class="btn-room-ctrl btn-room-play" id="btn-room-play-pause" title="Play/Pause">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" style="margin-left: 3px;">
+                  <path d="M8 5v14l11-7z"/>
+                </svg>
+              </button>
+              <button class="btn-room-ctrl" id="btn-room-next" title="Skip to Next Song">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
+                </svg>
+              </button>
+              <button class="btn-room-ctrl" id="btn-room-quick-add" title="Search & Add to Queue">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <path d="M12 5v14M5 12h14"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Right Column: Shared Queue & Live Room Chat Tabs -->
+          <div class="room-sidebar-card">
+            <div class="room-tabs-nav">
+              <button type="button" class="room-tab-btn active" id="room-tab-btn-queue">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/>
+                </svg>
+                <span>Shared Queue</span>
+              </button>
+              <button type="button" class="room-tab-btn" id="room-tab-btn-chat">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>
+                <span>Live Chat</span>
+              </button>
+            </div>
+
+            <!-- Tab 1: Shared Queue Content -->
+            <div class="room-tab-content-area active" id="room-tab-content-queue">
+              <div class="vote-skip-bar">
+                <span class="vote-skip-text" id="vote-skip-count-text">0/1 votes to skip</span>
+                <button type="button" class="btn-vote-skip" id="btn-room-vote-skip">Vote to Skip</button>
+              </div>
+              <div class="queue-header-actions">
+                <span style="font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.7);">Upcoming Tracks</span>
+                <button type="button" class="btn-room-pill" style="padding: 5px 12px; font-size: 11.5px;" onclick="window.musicRooms.promptAddSongToRoomQueue()">+ Add Song</button>
+              </div>
+              <div class="queue-items-list" id="room-queue-list"></div>
+            </div>
+
+            <!-- Tab 2: Live Room Chat Content -->
+            <div class="room-tab-content-area" id="room-tab-content-chat">
+              <div class="chat-messages-stream" id="room-chat-stream"></div>
+              <div class="chat-input-bar">
+                <input type="text" id="room-chat-input" class="chat-input-field" placeholder="Chat with room or share vibes..." autocomplete="off">
+                <button type="button" id="btn-room-chat-send" class="btn-chat-send">Send</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- ================= FLOATING QUICK AUDIO PREVIEW BAR ================= -->
+    <div id="floating-audio-preview-bar" class="floating-preview-bar" style="display: none;">
+      <div class="preview-bar-left">
+        <div class="preview-pulse-dot"></div>
+        <img id="preview-bar-thumb" src="icon.png" alt="Preview">
+        <div class="preview-bar-info">
+          <div class="preview-bar-label">🎧 30s Quick Preview</div>
+          <div id="preview-bar-title" class="preview-bar-title">Song Title</div>
+        </div>
+      </div>
+      <div class="preview-bar-center">
+        <div class="preview-progress-track">
+          <div id="preview-progress-fill" class="preview-progress-fill"></div>
+        </div>
+        <span id="preview-timer-text" class="preview-timer-text">0:30</span>
+      </div>
+      <div class="preview-bar-actions">
+        <button id="btn-preview-play-full" class="preview-action-btn primary" title="Play Full Track">▶ Full</button>
+        <button id="btn-preview-queue-next" class="preview-action-btn" title="Play Next">⏭️ Next</button>
+        <button id="btn-preview-stop" class="preview-action-btn close" title="Stop Preview">✕</button>
+      </div>
+    </div>
+
+    <!-- ================= FLOATING MINI PLAYER ================= -->
+    <div class="mini-player-bar" id="mini-player">
+      <div class="mini-player-progress-track" id="mini-progress-track" title="Tap or drag to adjust time"
+        aria-label="Seek time">
+        <div class="mini-player-progress-line" id="mini-progress-line"></div>
+      </div>
+      <img src="icon.png" class="mini-thumb" id="mini-thumb" alt="Track Artwork">
+      <div class="mini-meta">
+        <div class="mini-title" id="mini-title">Select a track</div>
+        <div class="mini-artist" id="mini-artist">Musiqora</div>
+      </div>
+      <div class="mini-controls">
+        <button class="mini-btn track-download-btn" id="btn-mini-download" aria-label="Download song"
+          title="Download for offline">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14l-4-4 1.41-1.41L11 13.17V7h2v6.17l2.59-2.58L17 12l-5 4z" />
+          </svg>
+        </button>
+        <button class="mini-btn mini-heart-btn" id="btn-mini-like" aria-label="Like song">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path
+              d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+          </svg>
+        </button>
+        <button class="mini-btn" id="btn-mini-play-pause" aria-label="Play or Pause">
+          <svg id="mini-play-icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- ================= FLOATING CAPSULE NAVIGATION DOCK (MATCHING SCREENSHOT) ================= -->
+    <nav class="bottom-nav-bar floating-dock" id="bottom-nav">
+      <div class="nav-tab active" id="nav-tab-home" data-target="home">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
+        </svg>
+        <span>Home</span>
+      </div>
+      <div class="nav-tab" id="nav-tab-rooms" data-target="rooms" title="Rooms & Jam">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
+        </svg>
+        <span>Rooms</span>
+      </div>
+      <div class="nav-tab" id="nav-tab-library" data-target="library" title="Your Library">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+        </svg>
+        <span>Library</span>
+      </div>
+      <div class="nav-tab" id="nav-tab-profile" data-target="profile" title="Profile & Account">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+        </svg>
+        <span>Profile</span>
+      </div>
+      <!-- Backward compatibility hidden tabs -->
+      <div class="nav-tab" id="nav-tab-search" data-target="search" style="display: none !important;">
+        <span>Search</span>
+      </div>
+      <div class="nav-tab" id="nav-tab-create" data-target="create" style="display: none !important;">
+        <span>Create</span>
+      </div>
+    </nav>
+
+    <!-- ================= FULL SCREEN NOW PLAYING SHEET (NEW VINYL DIAL & WAVEFORM GLASS UI) ================= -->
+    <div class="now-playing-sheet" id="now-playing-sheet">
+      <!-- Ambient Visual Background Glow & Vignette -->
+      <div class="sheet-ambient-backdrop" id="sheet-artwork-glow"></div>
+      <div class="sheet-cinematic-vignette"></div>
+
+      <!-- Sheet Top Bar Navigation: Circular Back, "Playing", Circular More -->
+      <div class="sheet-top-bar">
+        <button class="sheet-nav-circle-btn" id="btn-sheet-collapse" aria-label="Minimize player">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
+        <div class="sheet-header-title">Playing</div>
+        <button class="sheet-nav-circle-btn" id="btn-sheet-more" aria-label="More options" title="More options">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="12" cy="5" r="2" />
+            <circle cx="12" cy="12" r="2" />
+            <circle cx="12" cy="19" r="2" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Upper-Center Vinyl Disc & Surrounding Dial Gauge -->
+      <div class="sheet-disc-stage" id="sheet-disc-stage">
+        <!-- Circular Dial Gauge & Volume/Arc Scrubber -->
+        <div class="sheet-dial-container" id="sheet-dial-container">
+          <svg class="sheet-dial-svg" id="sheet-dial-svg" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <linearGradient id="dialCoralGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FF5A62" />
+                <stop offset="100%" stop-color="#E53935" />
+              </linearGradient>
+              <filter id="dialKnobGlow" x="-50%" y="-50%" width="200%" height="200%">
+                <feDropShadow dx="0" dy="0" stdDeviation="3.5" flood-color="#FF5A62" flood-opacity="0.9" />
+                <feDropShadow dx="0" dy="0" stdDeviation="7" flood-color="#D32F2F" flood-opacity="0.6" />
+              </filter>
+            </defs>
+            <!-- Dotted outer tick marks ring -->
+            <circle class="dial-dots-ring" cx="150" cy="150" r="138" />
+            <!-- Inactive track background centered between CD disc and dotted ring (R=112) -->
+            <path class="dial-arc-bg" d="M 40.4 173.3 A 112 112 0 0 0 259.6 173.3" />
+            <!-- Active glowing coral progress arc -->
+            <path class="dial-arc-progress" id="dial-arc-progress" d="M 40.4 173.3 A 112 112 0 0 0 259.6 173.3" />
+            <!-- Dial Thumb Knob -->
+            <circle class="dial-arc-knob" id="dial-arc-knob" cx="150" cy="262" r="7.5" filter="url(#dialKnobGlow)" />
+          </svg>
+
+          <!-- Left & Right Speaker Icons placed right at the ends of the bar -->
+          <button class="dial-speaker-btn dial-speaker-left" id="btn-dial-vol-down" title="Mute Volume"
+            aria-label="Mute Volume">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7 9v6h4l5 5V4L11 9H7z" />
+            </svg>
+          </button>
+          <button class="dial-speaker-btn dial-speaker-right" id="btn-dial-vol-up" title="Max Volume"
+            aria-label="Max Volume">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- The Vinyl Circular Disc Album Artwork -->
+        <div class="sheet-disc-wrap" id="sheet-disc-wrap">
+          <img id="sheet-artwork" class="sheet-disc-img" src="icon.png" alt="Album Art">
+          <div class="sheet-disc-glow-ring"></div>
+        </div>
+        <!-- Acoustic Beat Waves radiating outward to the beat -->
+        <div class="sheet-beat-ripple sheet-beat-ripple-1"></div>
+        <div class="sheet-beat-ripple sheet-beat-ripple-2"></div>
+      </div>
+
+      <!-- Bottom Floating Frosted Glass Card -->
+      <div class="glass-player-card" id="glass-player-card">
+        <!-- Metadata Row: By Artist, Song Title, Heart Button -->
+        <div class="card-meta-row">
+          <div class="card-text-block">
+            <div class="card-artist" id="sheet-artist-card">By Unknown</div>
+            <div class="card-title" id="sheet-title-card">Song Title</div>
+          </div>
+          <button class="card-heart-btn" id="btn-sheet-like" aria-label="Like song">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path
+                d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Interactive Dynamic Audio Waveform Visualizer & Seek -->
+        <div class="card-waveform-section">
+          <div class="waveform-container" id="waveform-container" title="Drag along the waveform to seek song position"></div>
+          <div class="card-time-row">
+            <span class="card-time-text" id="time-current">0:00</span>
+            <span class="card-time-text" id="time-duration">0:00</span>
+          </div>
+        </div>
+
+        <!-- Playback Controls Row: |< , ↺ 10 , [Play/Pause] , 10 ↻ , >| -->
+        <div class="card-controls-row">
+          <button class="card-ctrl-btn" id="btn-ctrl-prev" aria-label="Previous track" title="Previous">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
+            </svg>
+          </button>
+
+          <button class="card-ctrl-btn" id="btn-ctrl-rw10" aria-label="Rewind 10 seconds" title="Rewind 10 seconds">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 4a8 8 0 1 0 7.8 6.2" />
+              <polyline points="12 1 12 5 8 5" />
+              <text x="12" y="14.8" text-anchor="middle" font-size="7.5" font-weight="800" fill="currentColor"
+                stroke="none">10</text>
+            </svg>
+          </button>
+
+          <button class="card-play-btn glass-play-pause-btn" id="btn-ctrl-play-pause" aria-label="Play or Pause">
+            <svg id="sheet-play-icon" width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </button>
+
+          <button class="card-ctrl-btn" id="btn-ctrl-ff10" aria-label="Fast forward 10 seconds"
+            title="Forward 10 seconds">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 4a8 8 0 1 1-7.8 6.2" />
+              <polyline points="12 1 12 5 16 5" />
+              <text x="12" y="14.8" text-anchor="middle" font-size="7.5" font-weight="800" fill="currentColor"
+                stroke="none">10</text>
+            </svg>
+          </button>
+
+          <button class="card-ctrl-btn" id="btn-ctrl-next" aria-label="Next track" title="Next">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Live Synchronized Lyrics Strip on Now Playing Page -->
+        <div class="sheet-lyrics-live-strip" id="sheet-lyrics-preview-card" role="button" tabindex="0" title="Tap to open full-screen karaoke lyrics">
+          <div class="lyrics-strip-header">
+            <span class="lyrics-strip-badge">🎤 LYRICS</span>
+            <span class="lyrics-strip-expand">Full Screen ↗</span>
+          </div>
+          <div class="lyrics-strip-curr" id="lyrics-prev-curr">Tap to open synchronized lyrics</div>
+          <div class="lyrics-strip-next" id="lyrics-prev-next"></div>
+        </div>
+      </div>
+
+      <!-- Home bar indicator -->
+      <div class="sheet-home-indicator"></div>
+
+      <!-- Hidden elements for complete backward compatibility with app.js selectors -->
+      <div style="display: none;" aria-hidden="true">
+        <input type="range" class="scrub-slider" id="scrub-slider" min="0" max="100" value="0" step="0.1">
+        <div id="sheet-drag-handle"></div>
+        <div id="sheet-title"></div>
+        <div id="sheet-artist"></div>
+        <div id="sheet-playlist-name"></div>
+        <div id="sheet-header-title"></div>
+        <div id="sheet-header-subtitle"></div>
+        <div id="sheet-artwork-container"></div>
+        <button id="btn-sheet-jam"></button>
+        <button id="btn-sheet-carmode"></button>
+        <button id="btn-sheet-download"></button>
+        <button id="btn-ctrl-loop"></button>
+        <button id="btn-ctrl-shuffle"></button>
+        <button id="btn-ctrl-repeat"></button>
+        <button id="btn-sheet-sleep-timer"></button>
+        <span id="sheet-timer-badge"></span>
+        <button id="btn-tool-queue"></button>
+        <span id="queue-badge-count"></span>
+
+      </div>
+    </div>
+
+    <!-- ================= FULL SCREEN CAR DRIVING MODE ================= -->
+    <div class="view-car-mode" id="view-car-mode">
+      <div class="car-mode-top">
+        <button type="button" class="car-mode-exit-btn" id="btn-exit-car-mode">✕ Exit Car Mode</button>
+        <div class="car-mode-badge">
+          <span>🚗</span> CAR DRIVING MODE
+        </div>
+      </div>
+
+      <div class="car-mode-center" id="car-mode-touch-zone">
+        <img id="car-mode-artwork" class="car-mode-artwork" src="icon.png" alt="Cover">
+        <div class="car-mode-title" id="car-mode-title">Song Title</div>
+        <div class="car-mode-artist" id="car-mode-artist">Artist</div>
+        <div class="car-mode-gesture-hint">Tap anywhere to Play/Pause • Swipe to skip</div>
+
+        <div class="car-mode-controls">
+          <button type="button" class="car-mode-btn-prev" id="btn-car-prev" aria-label="Previous">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
+            </svg>
+          </button>
+          <button type="button" class="car-mode-btn-play" id="btn-car-play-pause" aria-label="Play/Pause">
+            <svg id="car-play-icon" width="44" height="44" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </button>
+          <button type="button" class="car-mode-btn-next" id="btn-car-next" aria-label="Next">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="car-mode-bottom-actions">
+        <button type="button" class="car-mode-action-btn" id="btn-car-like">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path
+              d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+          </svg>
+          <span>Like</span>
+        </button>
+        <button type="button" class="car-mode-action-btn" id="btn-car-voice">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z" />
+          </svg>
+          <span>Voice Search</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ================= SLEEP TIMER POPUP MODAL ================= -->
+    <div class="popup-sheet-overlay" id="modal-sleep-timer">
+      <div class="popup-sheet-content">
+        <div class="sheet-drag-handle" style="cursor: pointer;" title="Close"
+          onclick="if(window.app && window.app.closeModal){ window.app.closeModal(document.getElementById('modal-sleep-timer')); }">
+        </div>
+        <div class="popup-sheet-title">Stop audio in</div>
+        <div id="sleep-timer-status" class="sleep-timer-status-banner" style="display: none;"></div>
+        <div class="sheet-options-list" id="sleep-timer-options-list">
+          <div class="sheet-option-item" data-timer="0">Turn off timer</div>
+          <div class="sheet-option-item" data-timer="15">15 minutes</div>
+          <div class="sheet-option-item" data-timer="30">30 minutes</div>
+          <div class="sheet-option-item" data-timer="45">45 minutes</div>
+          <div class="sheet-option-item" data-timer="60">1 hour</div>
+          <div class="sheet-option-item" data-timer="90">1 hour 30 minutes</div>
+          <div class="sheet-option-item" data-timer="120">2 hours</div>
+          <div class="sheet-option-item" data-timer="track">End of this track</div>
+          <div class="sheet-option-item modal-cancel-item" data-timer="close"
+            style="text-align: center; justify-content: center; color: var(--text-subdued); margin-top: 8px; border-color: rgba(255, 255, 255, 0.08); font-weight: 600;">
+            Cancel</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= AUDIO STUDIO & PLAYBACK SETTINGS MODAL ================= -->
+    <div class="popup-sheet-overlay" id="modal-equalizer">
+      <div class="popup-sheet-content">
+        <div class="sheet-drag-handle"></div>
+        <div class="popup-sheet-title" style="margin-bottom: 12px;">Audio & Playback Studio</div>
+
+        <!-- Studio Navigation Tabs -->
+        <div class="audio-studio-tabs">
+          <button class="audio-studio-tab active" id="tab-btn-eq">Equalizer (5-Band)</button>
+          <button class="audio-studio-tab" id="tab-btn-playback">Playback Settings</button>
+          <button class="audio-studio-tab" id="tab-btn-blocked">Blocked Content (<span
+              id="blocked-items-badge">0</span>)</button>
+        </div>
+
+        <!-- TAB 1: 5-BAND EQUALIZER -->
+        <div id="tab-content-eq" class="studio-tab-panel active">
+          <div class="eq-preset-grid">
+            <div class="sheet-option-item selected" data-preset="flat">Flat</div>
+            <div class="sheet-option-item" data-preset="bass">Bass Boost (+6dB)</div>
+            <div class="sheet-option-item" data-preset="vocal">Vocal Clarity</div>
+            <div class="sheet-option-item" data-preset="acoustic">Acoustic</div>
+            <div class="sheet-option-item" data-preset="rock">Rock & Metal</div>
+            <div class="sheet-option-item" data-preset="electronic">Electronic / EDM</div>
+            <div class="sheet-option-item" data-preset="hiphop">Hip-Hop & R&B</div>
+            <div class="sheet-option-item" data-preset="classical">Classical</div>
+          </div>
+          <div class="eq-slider-group">
+            <div class="eq-label-row"><span>Sub-Bass (60 Hz)</span><span id="val-sub-bass">0 dB</span></div>
+            <input type="range" class="eq-slider" id="slider-sub-bass" min="-12" max="12" value="0">
+          </div>
+          <div class="eq-slider-group">
+            <div class="eq-label-row"><span>Bass (230 Hz)</span><span id="val-bass">0 dB</span></div>
+            <input type="range" class="eq-slider" id="slider-bass" min="-12" max="12" value="0">
+          </div>
+          <div class="eq-slider-group">
+            <div class="eq-label-row"><span>Midrange (910 Hz)</span><span id="val-mid">0 dB</span></div>
+            <input type="range" class="eq-slider" id="slider-mid" min="-12" max="12" value="0">
+          </div>
+          <div class="eq-slider-group">
+            <div class="eq-label-row"><span>Upper Mid (3.6 kHz)</span><span id="val-upper-mid">0 dB</span></div>
+            <input type="range" class="eq-slider" id="slider-upper-mid" min="-12" max="12" value="0">
+          </div>
+          <div class="eq-slider-group">
+            <div class="eq-label-row"><span>Treble (14 kHz)</span><span id="val-treble">0 dB</span></div>
+            <input type="range" class="eq-slider" id="slider-treble" min="-12" max="12" value="0">
+          </div>
+        </div>
+
+        <!-- TAB 2: PLAYBACK SETTINGS (Autoplay & State Persistence) -->
+        <div id="tab-content-playback" class="studio-tab-panel" style="display: none;">
+          <!-- Audio Crossfade Slider Setting -->
+          <div class="playback-setting-item" style="flex-direction: column; align-items: stretch; gap: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <div class="playback-setting-info">
+                <div class="playback-setting-title">Audio Crossfade</div>
+                <div class="playback-setting-desc">Transitions smoothly between songs without silence</div>
+              </div>
+              <span id="val-crossfade" class="setting-pill-badge">4s</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 12px; margin-top: 4px;">
+              <span style="font-size: 11px; color: var(--text-subdued); min-width: 24px;">Off</span>
+              <input type="range" class="eq-slider" id="slider-crossfade" min="0" max="12" step="1" value="4"
+                style="flex: 1;">
+              <span style="font-size: 11px; color: var(--text-subdued); min-width: 24px; text-align: right;">12s</span>
+            </div>
+          </div>
+
+          <!-- Gapless Pre-buffering Switch -->
+          <div class="playback-setting-item">
+            <div class="playback-setting-info">
+              <div class="playback-setting-title">Gapless Pre-buffering</div>
+              <div class="playback-setting-desc">Silently preloads upcoming song to eliminate buffering pauses</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-prebuffer-setting" checked>
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <!-- Smart Autoplay Switch -->
+          <div class="playback-setting-item">
+            <div class="playback-setting-info">
+              <div class="playback-setting-title">Infinite Autoplay Radio</div>
+              <div class="playback-setting-desc">Discovers and queues similar songs when playlist finishes</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-autoplay-setting" checked>
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <!-- Playback State Persistence Info -->
+          <div class="playback-setting-item"
+            style="border-color: rgba(0, 245, 155, 0.2); background: rgba(0, 245, 155, 0.05);">
+            <div class="playback-setting-info">
+              <div class="playback-setting-title"
+                style="color: var(--liquid-emerald); display: flex; align-items: center; gap: 6px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                  <path
+                    d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                </svg>
+                State Persistence
+              </div>
+              <div class="playback-setting-desc">Continuously remembers exact track & playback time to resume on reopen
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: BLOCKED CONTENT MANAGER (Blocked Artists & Hidden Songs) -->
+        <div id="tab-content-blocked" class="studio-tab-panel"
+          style="display: none; max-height: 60vh; overflow-y: auto; padding-right: 4px;">
+          <div
+            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+            <div>
+              <div style="font-size: 14px; font-weight: 800; color: #fff;">Algorithmic Filtering</div>
+              <div style="font-size: 11.5px; color: var(--text-subdued);">Artists and songs you've excluded from feeds
+              </div>
+            </div>
+            <button class="clear-cache-danger-btn" id="btn-clear-all-blocked"
+              style="font-size: 11px; padding: 4px 10px;">Clear All</button>
+          </div>
+
+          <!-- Section 1: Blocked Artists -->
+          <div style="margin-bottom: 18px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <div
+                style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #ef4444; display: flex; align-items: center; gap: 5px;">
+                <span>🚫</span> Blocked Artists (<span id="blocked-artists-count">0</span>)
+              </div>
+            </div>
+            <div id="blocked-artists-list" class="blocked-items-container">
+              <!-- Injected by BlockedContentManager -->
+            </div>
+          </div>
+
+          <!-- Section 2: Hidden Songs -->
+          <div style="margin-bottom: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <div
+                style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #f59e0b; display: flex; align-items: center; gap: 5px;">
+                <span>⛔</span> Hidden Songs (<span id="hidden-songs-count">0</span>)
+              </div>
+            </div>
+            <div id="hidden-songs-list" class="blocked-items-container">
+              <!-- Injected by BlockedContentManager -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= UP NEXT QUEUE MODAL (DRAG & DROP REORDERING) ================= -->
+    <div class="popup-sheet-overlay" id="modal-queue">
+      <div class="popup-sheet-content" style="max-height: 85vh; display: flex; flex-direction: column;">
+        <div class="sheet-drag-handle"></div>
+        <div
+          style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+          <div>
+            <div class="popup-sheet-title" id="queue-title" style="margin-bottom: 2px;">Up Next Queue</div>
+            <div style="font-size: 12px; color: var(--text-subdued);" id="queue-count-sub">Drag rows (⋮⋮) to reorder
+              playback</div>
+          </div>
+          <button class="clear-cache-btn" id="btn-queue-clear" style="padding: 6px 14px; font-size: 12px;">Clear
+            Queue</button>
+        </div>
+        <div id="queue-list" class="tracklist-container queue-drag-container"
+          style="padding: 0; overflow-y: auto; flex: 1;"></div>
+      </div>
+    </div>
+
+    <!-- ================= LYRICS MODAL (SYNCHRONIZED KARAOKE) ================= -->
+    <div class="popup-sheet-overlay" id="modal-lyrics">
+      <div class="popup-sheet-content"
+        style="max-height: 88vh; background: #000000; border-top: 1px solid rgba(255, 255, 255, 0.1);">
+        <!-- Ambient Mesh Glow Backdrop -->
+        <div class="lyrics-ambient-backdrop" id="lyrics-ambient-backdrop"></div>
+        <div class="sheet-drag-handle" style="position: relative; z-index: 2;"></div>
+
+        <div class="lyrics-header-bar"
+          style="display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 12px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);">
+          <div style="display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 45%;">
+            <div class="popup-sheet-title" id="lyrics-song-title"
+              style="margin: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700;">
+              Lyrics</div>
+            <span id="lyrics-offline-badge" class="lyrics-offline-tag" style="display: none;">OFFLINE</span>
+          </div>
+          <div class="lyrics-controls" style="display: flex; gap: 6px; align-items: center;">
+            <button type="button" id="btn-lyrics-share" class="lyrics-toggle-btn" title="Create Lyrics Story Card"
+              aria-label="Share Story Card">✨ Card</button>
+            <button type="button" id="btn-lyrics-sing" class="lyrics-toggle-btn"
+              title="Karaoke Sing Mode (Reduce Vocals)" aria-label="Sing Mode">🎤 Sing</button>
+            <button type="button" id="btn-lyrics-script" class="lyrics-toggle-btn"
+              title="Toggle Tanglish / Roman Script" aria-label="Script Toggle">🔤 Script</button>
+            <button type="button" id="btn-lyrics-font-dec" class="lyrics-font-btn" title="Decrease font size"
+              aria-label="Decrease text size">A−</button>
+            <button type="button" id="btn-lyrics-font-inc" class="lyrics-font-btn" title="Increase font size"
+              aria-label="Increase text size">A+</button>
+          </div>
+        </div>
+
+        <div class="lyrics-scroll-container" id="lyrics-scroll-box" style="position: relative; z-index: 1;">
+          <div class="lyric-line active">Enjoy the music! 320 kbps Studio Sound</div>
+        </div>
+
+        <!-- Floating "Jump to Playing / Sync" Pill -->
+        <button id="btn-lyrics-jump-sync" class="lyrics-jump-sync-btn" style="display: none;">
+          <span>Jump to playing</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0020 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 004 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z" />
+          </svg>
+        </button>
+
+        <!-- In-Lyrics Mini Transport Bar -->
+        <div class="lyrics-mini-player-bar" id="lyrics-mini-player-bar">
+          <div class="lyrics-mini-progress-track" id="lyrics-mini-progress-track">
+            <div class="lyrics-mini-progress-fill" id="lyrics-mini-progress-fill"></div>
+          </div>
+          <div class="lyrics-mini-controls">
+            <div class="lyrics-mini-time" id="lyrics-mini-time-curr">0:00</div>
+            <div class="lyrics-mini-btns">
+              <button id="btn-lyrics-prev" class="lyrics-mini-btn" title="Previous Track">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
+                </svg>
+              </button>
+              <button id="btn-lyrics-play-pause" class="lyrics-mini-btn play-btn" title="Play/Pause">
+                <svg id="lyrics-mini-play-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              </button>
+              <button id="btn-lyrics-next" class="lyrics-mini-btn" title="Next Track">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6z" />
+                </svg>
+              </button>
+            </div>
+            <div class="lyrics-mini-time" id="lyrics-mini-time-dur">0:00</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= LYRICS STORY CARD MODAL ================= -->
+    <div class="popup-sheet-overlay dialog-centered-modal" id="modal-lyrics-card">
+      <div class="popup-sheet-content">
+        <div class="sheet-drag-handle"></div>
+        <div class="popup-sheet-title">Lyrics Story Card ✨</div>
+        <div style="font-size: 12px; color: var(--text-subdued); margin-bottom: 12px;">Tap lines to select quotes, then
+          save or share!</div>
+
+        <div class="lyrics-card-canvas-wrap">
+          <canvas id="lyrics-story-canvas" class="lyrics-card-canvas" width="720" height="1280"></canvas>
+        </div>
+
+        <div class="lyrics-card-actions">
+          <button type="button" class="lyrics-card-btn-download" id="btn-card-download">
+            <span>⬇️</span> Save PNG
+          </button>
+          <button type="button" class="lyrics-card-btn-share" id="btn-card-share">
+            <span>📤</span> Share Story
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 3-DOTS SONG OPTIONS POPUP SHEET ================= -->
+    <div class="popup-sheet-overlay" id="modal-song-options">
+      <div class="popup-sheet-content">
+        <div class="sheet-drag-handle"></div>
+        <div class="song-options-header">
+          <img id="opt-song-thumb" class="opt-song-thumb" src="icon.png" alt="Cover">
+          <div class="opt-song-meta">
+            <div class="opt-song-title" id="opt-song-title">Song Title</div>
+            <div class="opt-song-artist" id="opt-song-artist">Artist</div>
+          </div>
+        </div>
+        <div class="song-options-list">
+          <button class="song-opt-item opt-heart-btn" id="opt-action-like">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path
+                d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+            </svg>
+            <span id="opt-like-text">Add to Liked Songs</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-add-playlist">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M14 10H2v2h12v-2zm0-4H2v2h12V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM2 16h8v-2H2v2z" />
+            </svg>
+            <span>Add to Playlist</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-add-room-queue" style="display: none;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/>
+            </svg>
+            <span>Queue in Live Music Room</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-preview-audio">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 3v9.28a4.39 4.39 0 0 0-1.5-.28 4.41 4.41 0 1 0 4.41 4.41V7h4V3h-6.91z" />
+            </svg>
+            <span id="opt-preview-text">Quick 30s Audio Preview</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-play-next">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+            </svg>
+            <span>Play Next</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-add-queue">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z" />
+            </svg>
+            <span>Add to Queue</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-download">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14l-4-4 1.41-1.41L11 13.17V7h2v6.17l2.59-2.58L17 12l-5 4z" />
+            </svg>
+            <span id="opt-download-text">Download for Offline</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-radio">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M12 11c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 2c0-3.31-2.69-6-6-6s-6 2.69-6 6c0 2.22 1.21 4.15 3 5.19l1-1.73c-1.19-.7-2-1.97-2-3.46 0-2.21 1.79-4 4-4s4 1.79 4 4c0 1.49-.81 2.77-2 3.46l1 1.73c1.79-1.04 3-2.97 3-5.19zm3 0c0 4.97-4.03 9-9 9s-9-4.03-9-9 4.03-9 9-9 9 4.03 9 9zm-2 0c0-3.87-3.13-7-7-7s-7 3.13-7 7 3.13 7 7 7 7-3.13 7-7z" />
+            </svg>
+            <span>Go to Song Radio (Similar Songs)</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-view-artist">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+            </svg>
+            <span>View Artist</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-share">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92c0-1.61-1.31-2.92-2.92-2.92z" />
+            </svg>
+            <span>Share Song</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-hide-song" style="color: #ff9f43;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z" />
+              <line x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2" />
+            </svg>
+            <span id="opt-hide-song-text">I don't like this song (Hide)</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-block-artist" style="color: #ff5252;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.42 0 8 3.58 8 8 0 1.85-.63 3.55-1.69 4.9z" />
+            </svg>
+            <span id="opt-block-artist-text">Don't play this artist</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-move-up" style="display: none;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z" />
+            </svg>
+            <span>Move Up in Playlist</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-move-down" style="display: none;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z" />
+            </svg>
+            <span>Move Down in Playlist</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-remove-custom" style="display: none; color: #ff6b6b;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+            </svg>
+            <span>Remove from Playlist</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= ADD TO PLAYLIST POPUP SHEET ================= -->
+    <div class="popup-sheet-overlay" id="modal-add-to-playlist">
+      <div class="popup-sheet-content">
+        <div class="sheet-drag-handle"></div>
+        <div class="popup-sheet-title">Add to Playlist</div>
+        <div class="playlist-picker-list">
+          <div class="playlist-picker-new" id="btn-picker-create-new">
+            <div class="picker-new-icon">+</div>
+            <div style="font-weight: 700; font-size: 15px;">New Playlist</div>
+          </div>
+          <div id="playlist-picker-items" class="playlist-picker-items"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= CREATE / IMPORT PLAYLIST MODAL ================= -->
+    <div class="popup-sheet-overlay dialog-centered-modal" id="modal-create-playlist">
+      <div class="popup-sheet-content create-playlist-modal-card" style="text-align: center;">
+
+        <!-- Header with Close Button -->
+        <div class="create-modal-header">
+          <div class="popup-sheet-title" id="create-modal-heading" style="margin: 0; font-size: 20px;">Create Playlist
+          </div>
+          <button type="button" class="create-modal-close" id="btn-close-create-modal" aria-label="Close">✕</button>
+        </div>
+
+        <!-- Tabs: Create New vs Join by Code vs Import from Link vs Paste Plain Text Song List -->
+        <div class="playlist-create-tabs">
+          <button class="pl-tab-btn active" id="tab-btn-create-name" type="button">New</button>
+          <button class="pl-tab-btn" id="tab-btn-join-code" type="button">Join Code</button>
+          <button class="pl-tab-btn" id="tab-btn-import-url" type="button">Import URL</button>
+          <button class="pl-tab-btn" id="tab-btn-import-text" type="button">Song List</button>
+        </div>
+
+        <!-- 1. Name Input Pane -->
+        <div id="pane-create-name" class="pl-create-pane active">
+          <div class="clean-input-box-wrap">
+            <input type="text" id="input-new-playlist-name" placeholder="My Playlist" class="clean-modal-input"
+              maxlength="40" autocomplete="off">
+            <button type="button" id="btn-clear-pl-name" class="clean-input-clear-btn" style="display:none;"
+              aria-label="Clear">✕</button>
+          </div>
+
+          <div style="display: flex; gap: 12px; margin-top: 18px; justify-content: center;">
+            <button class="modal-btn-cancel" id="btn-cancel-create-playlist" type="button">Cancel</button>
+            <button class="modal-btn-confirm" id="btn-confirm-create-playlist" type="button">Create</button>
+          </div>
+        </div>
+
+        <!-- 2. Join by Code Pane -->
+        <div id="pane-join-code" class="pl-create-pane">
+          <div class="clean-input-box-wrap" style="width: 100%;">
+            <input type="text" id="input-join-playlist-code" placeholder="Enter Code (e.g. PL-A8B9C2)"
+              class="clean-modal-input" maxlength="15" autocomplete="off"
+              style="width: 100%; margin: 0; text-align: center; font-size: 16px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase;">
+          </div>
+          <div style="font-size: 12px; color: var(--text-subdued); margin-top: 10px;">Paste a 6-character code shared by
+            a friend</div>
+          <div style="display: flex; gap: 12px; margin-top: 18px; justify-content: center;">
+            <button class="modal-btn-cancel" id="btn-cancel-join-code" type="button">Cancel</button>
+            <button class="modal-btn-confirm" id="btn-confirm-join-code" type="button">Join Playlist</button>
+          </div>
+        </div>
+
+        <!-- 2. Import URL Pane -->
+        <div id="pane-import-url" class="pl-create-pane">
+          <div class="clean-input-box-wrap" style="width: 100%;">
+            <input type="url" id="input-import-playlist-url"
+              placeholder="Paste Share Code (PL-XXXX), Spotify, Apple, JioSaavn link..." class="clean-modal-input"
+              autocomplete="off" style="width: 100%; margin: 0; text-align: left; font-size: 13.5px;">
+          </div>
+
+          <!-- Clipboard Fast Detect -->
+          <div id="import-clipboard-chip" class="import-clipboard-chip">
+            <span>Found music link in clipboard:</span>
+            <b id="import-clipboard-preview">Paste</b>
+          </div>
+
+          <!-- Live Progress Container -->
+          <div id="import-progress-wrap" class="import-progress-wrap" style="display: none;">
+            <div class="import-progress-header">
+              <span id="import-status-text">Extracting tracks...</span>
+              <span id="import-progress-count">0%</span>
+            </div>
+            <div class="import-progress-track">
+              <div id="import-progress-fill" class="import-progress-fill"></div>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 12px; margin-top: 18px; justify-content: center;">
+            <button class="modal-btn-cancel" id="btn-cancel-import-playlist" type="button">Cancel</button>
+            <button class="modal-btn-confirm import-btn" id="btn-confirm-import-playlist" type="button">
+              <span id="import-btn-spinner" class="import-btn-spinner" style="display:none;">⏳ </span>
+              <span id="import-btn-text">Import Playlist</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 4. Paste Plain Text Song List Pane -->
+        <div id="pane-import-text" class="pl-create-pane">
+          <div class="clean-input-box-wrap" style="width: 100%; margin-bottom: 10px;">
+            <input type="text" id="input-import-text-name"
+              placeholder="Playlist Name (e.g. WhatsApp Hits 2026)" class="clean-modal-input"
+              maxlength="50" autocomplete="off" style="width: 100%; margin: 0; text-align: left; font-size: 13.5px;">
+          </div>
+
+          <div class="import-textarea-wrap">
+            <textarea id="input-import-text-content" class="import-text-textarea"
+              placeholder="Paste song titles from WhatsApp, Notes, Instagram...&#10;1. Baahubali - Siva Sivaya Potri&#10;2. En Kadhal Solla - Yuvan Shankar Raja&#10;3. Starboy - The Weeknd&#10;• A Thousand Years by Christina Perri"
+              rows="6" autocomplete="off" spellcheck="false"></textarea>
+          </div>
+
+          <div class="import-text-bar">
+            <span class="import-text-counter" id="import-text-count-chip">0 songs detected</span>
+            <div style="display: flex; gap: 8px;">
+              <button type="button" class="import-text-quick-btn" id="btn-import-text-paste">📋 Paste</button>
+              <button type="button" class="import-text-quick-btn" id="btn-import-text-sample">✨ Sample</button>
+            </div>
+          </div>
+
+          <!-- Live Progress Container -->
+          <div id="import-text-progress-wrap" class="import-progress-wrap" style="display: none;">
+            <div class="import-progress-header">
+              <span id="import-text-status-text">Matching tracks...</span>
+              <span id="import-text-progress-count">0%</span>
+            </div>
+            <div class="import-progress-track">
+              <div id="import-text-progress-fill" class="import-progress-fill"></div>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 12px; margin-top: 18px; justify-content: center;">
+            <button class="modal-btn-cancel" id="btn-cancel-import-text" type="button">Cancel</button>
+            <button class="modal-btn-confirm import-btn" id="btn-confirm-import-text" type="button">
+              <span id="import-text-spinner" class="import-btn-spinner" style="display:none;">⏳ </span>
+              <span id="import-text-btn-label">Convert to Playlist</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= PLAYLIST IMPORT MATCH REPORT MODAL ================= -->
+    <div class="popup-sheet-overlay dialog-centered-modal" id="modal-import-report" style="display: none;">
+      <div class="popup-sheet-content import-report-modal-card">
+        
+        <!-- Header with Cover, Name, Platform, Close -->
+        <div class="import-report-header">
+          <div style="display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1;">
+            <img id="import-report-cover" src="/api/placeholder/100/100" alt="Cover" class="import-report-cover-img" />
+            <div style="text-align: left; min-width: 0; flex: 1;">
+              <span class="import-report-platform-tag" id="import-report-platform">Spotify</span>
+              <h3 class="import-report-title" id="import-report-title">Imported Playlist</h3>
+              <p class="import-report-subtitle" id="import-report-subtitle">0 tracks imported</p>
+            </div>
+          </div>
+          <button class="icon-btn-ghost" id="btn-close-import-report" type="button" aria-label="Close" style="width: 32px; height: 32px; border-radius: 50%; font-size: 15px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #fff; cursor: pointer;">✕</button>
+        </div>
+
+        <!-- Accuracy Banner -->
+        <div class="import-report-accuracy-banner">
+          <div class="import-report-accuracy-num" id="import-report-accuracy">100%</div>
+          <div class="import-report-accuracy-info">
+            <div class="import-report-accuracy-label">Match Accuracy Score</div>
+            <div class="import-report-accuracy-desc" id="import-report-summary-text">All tracks matched with official high-fidelity streams</div>
+          </div>
+        </div>
+
+        <!-- Stats Breakdown Grid -->
+        <div class="import-report-stats-grid">
+          <div class="import-stat-card stat-studio">
+            <div class="import-stat-value" id="import-stat-studio">0</div>
+            <div class="import-stat-label">Studio 320k</div>
+          </div>
+          <div class="import-stat-card stat-yt">
+            <div class="import-stat-value" id="import-stat-yt">0</div>
+            <div class="import-stat-label">YouTube HD</div>
+          </div>
+          <div class="import-stat-card stat-matched">
+            <div class="import-stat-value" id="import-stat-matched">0</div>
+            <div class="import-stat-label">Total Matched</div>
+          </div>
+        </div>
+
+        <!-- Sample Tracklist Preview -->
+        <div class="import-report-tracklist-section">
+          <div class="import-report-section-label">Audio Fidelity Preview</div>
+          <div class="import-report-tracklist" id="import-report-tracklist"></div>
+        </div>
+
+        <!-- Quick Action Buttons -->
+        <div class="import-report-actions">
+          <button class="import-report-btn-play" id="btn-report-play-now" type="button">
+            <span>▶ Play Playlist</span>
+          </button>
+          <button class="import-report-btn-dl" id="btn-report-download" type="button">
+            <span>📥 Download Offline</span>
+          </button>
+          <button class="import-report-btn-lib" id="btn-report-view-library" type="button">
+            <span>Open in Library</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ================= EDIT PLAYLIST MODAL ================= -->
+    <div class="popup-sheet-overlay" id="modal-edit-playlist">
+      <div class="popup-sheet-content" style="text-align: center;">
+        <div class="sheet-drag-handle"></div>
+        <div class="popup-sheet-title">Edit Playlist</div>
+        <input type="text" id="input-edit-playlist-name" placeholder="Playlist Name" class="clean-modal-input"
+          maxlength="40" autocomplete="off" style="margin-bottom: 12px;">
+        <input type="text" id="input-edit-playlist-desc" placeholder="Playlist Description (optional)"
+          class="clean-modal-input" maxlength="80" autocomplete="off">
+        <div style="display: flex; gap: 12px; margin-top: 22px; justify-content: center;">
+          <button class="modal-btn-cancel" id="btn-cancel-edit-playlist">Cancel</button>
+          <button class="modal-btn-confirm" id="btn-confirm-edit-playlist">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= CUSTOM PLAYLIST OPTIONS MODAL ================= -->
+    <div class="popup-sheet-overlay" id="modal-custom-playlist-options">
+      <div class="popup-sheet-content">
+        <div class="sheet-drag-handle"></div>
+        <div class="popup-sheet-title" id="custom-pl-options-title">Playlist Options</div>
+        <div class="song-options-list">
+          <button class="song-opt-item" id="opt-pl-add-url">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+              <line x1="12" y1="8" x2="12" y2="16"></line>
+              <line x1="8" y1="12" x2="16" y2="12"></line>
+            </svg>
+            <span>Add Songs from URL (Verified Language)</span>
+          </button>
+          <button class="song-opt-item" id="opt-pl-share">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+            </svg>
+            <span>Share Playlist (Link & Code)</span>
+          </button>
+          <button class="song-opt-item" id="opt-pl-edit">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" />
+            </svg>
+            <span>Edit Title & Description</span>
+          </button>
+          <button class="song-opt-item" id="opt-pl-download-all">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14l-4-4 1.41-1.41L11 13.17V7h2v6.17l2.59-2.58L17 12l-5 4z" />
+            </svg>
+            <span>Download All Songs</span>
+          </button>
+          <button class="song-opt-item" id="opt-pl-export-m3u">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="16" y1="13" x2="8" y2="13" />
+              <line x1="16" y1="17" x2="8" y2="17" />
+            </svg>
+            <span>Export as M3U (.m3u)</span>
+          </button>
+          <button class="song-opt-item" id="opt-pl-export-json">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 17l6-6-6-6" />
+              <path d="M12 19h8" />
+            </svg>
+            <span>Export as JSON (.json)</span>
+          </button>
+          <button class="song-opt-item" id="opt-pl-select">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 11l3 3L22 4" />
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            </svg>
+            <span>Select Playlists</span>
+          </button>
+          <button class="song-opt-item" id="opt-pl-delete" style="color: #ff5252;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+            </svg>
+            <span>Delete Playlist</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= SHARE PLAYLIST MODAL ================= -->
+    <div class="popup-sheet-overlay dialog-centered-modal" id="modal-share-playlist">
+      <div class="popup-sheet-content"
+        style="text-align: center; max-width: 400px; padding: 24px; border-radius: 24px;">
+        <div class="sheet-drag-handle"></div>
+        <div class="popup-sheet-title" id="share-modal-title"
+          style="margin-bottom: 4px; font-size: 20px; font-weight: 800;">Share Playlist</div>
+        <div id="share-modal-subtitle" style="font-size: 13px; color: var(--text-subdued); margin-bottom: 14px;">Anyone
+          with Musiqora or a web browser can listen & import</div>
+
+        <div
+          style="display: flex; align-items: center; gap: 14px; background: rgba(255,255,255,0.06); padding: 12px; border-radius: 14px; margin-bottom: 14px; text-align: left;">
+          <img id="share-pl-cover" src="icon.png"
+            style="width: 54px; height: 54px; border-radius: 10px; object-fit: cover; flex-shrink: 0;" alt="Cover">
+          <div style="min-width: 0; flex: 1;">
+            <div id="share-pl-name"
+              style="font-weight: 700; font-size: 15px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+              Playlist Name</div>
+            <div id="share-pl-meta" style="font-size: 12px; color: var(--text-subdued); margin-top: 2px;">0 songs</div>
+          </div>
+        </div>
+
+        <!-- Live QR Code for instant phone camera scanning -->
+        <div style="margin: 6px 0 14px; text-align: center;">
+          <img id="share-pl-qr-img" src=""
+            style="width: 136px; height: 136px; border-radius: 12px; background: #fff; padding: 6px; display: inline-block; box-shadow: 0 4px 20px rgba(0,0,0,0.5);"
+            alt="Scan QR Code">
+          <div style="font-size: 11px; color: var(--text-subdued); margin-top: 6px;">Scan with phone camera to listen
+            instantly</div>
+        </div>
+
+        <!-- Native App Share (WhatsApp, Messages, Telegram) -->
+        <div style="margin-bottom: 12px;">
+          <button class="scanner-btn" id="btn-native-share"
+            style="width: 100%; justify-content: center; gap: 8px; padding: 12px; font-weight: 800; border-radius: 12px; background: linear-gradient(135deg, var(--theme-primary, #00FFA3), #00D2FF); color: #000; border: none; font-size: 14px; cursor: pointer;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+            </svg>
+            <span>Send to Friend (WhatsApp / Apps)</span>
+          </button>
+        </div>
+
+        <!-- Share Code Box -->
+        <div style="margin-bottom: 12px;">
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <div id="share-code-display"
+              style="flex: 1; background: rgba(0,0,0,0.4); border: 1px dashed rgba(255,255,255,0.25); border-radius: 12px; padding: 10px 14px; font-family: monospace; font-size: 17px; font-weight: 800; letter-spacing: 2px; color: var(--theme-primary, #00FFA3); user-select: all;">
+              PL-XXXXX</div>
+            <button class="modal-btn-confirm" id="btn-copy-share-code"
+              style="padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 700; white-space: nowrap;">Copy
+              Code</button>
+          </div>
+        </div>
+
+        <!-- Share Link Box -->
+        <div style="margin-bottom: 16px;">
+          <button class="scanner-btn" id="btn-copy-share-link"
+            style="width: 100%; justify-content: center; gap: 8px; padding: 11px; font-weight: 700; border-radius: 12px;">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+            </svg>
+            <span>Copy Direct Share Link</span>
+          </button>
+        </div>
+
+        <button class="modal-btn-cancel" id="btn-close-share-modal"
+          style="width: 100%; padding: 11px; border-radius: 50px;">Done</button>
+      </div>
+    </div>
+
+    <!-- ================= RECEIVED SHARED PLAYLIST PREVIEW MODAL ================= -->
+    <div class="popup-sheet-overlay dialog-centered-modal" id="modal-shared-received">
+      <div class="popup-sheet-content"
+        style="text-align: center; max-width: 420px; padding: 24px; border-radius: 26px;">
+        <div class="sheet-drag-handle"></div>
+        <div
+          style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--theme-primary, #00FFA3); font-weight: 800; margin-bottom: 6px;">
+          Shared Playlist Received</div>
+        <div class="popup-sheet-title" id="received-pl-title"
+          style="margin-bottom: 4px; font-size: 22px; font-weight: 800; color: #fff;">Playlist Name</div>
+        <div id="received-pl-subtitle" style="font-size: 13px; color: var(--text-subdued); margin-bottom: 16px;">Shared
+          by Friend • 12 songs</div>
+
+        <div style="margin-bottom: 16px;">
+          <img id="received-pl-cover" src="icon.png"
+            style="width: 110px; height: 110px; border-radius: 16px; object-fit: cover; box-shadow: 0 10px 25px rgba(0,0,0,0.5);"
+            alt="Cover">
+        </div>
+
+        <!-- Tracklist preview -->
+        <div id="received-tracks-preview"
+          style="max-height: 130px; overflow-y: auto; text-align: left; background: rgba(255,255,255,0.04); border-radius: 12px; padding: 8px 12px; margin-bottom: 18px; font-size: 13px;">
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+          <button class="scanner-btn" id="btn-received-play-now"
+            style="flex: 1; justify-content: center; padding: 12px; font-weight: 800; border-radius: 12px; background: linear-gradient(135deg, var(--theme-primary, #00FFA3), #00D2FF); color: #000; border: none; cursor: pointer;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+            <span>Play Now</span>
+          </button>
+          <button class="modal-btn-confirm" id="btn-received-save-library"
+            style="flex: 1; justify-content: center; padding: 12px; font-weight: 700; border-radius: 12px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+            </svg>
+            <span>Save to Library</span>
+          </button>
+        </div>
+
+        <button class="modal-btn-cancel" id="btn-close-received-modal"
+          style="width: 100%; padding: 10px; border-radius: 50px;">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- ================= CONFIRM DELETE PLAYLIST MODAL ================= -->
+    <div class="popup-sheet-overlay dialog-centered-modal" id="modal-confirm-delete">
+      <div class="popup-sheet-content" style="text-align: center; max-width: 380px;">
+        <div class="sheet-drag-handle"></div>
+        <div class="confirm-delete-icon-circle">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+          </svg>
+        </div>
+        <div class="popup-sheet-title" id="confirm-delete-title"
+          style="margin-bottom: 8px; font-size: 19px; font-weight: 800;">Delete from Your Library?</div>
+        <div id="confirm-delete-message"
+          style="font-size: 14px; color: var(--text-subdued); line-height: 1.5; margin-bottom: 24px;">This will
+          permanently remove the playlist from your library.</div>
+        <div style="display: flex; gap: 12px; justify-content: center;">
+          <button class="modal-btn-cancel" id="btn-cancel-delete"
+            style="flex: 1; padding: 12px 18px; border-radius: 50px;">Cancel</button>
+          <button class="modal-btn-delete-confirm" id="btn-confirm-delete">Delete</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= STORAGE & CACHE MANAGER MODAL ================= -->
+    <div class="popup-sheet-overlay" id="modal-storage-manager">
+      <div class="popup-sheet-content" style="max-height: 85vh; overflow-y: auto;">
+        <div class="sheet-drag-handle"></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+          <div class="popup-sheet-title" style="margin: 0; font-size: 18px; font-weight: 800;">Storage & Cache</div>
+          <button class="icon-btn" id="btn-close-storage-modal"
+            style="width: 32px; height: 32px; background: rgba(255,255,255,0.08); font-size: 14px; color: var(--text-subdued);">✕</button>
+        </div>
+
+        <div class="storage-manager-card" style="margin-bottom: 20px;">
+          <div class="storage-hero-row">
+            <div>
+              <div
+                style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-subdued); font-weight: 700;">
+                Offline Storage Used</div>
+              <div class="storage-big-stat" id="storage-total-stat">0 MB</div>
+              <div style="font-size: 12px; color: var(--liquid-emerald); font-weight: 600;" id="storage-songs-stat">0
+                tracks saved offline • 320 kbps</div>
+            </div>
+            <button class="clear-cache-danger-btn" id="btn-storage-clear-all">Clear All</button>
+          </div>
+
+          <!-- Multi-colored Storage Bar -->
+          <div class="storage-multi-bar">
+            <div class="bar-segment bar-audio" id="bar-seg-audio" style="width: 0%;" title="Audio Files"></div>
+            <div class="bar-segment bar-art" id="bar-seg-art" style="width: 0%;" title="Artwork Cache"></div>
+            <div class="bar-segment bar-free" id="bar-seg-free" style="width: 100%;" title="Available Space"></div>
+          </div>
+
+          <div class="storage-legend-row">
+            <div class="storage-legend-item"><span class="legend-dot dot-audio"></span><span
+                id="legend-audio-text">Audio (0 MB)</span></div>
+            <div class="storage-legend-item"><span class="legend-dot dot-art"></span><span id="legend-art-text">Artwork
+                (0 MB)</span></div>
+            <div class="storage-legend-item"><span class="legend-dot dot-free"></span><span>Free Space</span></div>
+          </div>
+
+          <div class="storage-tools-row">
+            <button class="storage-quick-btn" id="btn-storage-clear-cache">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M19.36 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.64-4.96zM19 18H6c-2.21 0-4-1.79-4-4 0-2.05 1.53-3.76 3.56-3.97l1.07-.11.5-.95C8.08 7.14 9.94 6 12 6c2.62 0 4.88 1.86 5.39 4.43l.3 1.5 1.53.11c1.56.1 2.78 1.41 2.78 2.96 0 1.65-1.35 3-3 3z" />
+              </svg>
+              Clear Cache
+            </button>
+            <button class="storage-quick-btn" id="btn-storage-export-backup">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
+              </svg>
+              Backup Library
+            </button>
+            <button class="storage-quick-btn" id="btn-storage-import-backup">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z" />
+              </svg>
+              Restore Backup
+            </button>
+            <button class="storage-quick-btn" id="btn-storage-open-blocked">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.42 0 8 3.58 8 8 0 1.85-.63 3.55-1.69 4.9z" />
+              </svg>
+              Blocked Content
+            </button>
+            <input type="file" id="file-input-restore-backup" accept=".json" style="display: none;">
+          </div>
+        </div>
+
+        <div style="font-weight: 700; font-size: 15px; margin: 18px 0 10px; color: #fff;">Downloaded Tracks</div>
+        <div id="storage-tracks-list" class="tracklist-container" style="padding: 0;"></div>
+      </div>
+    </div>
+
+    <!-- ================= PLAYLIST IMPORT CONFLICT RESOLUTION MODAL ================= -->
+    <div class="popup-sheet-overlay dialog-centered-modal" id="modal-playlist-conflict" style="display: none;">
+      <div class="popup-sheet-content playlist-conflict-modal-card">
+        <div class="playlist-conflict-header">
+          <div style="font-size: 32px; margin-bottom: 6px;">📂</div>
+          <h3 class="playlist-conflict-title">Playlist Already Exists</h3>
+          <p class="playlist-conflict-sub">
+            A playlist named <b id="conflict-playlist-name" style="color: #fff;">Playlist</b> is already in your library.
+          </p>
+        </div>
+
+        <div class="conflict-comparison-card">
+          <div class="conflict-side">
+            <span class="conflict-side-badge">In Library</span>
+            <span class="conflict-side-val" id="conflict-existing-count">0 songs</span>
+          </div>
+          <div class="conflict-divider">⚡</div>
+          <div class="conflict-side">
+            <span class="conflict-side-badge conflict-incoming">Incoming Import</span>
+            <span class="conflict-side-val" id="conflict-incoming-count">0 songs</span>
+          </div>
+        </div>
+
+        <div class="conflict-options-list">
+          <!-- Option 1: Merge -->
+          <button type="button" class="conflict-option-btn primary-merge" id="btn-conflict-merge">
+            <div class="conflict-opt-icon">🔀</div>
+            <div class="conflict-opt-info">
+              <div class="conflict-opt-title">Merge Songs <span class="conflict-rec-tag">Recommended</span></div>
+              <div class="conflict-opt-desc">Add new songs into existing playlist, skipping duplicate tracks</div>
+            </div>
+          </button>
+
+          <!-- Option 2: Create New Copy -->
+          <button type="button" class="conflict-option-btn" id="btn-conflict-copy">
+            <div class="conflict-opt-icon">📋</div>
+            <div class="conflict-opt-info">
+              <div class="conflict-opt-title" id="conflict-copy-title">Save as New Copy</div>
+              <div class="conflict-opt-desc">Keep both playlists separate under distinct names</div>
+            </div>
+          </button>
+
+          <!-- Option 3: Replace -->
+          <button type="button" class="conflict-option-btn" id="btn-conflict-replace">
+            <div class="conflict-opt-icon">🔄</div>
+            <div class="conflict-opt-info">
+              <div class="conflict-opt-title" style="color: #FCA5A5;">Replace & Overwrite</div>
+              <div class="conflict-opt-desc">Overwrite existing playlist with the newly imported one</div>
+            </div>
+          </button>
+        </div>
+
+        <div style="margin-top: 14px;">
+          <button type="button" class="conflict-btn-cancel" id="btn-conflict-cancel">Cancel Import</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= DUPLICATE SONG CONFIRMATION MODAL ================= -->
+    <div class="popup-sheet-overlay dialog-centered-modal" id="modal-duplicate-confirm">
+      <div class="popup-sheet-content" style="max-width: 380px;">
+        <div class="sheet-drag-handle"></div>
+        <div style="text-align: center; padding: 12px 6px;">
+          <div style="font-size: 32px; margin-bottom: 8px;">⚠️</div>
+          <div class="popup-sheet-title" style="margin-bottom: 6px;" id="dup-modal-title">Song Already in Playlist</div>
+          <div style="font-size: 13px; color: var(--text-subdued); line-height: 1.5; margin-bottom: 20px;"
+            id="dup-modal-desc">
+            This song is already part of this playlist. Do you want to add it again?
+          </div>
+          <div style="display: flex; gap: 10px;">
+            <button type="button" class="modal-secondary-btn" id="btn-dup-cancel"
+              style="flex: 1; padding: 12px;">Cancel</button>
+            <button type="button" class="btn-gold-action" id="btn-dup-confirm" style="flex: 1; padding: 12px;">Add
+              Anyway</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= TOAST NOTIFICATION CONTAINER ================= -->
+    <div class="toast-container" id="toast-notification">
+      <span id="toast-icon">✓</span>
+      <span id="toast-text">Message</span>
+    </div>
+
+    <!-- ================= DYNAMIC ISLAND PILL OVERLAY (MINIMIZE MODE) ================= -->
+    <div id="dynamic-island-overlay" class="dynamic-island-overlay" style="display: none;">
+      <div id="dynamic-island-capsule" class="dynamic-island-capsule" title="Tap to return to Musiqora">
+        <div class="island-art-wrapper">
+          <img id="island-art" class="island-art" src="icon.png" alt="Track Art">
+        </div>
+        <div class="island-timer-wrapper" id="island-timer-wrapper">
+          <span id="island-time-current" class="island-time-text">0:00</span>
+        </div>
+        <button id="island-prev-btn" class="island-skip-btn" aria-label="Previous track" title="Previous">
+          <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor">
+            <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
+          </svg>
+        </button>
+        <button id="island-play-pause-btn" class="island-play-btn" aria-label="Play or Pause" title="Play or Pause">
+          <svg id="island-play-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+          </svg>
+        </button>
+        <button id="island-next-btn" class="island-skip-btn" aria-label="Next track" title="Next">
+          <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor">
+            <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+          </svg>
+        </button>
+        <div class="island-soundwave" id="island-soundwave" title="Toggle Play / Pause">
+          <span class="bar bar-1"></span>
+          <span class="bar bar-2"></span>
+          <span class="bar bar-3"></span>
+          <span class="bar bar-4"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= THEME SWITCHER MODAL ================= -->
+    <div class="popup-sheet-overlay" id="modal-theme-switcher">
+      <div class="popup-sheet-content"
+        style="max-height: 80vh; background: #07090b; border-top: 1px solid var(--glass-border-light);">
+        <div class="sheet-drag-handle"></div>
+        <div class="popup-sheet-title" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
+          <span>🎨</span> App Color Themes
+        </div>
+        <p style="text-align: center; color: var(--text-muted); font-size: 12.5px; margin-bottom: 18px;">Pick your
+          favorite luxury aesthetic</p>
+
+        <div class="theme-options-grid" id="theme-options-grid"
+          style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px;">
+          <!-- Aurora: Green, Blue & White Option -->
+          <div class="theme-option-card active" data-theme-key="aurora"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: rgba(0, 255, 163, 0.12); border: 1.5px solid #00FFA3; cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div
+                style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #00FFA3 0%, #00D2FF 50%, #FFFFFF 100%); box-shadow: 0 0 14px rgba(0,255,163,0.75);">
+              </div>
+              <div>
+                <div style="font-size: 14px; font-weight: 700; color: #fff; letter-spacing: 0.3px;">Aurora: Green, Blue
+                  & White</div>
+                <div style="font-size: 11px; color: #00FFA3;">Electric emerald, cyan blue & diamond white</div>
+              </div>
+            </div>
+            <span class="theme-check" style="color: #00FFA3; font-weight: 900; font-size: 16px;">✓</span>
+          </div>
+
+          <!-- Fallout Blood Moon Option -->
+          <div class="theme-option-card" data-theme-key="bloodmoon"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div
+                style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #FF5C7A, #FF003F, #BA002C); box-shadow: 0 0 14px rgba(255,0,63,0.75);">
+              </div>
+              <div>
+                <div style="font-size: 14px; font-weight: 700; color: #fff; letter-spacing: 0.3px;">Fallout Blood Moon
+                </div>
+                <div style="font-size: 11px; color: var(--text-muted);">Charred obsidian & cataclysmic laser crimson
+                </div>
+              </div>
+            </div>
+            <span class="theme-check" style="display: none; color: #FF003F; font-weight: 900; font-size: 16px;">✓</span>
+          </div>
+
+          <!-- Doomsday: Latverian Monolithic Option -->
+          <div class="theme-option-card" data-theme-key="doom"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div
+                style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #64FFAC, #10E57A, #059A4E); box-shadow: 0 0 14px rgba(16,229,122,0.75);">
+              </div>
+              <div>
+                <div style="font-size: 14px; font-weight: 700; color: #fff; letter-spacing: 0.3px;">Doom: Latverian
+                  Monolithic</div>
+                <div style="font-size: 11px; color: var(--text-muted);">Brutal gunmetal titanium & mystic emerald
+                  reactor</div>
+              </div>
+            </div>
+            <span class="theme-check" style="display: none; color: #10E57A; font-weight: 900; font-size: 16px;">✓</span>
+          </div>
+
+          <!-- Emerald Option -->
+          <div class="theme-option-card" data-theme-key="emerald"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div
+                style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #65FFC4, #00F59B, #00BA74); box-shadow: 0 0 12px rgba(0,245,155,0.6);">
+              </div>
+              <div>
+                <div style="font-size: 14px; font-weight: 700; color: #fff;">Electric Cyber Emerald</div>
+                <div style="font-size: 11px; color: var(--text-muted);">Iconic Spotify neon glow & pure black</div>
+              </div>
+            </div>
+            <span class="theme-check" style="display: none; color: #00F59B; font-weight: 900; font-size: 16px;">✓</span>
+          </div>
+
+          <!-- Gold Option -->
+          <div class="theme-option-card" data-theme-key="gold"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div
+                style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #FFF3B0, #FFD700, #D49000); box-shadow: 0 0 12px rgba(255,215,0,0.6);">
+              </div>
+              <div>
+                <div style="font-size: 14px; font-weight: 700; color: #fff;">Imperial 24K Gold</div>
+                <div style="font-size: 11px; color: var(--text-muted);">Champagne sheen & royal amber depth</div>
+              </div>
+            </div>
+            <span class="theme-check" style="display: none; color: #FFD700; font-weight: 900; font-size: 16px;">✓</span>
+          </div>
+
+          <!-- Violet / Aurora Option -->
+          <div class="theme-option-card" data-theme-key="violet"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div
+                style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #38BDF8, #A855F7, #EC4899); box-shadow: 0 0 12px rgba(168,85,247,0.6);">
+              </div>
+              <div>
+                <div style="font-size: 14px; font-weight: 700; color: #fff;">Neon Aurora & Violet</div>
+                <div style="font-size: 11px; color: var(--text-muted);">Spatial audio purple & electric cyan</div>
+              </div>
+            </div>
+            <span class="theme-check" style="display: none; color: #A855F7; font-weight: 900; font-size: 16px;">✓</span>
+          </div>
+
+          <!-- Arctic Ice Blue Option -->
+          <div class="theme-option-card" data-theme-key="arctic"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div
+                style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #80EAFF, #00D2FF, #3B82F6); box-shadow: 0 0 12px rgba(0,210,255,0.6);">
+              </div>
+              <div>
+                <div style="font-size: 14px; font-weight: 700; color: #fff;">Arctic Ice Blue</div>
+                <div style="font-size: 11px; color: var(--text-muted);">Electric cyan frost & cobalt depth</div>
+              </div>
+            </div>
+            <span class="theme-check" style="display: none; color: #00D2FF; font-weight: 900; font-size: 16px;">✓</span>
+          </div>
+
+          <!-- Tokyo Neon Rose Option -->
+          <div class="theme-option-card" data-theme-key="rose"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div
+                style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #FF69B4, #FF1493, #9333EA); box-shadow: 0 0 12px rgba(255,20,147,0.6);">
+              </div>
+              <div>
+                <div style="font-size: 14px; font-weight: 700; color: #fff;">Tokyo Neon Rose</div>
+                <div style="font-size: 11px; color: var(--text-muted);">Hot magenta glow & velvet onyx</div>
+              </div>
+            </div>
+            <span class="theme-check" style="display: none; color: #FF1493; font-weight: 900; font-size: 16px;">✓</span>
+          </div>
+        </div>
+
+        <button class="modal-btn-confirm" id="btn-close-theme-modal" style="width: 100%; margin-top: 8px;">Done</button>
+      </div>
+    </div>
+
+    <!-- ================= AUTH & PROFILE MODAL ================= -->
+    <div class="popup-sheet-overlay" id="modal-auth">
+      <div class="popup-sheet-content"
+        style="max-height: 85vh; background: #07090b; border-top: 1px solid var(--glass-border-light); padding-bottom: calc(var(--safe-bottom) + 24px);">
+        <div class="sheet-drag-handle"></div>
+
+        <!-- AUTH VIEW: When User is Logged Out -->
+        <div id="auth-view-guest" style="display: flex; flex-direction: column;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <img src="icon.png" width="34" height="34" alt="Musiqora"
+                style="border-radius: 10px; border: 1px solid var(--glass-border);">
+              <div>
+                <h3 style="font-size: 17px; font-weight: 800; color: #fff; margin: 0;">Musiqora Cloud Account</h3>
+                <p style="font-size: 11.5px; color: var(--text-muted); margin: 0;">Sync playlists across all your phones
+                </p>
+              </div>
+            </div>
+            <button class="icon-btn-ghost" id="btn-close-auth-modal"
+              style="width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #fff; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center;">✕</button>
+          </div>
+
+          <!-- Alert banner inside modal -->
+          <div id="auth-modal-alert"
+            style="display: none; padding: 10px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 600; margin-bottom: 14px;">
+          </div>
+
+          <!-- 1-Tap Gmail / Google Section -->
+          <div style="margin-bottom: 16px;">
+            <!-- Device / Saved Accounts List (Dynamic) -->
+            <div id="modal-accounts-list-container" style="display: none; margin-bottom: 14px; text-align: left;">
+              <p
+                style="font-size: 12px; font-weight: 700; color: #94A3B8; margin: 0 0 8px 2px; text-transform: uppercase; letter-spacing: 0.5px;">
+                Choose an account</p>
+              <div id="modal-accounts-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            </div>
+
+            <!-- Main 1-Tap Continue with Google Button -->
+            <button type="button" id="btn-modal-gmail-login"
+              style="width: 100%; height: 50px; border-radius: 500px; background: #fff; border: none; color: #1F2937; font-size: 14.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(0,0,0,0.25);">
+              <svg width="22" height="22" viewBox="0 0 24 24">
+                <path fill="#4285F4"
+                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.65v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.14z" />
+                <path fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z" />
+                <path fill="#FBBC05"
+                  d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z" />
+                <path fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z" />
+              </svg>
+              <span>Continue with Gmail / Google</span>
+            </button>
+          </div>
+
+          <!-- Segmented Tab Header: Sign In vs Create Account -->
+          <div
+            style="display: flex; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 3px; margin-bottom: 14px;">
+            <button type="button" id="auth-modal-tab-signin"
+              style="flex: 1; padding: 9px 0; border: none; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s ease; background: var(--rgb-gradient); color: #03070E; box-shadow: 0 2px 8px rgba(0,255,163,0.3);">Sign
+              In</button>
+            <button type="button" id="auth-modal-tab-signup"
+              style="flex: 1; padding: 9px 0; border: none; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s ease; background: transparent; color: #94A3B8;">Create
+              Account</button>
+          </div>
+
+          <!-- SIGN IN FORM (Email/Username + Password or 1-Tap) -->
+          <form id="auth-modal-form-signin" style="display: flex; flex-direction: column; gap: 10px;">
+            <div>
+              <label for="modal-login-id"
+                style="font-size: 11.5px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px; text-align: left;">Email
+                or Username</label>
+              <input type="text" id="modal-login-id" placeholder="e.g. shiva@gmail.com or shiva" autocomplete="username"
+                style="width: 100%; height: 44px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 0 14px; color: #fff; font-size: 13.5px; outline: none; box-sizing: border-box;">
+            </div>
+            <div>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <label for="modal-login-pwd"
+                  style="font-size: 11.5px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.5px;">Password
+                  (optional for 1-Tap)</label>
+                <button type="button" id="modal-login-toggle-pwd"
+                  style="background: none; border: none; color: #64748B; font-size: 11px; cursor: pointer; text-decoration: underline;">Show</button>
+              </div>
+              <input type="password" id="modal-login-pwd" placeholder="Leave empty for 1-Tap or enter password"
+                autocomplete="current-password"
+                style="width: 100%; height: 44px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 0 14px; color: #fff; font-size: 13.5px; outline: none; box-sizing: border-box;">
+            </div>
+            <button type="submit" id="btn-modal-do-login"
+              style="width: 100%; height: 46px; border-radius: 500px; background: #1ed760; color: #000; font-size: 14.5px; font-weight: 800; border: none; cursor: pointer; margin-top: 4px; box-shadow: 0 4px 14px rgba(30,215,96,0.35);">Sign
+              In / Instant Connect</button>
+          </form>
+
+          <!-- SIGN UP / REGISTRATION FORM -->
+          <form id="auth-modal-form-signup" style="display: none; flex-direction: column; gap: 10px;">
+            <div>
+              <label for="modal-reg-name"
+                style="font-size: 11.5px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px; text-align: left;">Display
+                Name</label>
+              <input type="text" id="modal-reg-name" placeholder="e.g. Shiva Balan"
+                style="width: 100%; height: 44px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 0 14px; color: #fff; font-size: 13.5px; outline: none; box-sizing: border-box;">
+            </div>
+            <div>
+              <label for="modal-reg-username"
+                style="font-size: 11.5px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px; text-align: left;">Username</label>
+              <input type="text" id="modal-reg-username" placeholder="e.g. shiva" autocomplete="username"
+                style="width: 100%; height: 44px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 0 14px; color: #fff; font-size: 13.5px; outline: none; box-sizing: border-box;">
+            </div>
+            <div>
+              <label for="modal-reg-email"
+                style="font-size: 11.5px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px; text-align: left;">Email
+                Address</label>
+              <input type="email" id="modal-reg-email" placeholder="e.g. shiva@gmail.com" autocomplete="email"
+                style="width: 100%; height: 44px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 0 14px; color: #fff; font-size: 13.5px; outline: none; box-sizing: border-box;">
+            </div>
+            <div>
+              <label for="modal-reg-pwd"
+                style="font-size: 11.5px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px; text-align: left;">Password</label>
+              <input type="password" id="modal-reg-pwd" placeholder="Choose a secure password"
+                autocomplete="new-password"
+                style="width: 100%; height: 44px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 0 14px; color: #fff; font-size: 13.5px; outline: none; box-sizing: border-box;">
+            </div>
+            <button type="submit" id="btn-modal-do-reg"
+              style="width: 100%; height: 46px; border-radius: 500px; background: var(--rgb-gradient); color: #03070E; font-size: 14.5px; font-weight: 800; border: none; cursor: pointer; margin-top: 4px; box-shadow: 0 4px 14px rgba(0,255,163,0.35);">Create
+              VIP Account</button>
+          </form>
+
+          <p
+            style="font-size: 11.5px; color: #64748B; margin-top: 14px; margin-bottom: 0; line-height: 1.4; text-align: center;">
+            ✨ Instant login. Playlists and favorites sync across all your phones & devices automatically.
+          </p>
+        </div>
+
+        <!-- AUTH VIEW: When User is Logged In (Profile View) -->
+        <div id="auth-view-profile" style="display: none; flex-direction: column;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
+            <h3 style="font-size: 17px; font-weight: 800; color: #fff; margin: 0;">My Account</h3>
+            <button class="icon-btn-ghost" id="btn-close-profile-modal"
+              style="width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #fff; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center;">✕</button>
+          </div>
+
+          <!-- Profile Badge Card -->
+          <div
+            style="display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 16px; background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); margin-bottom: 16px;">
+            <div id="profile-modal-avatar"
+              style="width: 54px; height: 54px; border-radius: 50%; background: var(--rgb-gradient); display: flex; align-items: center; justify-content: center; font-size: 24px; color: #03070E; font-weight: 900; box-shadow: 0 0 16px rgba(0,255,163,0.4);">
+              👤
+            </div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <h4 id="profile-modal-name"
+                  style="font-size: 16px; font-weight: 800; color: #fff; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                  Audiophile</h4>
+                <span id="profile-modal-tier"
+                  style="font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 10px; background: rgba(0,255,163,0.15); border: 1px solid #00FFA3; color: #00FFA3;">VIP
+                  Hi-Fi</span>
+              </div>
+              <p id="profile-modal-email"
+                style="font-size: 12px; color: var(--text-muted); margin: 3px 0 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                user@musiqora.local</p>
+            </div>
+          </div>
+
+          <!-- Stats Grid -->
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px;">
+            <div
+              style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 12px 8px; text-align: center;">
+              <div id="profile-stat-liked" style="font-size: 18px; font-weight: 800; color: #00FFA3;">0</div>
+              <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Liked Songs</div>
+            </div>
+            <div
+              style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 12px 8px; text-align: center;">
+              <div id="profile-stat-playlists" style="font-size: 18px; font-weight: 800; color: #00D2FF;">0</div>
+              <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Playlists</div>
+            </div>
+            <div
+              style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 12px 8px; text-align: center;">
+              <div style="font-size: 18px; font-weight: 800; color: #fff;">320k</div>
+              <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Bitrate HD</div>
+            </div>
+          </div>
+
+          <!-- Profile Actions & Account Management -->
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <button type="button" id="btn-profile-edit-name"
+                style="height: 40px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer;">
+                ✏️ Edit Name
+              </button>
+              <button type="button" id="btn-profile-change-pwd"
+                style="height: 40px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer;">
+                🔒 Password
+              </button>
+            </div>
+
+            <!-- Inline Edit Display Name Form -->
+            <div id="profile-edit-name-box" style="display: none; padding: 10px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); gap: 8px;">
+              <input type="text" id="input-profile-new-name" placeholder="New display name"
+                style="flex: 1; height: 36px; border-radius: 8px; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 0 10px; font-size: 13px;">
+              <button type="button" id="btn-profile-save-name"
+                style="height: 36px; padding: 0 14px; border-radius: 8px; background: #00FFA3; border: none; color: #03070E; font-size: 12.5px; font-weight: 800; cursor: pointer;">
+                Save
+              </button>
+            </div>
+
+            <!-- Inline Change / Set Password Form -->
+            <div id="profile-change-pwd-box" style="display: none; flex-direction: column; padding: 10px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); gap: 8px;">
+              <input type="password" id="input-profile-cur-pwd" placeholder="Current password (leave blank if Google-only)"
+                style="height: 36px; border-radius: 8px; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 0 10px; font-size: 12.5px;">
+              <div style="display: flex; gap: 8px;">
+                <input type="password" id="input-profile-new-pwd" placeholder="New password (min 4 chars)"
+                  style="flex: 1; height: 36px; border-radius: 8px; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 0 10px; font-size: 12.5px;">
+                <button type="button" id="btn-profile-save-pwd"
+                  style="height: 36px; padding: 0 14px; border-radius: 8px; background: #00D2FF; border: none; color: #03070E; font-size: 12.5px; font-weight: 800; cursor: pointer;">
+                  Update
+                </button>
+              </div>
+            </div>
+
+            <button type="button" id="btn-profile-sync-cloud"
+              style="height: 40px; border-radius: 10px; background: rgba(0, 255, 163, 0.10); border: 1px solid rgba(0, 255, 163, 0.35); color: #00FFA3; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;">
+              <span>☁️</span> Sync Cloud Library Now
+            </button>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <button type="button" id="btn-profile-signout"
+                style="height: 40px; border-radius: 10px; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.3); color: #FCA5A5; font-size: 12.5px; font-weight: 700; cursor: pointer;">
+                🚪 Sign Out
+              </button>
+              <button type="button" id="btn-profile-logout-all"
+                style="height: 40px; border-radius: 10px; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3); color: #FCD34D; font-size: 12.5px; font-weight: 700; cursor: pointer;">
+                📱 Sign Out All
+              </button>
+            </div>
+
+            <button type="button" id="btn-profile-delete-account"
+              style="height: 36px; border-radius: 10px; background: transparent; border: 1px dashed rgba(239, 68, 68, 0.25); color: rgba(252, 165, 165, 0.75); font-size: 11.5px; font-weight: 600; cursor: pointer; margin-top: 2px;">
+              🗑️ Permanently Delete Account
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ================= 3-STEP MUSIC TASTE ONBOARDING MODAL ================= -->
+    <div class="taste-onboarding-overlay" id="modal-taste-onboarding" style="display: none;">
+      <div class="taste-onboarding-sheet">
+
+        <!-- Header with Step Indicator & Close -->
+        <div class="taste-sheet-header">
+          <div class="taste-header-row">
+            <button class="taste-circle-btn" id="taste-btn-back" title="Previous step" aria-label="Previous step"
+              style="visibility: hidden;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+              </svg>
+            </button>
+            <div class="taste-step-indicator">
+              <span class="taste-step-number" id="taste-step-number">Step 1 of 3</span>
+            </div>
+            <button class="taste-circle-btn" id="taste-btn-close" title="Skip or close" aria-label="Close">✕</button>
+          </div>
+
+          <!-- Progress Bar Track -->
+          <div class="taste-progress-bar-track">
+            <div class="taste-progress-fill" id="taste-progress-fill" style="width: 33.33%;"></div>
+          </div>
+
+          <!-- Step Navigation Tabs / Badges -->
+          <div class="taste-tabs-bar">
+            <div class="taste-tab-item active" id="taste-tab-1" data-step="1">
+              <span class="taste-tab-num">1</span>
+              <span class="taste-tab-label">Languages</span>
+            </div>
+            <div class="taste-tab-item" id="taste-tab-2" data-step="2">
+              <span class="taste-tab-num">2</span>
+              <span class="taste-tab-label">Vibes & Moods</span>
+            </div>
+            <div class="taste-tab-item" id="taste-tab-3" data-step="3">
+              <span class="taste-tab-num">3</span>
+              <span class="taste-tab-label">Favorite Artists</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Scrollable Content Viewport -->
+        <div class="taste-sheet-body" id="taste-sheet-body">
+
+          <!-- PAGE 1: LANGUAGES -->
+          <div class="taste-step-container active" id="taste-step-view-1">
+            <div class="taste-step-headline">
+              <div class="taste-headline-icon">🌐</div>
+              <h2 class="taste-headline-title">What languages do you like?</h2>
+              <p class="taste-headline-sub">Select one or more languages to personalize your music and recommendations.
+              </p>
+            </div>
+            <div class="taste-languages-grid" id="taste-languages-grid"></div>
+          </div>
+
+          <!-- PAGE 2: KIND OF SONGS (VIBE, SAD, ROMANCE, ETC.) -->
+          <div class="taste-step-container" id="taste-step-view-2" style="display: none;">
+            <div class="taste-step-headline">
+              <div class="taste-headline-icon">🎧</div>
+              <h2 class="taste-headline-title">What kind of songs do you like?</h2>
+              <p class="taste-headline-sub">Pick your favorite vibes and moods to match your listening feeling.</p>
+            </div>
+            <div class="taste-moods-grid" id="taste-moods-grid"></div>
+          </div>
+
+          <!-- PAGE 3: FAVORITE ARTISTS ONLY -->
+          <div class="taste-step-container" id="taste-step-view-3" style="display: none;">
+            <div class="taste-step-headline">
+              <div class="taste-headline-icon">🎙️</div>
+              <h2 class="taste-headline-title">Who are your favorite artists?</h2>
+              <p class="taste-headline-sub">Pick your top singers, composers, and bands to tune your daily mixes.</p>
+            </div>
+
+            <!-- Artist Search Bar -->
+            <div class="taste-search-bar">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8" />
+                <path d="M21 21l-4.35-4.35" />
+              </svg>
+              <input type="text" id="taste-artist-search-input"
+                placeholder="Search any artist (e.g., Anirudh, Rahman, Arijit...)" autocomplete="off">
+              <button id="taste-artist-search-clear" class="taste-search-clear" style="display: none;">✕</button>
+            </div>
+
+            <!-- Custom Artist Add Button (shown if user searches someone not in list) -->
+            <div id="taste-custom-artist-box" class="taste-custom-artist-box" style="display: none;">
+              <span id="taste-custom-artist-name">Artist not in list?</span>
+              <button class="taste-add-custom-artist-btn" id="btn-taste-add-custom-artist">+ Add to Favorites</button>
+            </div>
+
+            <!-- Artists Circular Avatars Grid -->
+            <div class="taste-artists-grid" id="taste-artists-grid"></div>
+          </div>
+
+        </div>
+
+        <!-- Sticky Footer Navigation Bar -->
+        <div class="taste-sheet-footer">
+          <div class="taste-footer-info">
+            <span class="taste-selection-pill" id="taste-selection-pill">0 selected</span>
+          </div>
+          <button class="taste-action-btn" id="taste-btn-next">
+            <span id="taste-btn-next-text">Next: Vibes & Moods</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z" />
+            </svg>
+          </button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ================= OPTION B: FAMILY PROFILES SWITCHER MODAL ================= -->
+    <div class="popup-sheet-overlay" id="modal-family-profiles">
+      <div class="popup-sheet-content" style="max-height: 85vh; overflow-y: auto;">
+        <div class="sheet-drag-handle"></div>
+        <div class="popup-sheet-title" style="margin-bottom: 4px;">Who's Listening? 👨‍👩‍👧‍👦</div>
+        <p style="color: var(--text-secondary); font-size: 13px; text-align: center; margin-bottom: 20px;">Switch
+          profiles for separate Liked Songs, History & Personalized Taste</p>
+
+        <!-- Profiles Grid -->
+        <div class="family-profiles-grid" id="family-profiles-grid"></div>
+
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+          <button class="outline-action-btn" id="btn-add-family-profile"
+            style="flex: 1; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 1px dashed var(--glass-border); color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;">
+            + Add Family Member
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= OPTION A: MUSIQORA WI-FI JAM SESSION MODAL ================= -->
+    <div class="popup-sheet-overlay" id="modal-jam-session">
+      <div class="popup-sheet-content" style="max-height: 90vh; overflow-y: auto; position: relative;">
+        <div class="sheet-drag-handle"></div>
+
+        <!-- Jam View Tabs -->
+        <div class="audio-studio-tabs" style="margin-bottom: 16px;">
+          <button class="audio-studio-tab active" id="tab-jam-host">Host a Jam ⚡</button>
+          <button class="audio-studio-tab" id="tab-jam-guest">Join a Jam 📱</button>
+        </div>
+
+        <!-- HOST VIEW -->
+        <div id="jam-view-host" class="jam-tab-panel active">
+          <!-- Session Preset: Living Room vs Car Road Trip DJ vs Peacekeeper -->
+          <div style="display: flex; gap: 6px; margin-bottom: 12px;">
+            <button id="btn-jam-preset-living" class="text-action-btn"
+              style="flex: 1; padding: 7px 8px; border-radius: 12px; background: rgba(0, 255, 163, 0.15); border: 1px solid #00FFA3; color: #00FFA3; font-size: 11px; font-weight: 700; cursor: pointer;">🏠
+              Living Room</button>
+            <button id="btn-jam-preset-cardj" class="text-action-btn"
+              style="flex: 1; padding: 7px 8px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-border); color: #fff; font-size: 11px; font-weight: 700; cursor: pointer;">🚗
+              Car DJ</button>
+            <button id="btn-jam-preset-peacekeeper" class="text-action-btn"
+              style="flex: 1; padding: 7px 8px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-border); color: #fff; font-size: 11px; font-weight: 700; cursor: pointer;">⚖️
+              Peacekeeper</button>
+          </div>
+
+          <div class="jam-hero-box" id="jam-hero-box"
+            style="text-align: center; padding: 16px; border-radius: 16px; background: linear-gradient(135deg, rgba(168, 85, 247, 0.2), rgba(0, 255, 163, 0.1)); border: 1px solid rgba(168, 85, 247, 0.35); margin-bottom: 16px;">
+            <div id="jam-host-mode-title"
+              style="font-size: 12px; font-weight: 700; color: #c084fc; letter-spacing: 1px; text-transform: uppercase;">
+              Living Room Jam Session</div>
+            <div
+              style="font-size: 38px; font-weight: 900; color: #fff; letter-spacing: 6px; margin: 8px 0; font-family: monospace;"
+              id="jam-host-pin">----</div>
+            <div id="jam-host-mode-desc" style="font-size: 12px; color: var(--text-secondary);">Family members on your
+              Wi-Fi can join with this 4-digit PIN</div>
+            <div style="display: flex; justify-content: center; gap: 8px; margin-top: 12px;">
+              <button class="text-action-btn" id="btn-jam-copy-link"
+                style="padding: 6px 14px; border-radius: 20px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">📋
+                Copy Join Link</button>
+              <button class="text-action-btn" id="btn-jam-show-qr"
+                style="padding: 6px 14px; border-radius: 20px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">📷
+                Show QR</button>
+            </div>
+            <div id="jam-qr-container" style="display: none; margin-top: 14px; text-align: center;">
+              <div id="jam-qr-canvas-wrap"
+                style="display: inline-block; background: #fff; padding: 10px; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.5);">
+              </div>
+            </div>
+          </div>
+
+          <!-- Participants Bubble Bar -->
+          <div style="margin-bottom: 16px;">
+            <div style="font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 8px;">CONNECTED
+              FAMILY MEMBERS (<span id="jam-participant-count">1</span>)</div>
+            <div id="jam-participants-row" style="display: flex; gap: 8px; overflow-x: auto; padding: 4px 0;"></div>
+          </div>
+
+          <!-- Shared Queue Shelf -->
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <div style="font-size: 12px; font-weight: 700; color: var(--text-secondary);">SHARED JAM QUEUE</div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span id="jam-peacekeeper-status-tag"
+                  style="display: none; font-size: 10px; padding: 2px 8px; border-radius: 10px; background: rgba(255, 193, 7, 0.2); color: #ffc107; font-weight: 700; border: 1px solid rgba(255, 193, 7, 0.4);">⚖️
+                  Round-Robin ON</span>
+                <button id="btn-jam-host-add-song"
+                  style="background: none; border: none; color: #00FFA3; font-size: 12px; font-weight: 700; cursor: pointer;">+
+                  Add Song</button>
+              </div>
+            </div>
+            <div id="jam-shared-queue-list"
+              style="display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto;"></div>
+          </div>
+
+          <!-- Host Actions -->
+          <div style="display: flex; gap: 8px; margin-top: 20px;">
+            <button class="outline-action-btn" id="btn-jam-host-veto"
+              style="flex: 1.2; padding: 10px; border-radius: 10px; background: rgba(255, 193, 7, 0.15); border: 1px solid rgba(255, 193, 7, 0.4); color: #ffc107; font-size: 11.5px; font-weight: 700; cursor: pointer;">🙅‍♂️
+              Aux Veto (<span id="host-veto-badge">1 Left</span>)</button>
+            <button class="outline-action-btn" id="btn-jam-host-skip"
+              style="flex: 1; padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--glass-border); color: #fff; font-size: 11.5px; font-weight: 700; cursor: pointer;">⏭️
+              Skip</button>
+            <button class="outline-action-btn" id="btn-jam-end-session"
+              style="flex: 1; padding: 10px; border-radius: 10px; background: rgba(255, 75, 75, 0.15); border: 1px solid rgba(255, 75, 75, 0.35); color: #ff6b6b; font-size: 11.5px; font-weight: 700; cursor: pointer;">End
+              Jam</button>
+          </div>
+        </div>
+
+        <!-- GUEST VIEW -->
+        <div id="jam-view-guest" class="jam-tab-panel" style="display: none;">
+          <div id="jam-guest-disconnected">
+            <div style="text-align: center; padding: 20px 0;">
+              <div style="font-size: 40px; margin-bottom: 10px;">⚡</div>
+              <div style="font-size: 16px; font-weight: 700; margin-bottom: 6px;">Join Living Room Jam</div>
+              <div style="font-size: 13px; color: var(--text-secondary); margin-bottom: 18px;">Enter the 4-digit PIN
+                shown on the host device</div>
+              <input type="text" id="input-jam-guest-pin" maxlength="4" placeholder="e.g. 8560"
+                style="width: 140px; text-align: center; font-size: 26px; font-family: monospace; font-weight: 800; letter-spacing: 4px; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--glass-border); color: #fff; margin-bottom: 16px;">
+              <div>
+                <button id="btn-jam-join-submit"
+                  style="padding: 12px 28px; border-radius: 24px; background: #00FFA3; color: #03070E; font-size: 14px; font-weight: 800; border: none; cursor: pointer;">Join
+                  Jam</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="jam-guest-connected" style="display: none;">
+            <!-- Connected Banner -->
+            <div
+              style="display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-radius: 12px; background: rgba(0, 255, 163, 0.1); border: 1px solid rgba(0, 255, 163, 0.3); margin-bottom: 16px;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span
+                  style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #00FFA3; box-shadow: 0 0 8px #00FFA3;"></span>
+                <span style="font-size: 12px; font-weight: 700; color: #00FFA3;">Connected to Living Room Jam</span>
+              </div>
+              <button id="btn-jam-guest-leave"
+                style="background: none; border: none; color: #ff6b6b; font-size: 11px; font-weight: 700; cursor: pointer;">Leave</button>
+            </div>
+
+            <!-- Jam Now Playing Preview -->
+            <div id="jam-guest-now-playing"
+              style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: var(--glass-surface); border: 1px solid var(--glass-border); margin-bottom: 16px;">
+              <img id="jam-guest-track-thumb" src="icon.png"
+                style="width: 48px; height: 48px; border-radius: 8px; object-fit: cover;">
+              <div style="flex: 1; overflow: hidden;">
+                <div id="jam-guest-track-title"
+                  style="font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                  No song playing</div>
+                <div id="jam-guest-track-artist"
+                  style="font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                  Host is waiting for music</div>
+              </div>
+            </div>
+
+            <!-- Live Floating Emojis Reaction Bar -->
+            <div style="margin-bottom: 16px;">
+              <div
+                style="font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase;">
+                Send Live Reaction to Living Room</div>
+              <div
+                style="display: flex; justify-content: space-around; background: rgba(255, 255, 255, 0.05); padding: 8px; border-radius: 20px; border: 1px solid var(--glass-border);">
+                <button class="jam-reaction-btn" data-emoji="❤️"
+                  style="background: none; border: none; font-size: 22px; cursor: pointer; transform: scale(1); transition: transform 0.15s;">❤️</button>
+                <button class="jam-reaction-btn" data-emoji="🔥"
+                  style="background: none; border: none; font-size: 22px; cursor: pointer; transform: scale(1); transition: transform 0.15s;">🔥</button>
+                <button class="jam-reaction-btn" data-emoji="🎉"
+                  style="background: none; border: none; font-size: 22px; cursor: pointer; transform: scale(1); transition: transform 0.15s;">🎉</button>
+                <button class="jam-reaction-btn" data-emoji="👏"
+                  style="background: none; border: none; font-size: 22px; cursor: pointer; transform: scale(1); transition: transform 0.15s;">👏</button>
+                <button class="jam-reaction-btn" data-emoji="😂"
+                  style="background: none; border: none; font-size: 22px; cursor: pointer; transform: scale(1); transition: transform 0.15s;">😂</button>
+              </div>
+            </div>
+
+            <!-- Guest Action Buttons with Aux Veto -->
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <button id="btn-jam-guest-add-song"
+                style="width: 100%; padding: 12px; border-radius: 12px; background: #00FFA3; color: #03070E; font-size: 13px; font-weight: 800; border: none; cursor: pointer;">+
+                Add Song to Jam</button>
+              <div style="display: flex; gap: 8px;">
+                <button id="btn-jam-guest-veto"
+                  style="flex: 1.2; padding: 10px; border-radius: 12px; background: rgba(255, 193, 7, 0.15); border: 1px solid rgba(255, 193, 7, 0.4); color: #ffc107; font-size: 11.5px; font-weight: 700; cursor: pointer;">🙅‍♂️
+                  Aux Veto (<span id="guest-veto-badge">1 Left</span>)</button>
+                <button id="btn-jam-guest-vote-skip"
+                  style="flex: 1; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.1); border: 1px solid var(--glass-border); color: #fff; font-size: 11.5px; font-weight: 700; cursor: pointer;">⏭️
+                  Vote Skip (<span id="jam-vote-count">0</span>)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Floating Reactions Stage Container -->
+        <div id="jam-reactions-stage"
+          style="position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 100;"></div>
+      </div>
+    </div>
+
+    <!-- ================= OPTION D: ZERO-CONFIG WI-FI & LOCAL NETWORK MODAL ================= -->
+    <div class="popup-sheet-overlay" id="modal-network-info">
+      <div class="popup-sheet-content">
+        <div class="sheet-drag-handle"></div>
+        <div class="popup-sheet-title" style="margin-bottom: 4px;">Home Wi-Fi Connect 📶</div>
+        <p style="color: var(--text-secondary); font-size: 13px; text-align: center; margin-bottom: 20px;">Open Musiqora
+          on any phone, tablet, or TV in the house</p>
+
+        <div style="text-align: center; margin-bottom: 20px;">
+          <div
+            style="display: inline-block; padding: 12px; border-radius: 16px; background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,0.5);">
+            <img id="network-qr-img" src="" alt="Scan to connect" style="width: 150px; height: 150px; display: block;">
+          </div>
+          <div style="margin-top: 10px; font-size: 12px; color: var(--text-secondary);">Scan with your phone camera on
+            Home Wi-Fi</div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div
+            style="padding: 12px 14px; border-radius: 12px; background: rgba(0, 255, 163, 0.08); border: 1px solid rgba(0, 255, 163, 0.25); display: flex; justify-content: space-between; align-items: center;">
+            <div>
+              <div style="font-size: 11px; font-weight: 700; color: #00FFA3; text-transform: uppercase;">Zero-Config
+                Address (Bonjour)</div>
+              <div id="net-mdns-url" style="font-size: 14px; font-weight: 700; color: #fff;">http://musiqora.local:8080/
+              </div>
+            </div>
+            <button class="text-action-btn" id="btn-copy-mdns"
+              style="padding: 6px 12px; border-radius: 8px; background: rgba(0, 255, 163, 0.2); border: none; color: #00FFA3; font-size: 11px; font-weight: 700; cursor: pointer;">Copy</button>
+          </div>
+
+          <div
+            style="padding: 12px 14px; border-radius: 12px; background: var(--glass-surface); border: 1px solid var(--glass-border); display: flex; justify-content: space-between; align-items: center;">
+            <div>
+              <div style="font-size: 11px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">
+                Direct IP Address</div>
+              <div id="net-ip-url" style="font-size: 14px; font-weight: 700; color: #fff;">http://10.47.81.59:8080/
+              </div>
+            </div>
+            <button class="text-action-btn" id="btn-copy-ip"
+              style="padding: 6px 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); border: none; color: #fff; font-size: 11px; font-weight: 700; cursor: pointer;">Copy</button>
+          </div>
+
+          <button id="btn-discover-server"
+            style="margin-top: 4px; width: 100%; padding: 12px; border-radius: 12px; background: rgba(0, 255, 163, 0.12); border: 1px solid #00FFA3; color: #00FFA3; font-size: 13px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <span>🔄 Auto-Discover Server on Wi-Fi</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= ROOM INVITE MODALS ================= -->
+  <!-- 1. Create Room Modal -->
+  <div class="modal-room-sheet" id="modal-create-room">
+    <div class="modal-room-content">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+        <h3 class="modal-room-title">Create Music Room</h3>
+        <button type="button" class="btn-room-back" style="width: 32px; height: 32px;" onclick="window.musicRooms.closeCreateRoomModal()">✕</button>
+      </div>
+
+      <div style="margin-bottom: 14px;">
+        <label style="font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.7); display: block; margin-bottom: 6px;">ROOM NAME</label>
+        <input type="text" id="input-create-room-name" class="fast-join-input" style="width: 100%; box-sizing: border-box;" placeholder="e.g. Midnight Vibe Central" maxlength="40">
+      </div>
+
+      <div style="margin-bottom: 14px;">
+        <label style="font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.7); display: block; margin-bottom: 6px;">ROOM MOOD</label>
+        <div class="mood-selector-grid">
+          <div class="mood-select-pill selected" data-mood="chill">🌙 Chill</div>
+          <div class="mood-select-pill" data-mood="party">🎉 Party</div>
+          <div class="mood-select-pill" data-mood="romantic">💖 Romantic</div>
+          <div class="mood-select-pill" data-mood="focus">🧠 Focus</div>
+          <div class="mood-select-pill" data-mood="sad">🌧️ Sad</div>
+          <div class="mood-select-pill" data-mood="custom">✨ Custom</div>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 16px;">
+        <label style="font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.7); display: block; margin-bottom: 6px;">QUEUE PERMISSIONS</label>
+        <div class="room-type-toggle-row">
+          <div class="room-type-btn selected" data-type="collaborative">
+            <div style="font-size: 15px;">🔮 Discovery</div>
+            <div style="font-size: 10.5px; opacity: 0.7; margin-top: 2px;">Everyone can queue</div>
+          </div>
+          <div class="room-type-btn" data-type="dj">
+            <div style="font-size: 15px;">🎧 DJ Room</div>
+            <div style="font-size: 10.5px; opacity: 0.7; margin-top: 2px;">Host/DJ controls</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; cursor: pointer;">
+          <input type="checkbox" id="chk-room-private" style="accent-color: #8b5cf6;">
+          <span>Private Room (Requires Passcode/Invite Link)</span>
+        </label>
+        <div id="room-passcode-wrap" style="display: none; margin-top: 10px;">
+          <input type="text" id="input-create-room-passcode" class="fast-join-input" style="width: 100%; box-sizing: border-box;" placeholder="Set a 4-digit passcode" maxlength="8">
+        </div>
+      </div>
+
+      <button type="button" id="btn-submit-create-room" class="fast-join-btn" style="width: 100%; padding: 14px; font-size: 15px; border-radius: 14px;" onclick="window.musicRooms?.submitCreateRoom?.()">Create & Start Listening</button>
+    </div>
+  </div>
+
+  <!-- 2. Invite Friends Modal -->
+  <div class="modal-room-sheet" id="modal-room-invite">
+    <div class="modal-room-content">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+        <h3 class="modal-room-title">Invite Friends</h3>
+        <button type="button" class="btn-room-back" style="width: 32px; height: 32px;" onclick="document.getElementById('modal-room-invite').classList.remove('open')">✕</button>
+      </div>
+
+      <div style="text-align: center; margin-bottom: 16px;">
+        <div style="font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.6); text-transform: uppercase;">ROOM INVITE CODE</div>
+        <div id="invite-modal-room-code" style="font-size: 32px; font-weight: 900; letter-spacing: 2px; color: #a78bfa; margin: 4px 0 8px 0; font-family: monospace;">RM-000000</div>
+        <button type="button" id="btn-copy-invite-code" class="btn-room-pill" style="margin: 0 auto;">📋 Copy Code</button>
+      </div>
+
+      <!-- High-Res QR Container -->
+      <div class="room-invite-qr-box">
+        <div id="invite-modal-qr-container"></div>
+        <div style="font-size: 11px; color: #555; margin-top: 8px; font-weight: 700;">Scan with phone to join instantly</div>
+      </div>
+
+      <div style="display: flex; gap: 8px; margin-top: 16px;">
+        <input type="text" id="invite-modal-room-link" class="fast-join-input" readonly style="font-size: 11.5px;">
+        <button type="button" id="btn-copy-invite-link" class="fast-join-btn">Copy Link</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Dedicated In-Room Song Search Drawer -->
+  <div class="modal-room-sheet" id="modal-room-song-search">
+    <div class="modal-room-content" style="max-height: 85vh; display: flex; flex-direction: column;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h3 class="modal-room-title">Add Song to Room</h3>
+        <button type="button" class="btn-room-back" style="width: 32px; height: 32px;" onclick="document.getElementById('modal-room-song-search').classList.remove('open')">✕</button>
+      </div>
+
+      <div style="position: relative; margin-bottom: 12px;">
+        <input type="text" id="input-room-song-search" class="fast-join-input" style="width: 100%; box-sizing: border-box; padding-left: 36px;" placeholder="Search song title, artist, or YouTube link...">
+        <span style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 14px; opacity: 0.5;">🔍</span>
+      </div>
+
+      <div class="room-search-quick-tags" style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 8px;">
+        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Trending Hits')">🔥 Trending</button>
+        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Lo-Fi Chill')">🌙 Lo-Fi</button>
+        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Party EDM')">🎉 Party</button>
+        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Romantic Sunset')">💖 Romantic</button>
+        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Cyber Focus')">🧠 Focus</button>
+      </div>
+
+      <div id="room-song-search-results" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 180px;">
+        <div style="text-align: center; color: rgba(255,255,255,0.4); padding: 30px; font-size: 13px;">Type a search term or tap a tag to find songs</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Audio Elements (Dual-Deck Engine for Crossfade & Pre-Buffering) -->
+  <audio id="global-audio-player" preload="metadata" crossorigin="anonymous" playsinline></audio>
+  <audio id="secondary-audio-player" preload="auto" crossorigin="anonymous" playsinline></audio>
+
+  <script src="recommendationEngine.js"></script>
+  <script src="blockedContentManager.js"></script>
+  <script src="qrcode.min.js"></script>
+  <script src="rooms.js?v=3.2.0"></script>
+  <script src="app.js?v=3.2.0"></script>
+</body>
+
+</html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Install Musiqora APK</title>
+  <style>
+    body {
+      margin: 0; padding: 24px;
+      background: radial-gradient(circle at 50% 15%, #181818 0%, #0a0a0a 70%, #000000 100%);
+      color: #FFFFFF;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 100vh; box-sizing: border-box; text-align: center;
+    }
+    .card {
+      background: rgba(18, 18, 18, 0.85);
+      backdrop-filter: blur(25px);
+      -webkit-backdrop-filter: blur(25px);
+      border: 1px solid rgba(212, 175, 55, 0.3);
+      border-radius: 28px; padding: 36px 26px; max-width: 380px; width: 100%;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9), 0 0 40px rgba(212, 175, 55, 0.12);
+    }
+    .icon { width: 92px; height: 92px; border-radius: 24px; margin-bottom: 18px; box-shadow: 0 10px 30px rgba(212, 175, 55, 0.35); border: 1.5px solid rgba(212, 175, 55, 0.4); }
+    h1 { margin: 0 0 8px 0; font-size: 26px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.3px; }
+    p { margin: 0 0 24px 0; color: #B3B3B3; font-size: 14px; line-height: 1.5; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      width: 100%; padding: 16px 24px; border-radius: 50px;
+      background: linear-gradient(135deg, #FFE58F 0%, #F5CE62 50%, #D4AF37 100%);
+      color: #000000; font-size: 16px; font-weight: 800;
+      text-decoration: none; box-sizing: border-box;
+      box-shadow: 0 10px 28px rgba(212, 175, 55, 0.45);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn:active { transform: scale(0.97); }
+    .steps { text-align: left; margin-top: 24px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 16px 18px; font-size: 13px; color: #B3B3B3; }
+    .steps ol { margin: 0; padding-left: 20px; }
+    .steps li { margin-bottom: 8px; }
+    .steps li:last-child { margin-bottom: 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img src="/icon.png" class="icon" alt="Musiqora Icon">
+    <h1>Musiqora Music</h1>
+    <p>Ad-free streaming & 320 kbps offline music with lossless studio sound.</p>
+    <a href="/Musiqora.apk" class="btn" download>⬇️ Download APK (18.8 MB)</a>
+    <div class="steps">
+      <ol>
+        <li>Tap <b>Download APK</b> above</li>
+        <li>Open the file from notifications</li>
+        <li>Tap <b>Install</b> (allow Unknown Sources if prompted)</li>
+      </ol>
+    </div>
+  </div>
+  <script>
+    setTimeout(function() {
+      window.location.href = '/Musiqora.apk';
+    }, 800);
+  </script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.pyo
+*.db
+*.sqlite
+*.sqlite3
+.DS_Store
+.public_tunnel_url
+Musiqora.apk
+static/Musiqora.apk
+android_project/.gradle/
+android_project/build/
+android_project/app/build/
+android_project/local.properties
+*.keystore
+*.jks
