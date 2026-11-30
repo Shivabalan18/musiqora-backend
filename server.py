@@ -2926,12 +2926,13 @@ def unshorten_url(url: str) -> str:
 
 
 def clean_youtube_video_title(title: str):
-    """Strips YouTube noise tags (Official Music Video, 4K, Audio, etc.) and extracts artist/title if formatted as 'Artist - Title'."""
+    """Strips YouTube noise tags (Official Music Video, 4K, Audio, etc.) and extracts artist/title/movie hints."""
     if not title:
         return "", ""
-    t = re.sub(r'[\(\[](?:Official\s*(?:Music\s*)?Video|Official\s*Audio|Official\s*Visualizer|Lyric\s*Video|HD|4K|Audio|Visualizer|Music\s*Video|Lyric|Video)[\)\]]', '', title, flags=re.I)
+    t = re.sub(r'[\(\[](?:Official\s*(?:Music\s*)?Video|Official\s*Audio|Official\s*Visualizer|Lyric\s*Video|Lyrical\s*Video|HD|4K|Audio|Visualizer|Music\s*Video|Lyric|Video)[\)\]]', '', title, flags=re.I)
     t = re.sub(r'\s*\|\s*.*$', '', t)
-    t = t.strip()
+    t = re.sub(r'\b(?:Full\s+Video\s+Song|Video\s+Song|Full\s+Audio\s+Song|Lyrical\s+Video|Lyrical)\b', '', t, flags=re.I)
+    t = re.sub(r'\s{2,}', ' ', t).strip(' -|')
 
     artist = ""
     # Check if formatted as "Artist - Title"
@@ -2941,6 +2942,17 @@ def clean_youtube_video_title(title: str):
         t = parts[1].strip()
 
     return t or title.strip(), artist
+
+def extract_youtube_album_hint(raw_title: str) -> str:
+    """Extracts movie/album hint from pipe-separated YouTube titles like 'Song | Movie Name | Artist'."""
+    if not raw_title or '|' not in raw_title:
+        return ""
+    parts = [p.strip() for p in raw_title.split('|') if p.strip()]
+    if len(parts) >= 2:
+        cand = parts[1]
+        if not re.match(r'^(?:official|t-series|sony\s*music|zee\s*music|think\s*music|aditya\s*music|lahari|saregama)', cand, re.I):
+            return cand
+    return ""
 
 
 def parse_external_playlist(url: str):
@@ -3287,24 +3299,26 @@ def parse_external_playlist(url: str):
                             if e and e.get('title'):
                                 raw_t = e.get('title')
                                 c_title, c_artist = clean_youtube_video_title(raw_t)
+                                yt_album = e.get('album') or extract_youtube_album_hint(raw_t)
                                 final_artist = c_artist or e.get('uploader', '') or ''
                                 tracks.append({
                                     'title': c_title,
                                     'artist': final_artist,
-                                    'album': '',
+                                    'album': yt_album,
                                     'cover_url': '',
-                                    'language': detect_song_language(title=c_title, artist=final_artist, url=clean_url, playlist_name=title)
+                                    'language': detect_song_language(title=raw_t, artist=final_artist, album=yt_album, url=clean_url, playlist_name=title)
                                 })
                     elif res.get('title'):
                         raw_t = res.get('title')
                         c_title, c_artist = clean_youtube_video_title(raw_t)
+                        yt_album = res.get('album') or extract_youtube_album_hint(raw_t)
                         thumb = res.get('thumbnails', [{}])[-1].get('url', '') if res.get('thumbnails') else ''
                         tracks.append({
                             'title': c_title,
                             'artist': c_artist or res.get('uploader', ''),
-                            'album': '',
+                            'album': yt_album,
                             'cover_url': thumb,
-                            'language': detect_song_language(title=c_title, artist=c_artist or res.get('uploader', ''), url=clean_url)
+                            'language': detect_song_language(title=raw_t, artist=c_artist or res.get('uploader', ''), album=yt_album, url=clean_url)
                         })
 
                     if tracks:
