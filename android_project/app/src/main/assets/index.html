@@ -1737,12 +1737,10 @@
           <button type="button" class="create-modal-close" id="btn-close-create-modal" aria-label="Close">✕</button>
         </div>
 
-        <!-- Tabs: Create New vs Join by Code vs Import from Link vs Paste Plain Text Song List -->
+        <!-- Tabs: Create New vs Import from Link -->
         <div class="playlist-create-tabs">
           <button class="pl-tab-btn active" id="tab-btn-create-name" type="button">New</button>
-          <button class="pl-tab-btn" id="tab-btn-join-code" type="button">Join Code</button>
           <button class="pl-tab-btn" id="tab-btn-import-url" type="button">Import URL</button>
-          <button class="pl-tab-btn" id="tab-btn-import-text" type="button">Song List</button>
         </div>
 
         <!-- 1. Name Input Pane -->
@@ -1757,21 +1755,6 @@
           <div style="display: flex; gap: 12px; margin-top: 18px; justify-content: center;">
             <button class="modal-btn-cancel" id="btn-cancel-create-playlist" type="button">Cancel</button>
             <button class="modal-btn-confirm" id="btn-confirm-create-playlist" type="button">Create</button>
-          </div>
-        </div>
-
-        <!-- 2. Join by Code Pane -->
-        <div id="pane-join-code" class="pl-create-pane">
-          <div class="clean-input-box-wrap" style="width: 100%;">
-            <input type="text" id="input-join-playlist-code" placeholder="Enter Code (e.g. PL-A8B9C2)"
-              class="clean-modal-input" maxlength="15" autocomplete="off"
-              style="width: 100%; margin: 0; text-align: center; font-size: 16px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase;">
-          </div>
-          <div style="font-size: 12px; color: var(--text-subdued); margin-top: 10px;">Paste a 6-character code shared by
-            a friend</div>
-          <div style="display: flex; gap: 12px; margin-top: 18px; justify-content: center;">
-            <button class="modal-btn-cancel" id="btn-cancel-join-code" type="button">Cancel</button>
-            <button class="modal-btn-confirm" id="btn-confirm-join-code" type="button">Join Playlist</button>
           </div>
         </div>
 
@@ -1824,47 +1807,6 @@
           </div>
         </div>
 
-        <!-- 4. Paste Plain Text Song List Pane -->
-        <div id="pane-import-text" class="pl-create-pane">
-          <div class="clean-input-box-wrap" style="width: 100%; margin-bottom: 10px;">
-            <input type="text" id="input-import-text-name"
-              placeholder="Playlist Name (e.g. WhatsApp Hits 2026)" class="clean-modal-input"
-              maxlength="50" autocomplete="off" style="width: 100%; margin: 0; text-align: left; font-size: 13.5px;">
-          </div>
-
-          <div class="import-textarea-wrap">
-            <textarea id="input-import-text-content" class="import-text-textarea"
-              placeholder="Paste song titles from WhatsApp, Notes, Instagram...&#10;1. Baahubali - Siva Sivaya Potri&#10;2. En Kadhal Solla - Yuvan Shankar Raja&#10;3. Starboy - The Weeknd&#10;• A Thousand Years by Christina Perri"
-              rows="6" autocomplete="off" spellcheck="false"></textarea>
-          </div>
-
-          <div class="import-text-bar">
-            <span class="import-text-counter" id="import-text-count-chip">0 songs detected</span>
-            <div style="display: flex; gap: 8px;">
-              <button type="button" class="import-text-quick-btn" id="btn-import-text-paste">📋 Paste</button>
-              <button type="button" class="import-text-quick-btn" id="btn-import-text-sample">✨ Sample</button>
-            </div>
-          </div>
-
-          <!-- Live Progress Container -->
-          <div id="import-text-progress-wrap" class="import-progress-wrap" style="display: none;">
-            <div class="import-progress-header">
-              <span id="import-text-status-text">Matching tracks...</span>
-              <span id="import-text-progress-count">0%</span>
-            </div>
-            <div class="import-progress-track">
-              <div id="import-text-progress-fill" class="import-progress-fill"></div>
-            </div>
-          </div>
-
-          <div style="display: flex; gap: 12px; margin-top: 18px; justify-content: center;">
-            <button class="modal-btn-cancel" id="btn-cancel-import-text" type="button">Cancel</button>
-            <button class="modal-btn-confirm import-btn" id="btn-confirm-import-text" type="button">
-              <span id="import-text-spinner" class="import-btn-spinner" style="display:none;">⏳ </span>
-              <span id="import-text-btn-label">Convert to Playlist</span>
-            </button>
-          </div>
-        </div>
       </div>
     </div>
 
