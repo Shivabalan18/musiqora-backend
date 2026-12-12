@@ -701,59 +701,54 @@
         </div>
       </section>
 
-      <!-- ================= 4. YOUR LIBRARY VIEW ================= -->
-      <section id="view-library" class="library-view">
-        <!-- Top App Bar: Profile S, "Your Library", Search Icon, Plus Icon -->
-        <div class="lib-top-header">
-          <div class="lib-header-left">
-            <div class="avatar lib-avatar-spotify" id="btn-lib-profile" title="Settings & Storage">
-              <span>S</span>
-              <span class="avatar-dot"></span>
+      <!-- ================= 4. YOUR LIBRARY VIEW (HOME LUX DESIGN) ================= -->
+      <section id="view-library" class="library-view home-lux-view">
+        <div class="content-section home-lux-content">
+          <!-- Top Bar: Matching Home Header Design -->
+          <div class="home-user-header-row">
+            <div class="home-user-profile-badge" id="btn-lib-profile" title="Account & Profile">
+              <div class="home-avatar-circle">
+                <img class="home-avatar-img" src="images/discover/avatar_alexander.jpg" alt="User Profile">
+              </div>
+              <div class="home-user-greeting-box">
+                <span class="home-greeting-name">Your Library</span>
+              </div>
             </div>
-            <h1 class="greeting-title" style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.4px;">
-              Your Library</h1>
+
+            <div class="home-header-actions">
+              <button type="button" class="home-icon-circle-btn" id="btn-lib-search" title="Search Library"
+                aria-label="Search Library">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+              </button>
+              <button type="button" class="home-icon-circle-btn" id="btn-lib-add-playlist" title="Create Playlist"
+                aria-label="Create Playlist">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </button>
+            </div>
           </div>
-          <div class="lib-header-actions">
-            <button class="icon-btn lib-action-btn" id="btn-open-jam" title="Family Wi-Fi Jam Session"
-              style="position: relative; color: #c084fc;">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M7 2v11h3v9l7-12h-4l4-8z" />
-              </svg>
-              <span class="jam-active-dot"
-                style="display: none; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: #00FFA3; box-shadow: 0 0 6px #00FFA3;"></span>
-            </button>
-            <button class="icon-btn lib-action-btn" id="btn-lib-search" title="Search Library">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-              </svg>
-            </button>
-            <button class="icon-btn lib-action-btn" id="btn-lib-add-playlist" title="Create Playlist">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-            </button>
+
+          <!-- Inline Library Search Bar (Expandable) -->
+          <div class="lib-search-box" id="lib-search-box" style="display: none;">
+            <svg class="lib-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+            </svg>
+            <input type="text" id="input-lib-search" placeholder="Find in your library" class="lib-search-input"
+              autocomplete="off">
+            <button class="lib-search-clear" id="btn-lib-search-clear" style="display: none;">✕</button>
           </div>
+
+          <!-- Main Library Items Container (Renders Liked Songs + Playlists + Artists) -->
+          <div id="lib-custom-playlists-container" class="library-content-container list-layout"></div>
         </div>
-
-        <!-- Inline Library Search Bar (Expandable) -->
-        <div class="lib-search-box" id="lib-search-box" style="display: none;">
-          <svg class="lib-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path
-              d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
-          </svg>
-          <input type="text" id="input-lib-search" placeholder="Find in your library" class="lib-search-input"
-            autocomplete="off">
-          <button class="lib-search-clear" id="btn-lib-search-clear" style="display: none;">✕</button>
-        </div>
-
-
-
-        <!-- Main Library Items Container (Renders Liked Songs + Playlists + Artists) -->
-        <div id="lib-custom-playlists-container" class="library-content-container list-layout"></div>
 
         <!-- Floating Playlist Selection Action Bar -->
         <div class="lib-selection-bar" id="lib-selection-bar" style="display: none;">
@@ -810,47 +805,43 @@
         <div class="rooms-hero-header">
           <div class="rooms-hero-title-wrap">
             <h1>Music Rooms</h1>
-            <p>Listen together in real-time with friends worldwide</p>
           </div>
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <button type="button" class="btn-rooms-search" id="btn-rooms-search" aria-label="Search Songs" title="Search Songs to Play in Rooms" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); color: #fff; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease;">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <div class="rooms-header-actions">
+            <button type="button" class="btn-rooms-search" id="btn-rooms-search" aria-label="Search Songs" title="Search Songs to Play in Rooms">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
               </svg>
             </button>
-            <div class="rooms-live-indicator">
-              <span class="pulse-dot"></span>
-              <span>Live Social Audio</span>
-            </div>
           </div>
         </div>
 
-        <!-- Action Cards Grid -->
-        <div class="rooms-action-cards-grid">
-          <!-- 1. Create Room Card -->
-          <div class="room-action-card card-create-room" id="btn-open-create-room" onclick="window.musicRooms?.openCreateRoomModal?.()">
-            <div>
-              <div class="room-action-card-icon">✨</div>
-              <div class="room-action-card-title">Create a Music Room</div>
-              <div class="room-action-card-desc">Host your own live listening session with custom moods, DJ privileges, or a shared democratic queue.</div>
-            </div>
-            <div class="room-action-card-btn">
-              <span>Start Hosting</span>
-              <span>→</span>
-            </div>
+        <!-- Hero Card: Create a Music Room -->
+        <div class="room-hero-card" id="btn-open-create-room" onclick="window.musicRooms?.openCreateRoomModal?.()">
+          <div class="room-hero-body">
+            <div class="room-action-card-title">Host a Listening Room</div>
           </div>
+          <div class="room-hero-footer">
+            <span class="room-hero-cta">
+              <span>Start Hosting</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14"></path>
+                <path d="M12 5l7 7-7 7"></path>
+              </svg>
+            </span>
+          </div>
+        </div>
 
-          <!-- 2. Fast Join with Code Card -->
-          <div class="room-action-card card-join-room">
-            <div>
-              <div class="room-action-card-icon">🔑</div>
-              <div class="room-action-card-title">Join with Invite Code</div>
-              <div class="room-action-card-desc">Got a code from a friend? Enter the 6-digit code or room ID to jump into their live room instantly.</div>
-              <div class="fast-join-wrap">
-                <input type="text" id="fast-join-code-input" class="fast-join-input" placeholder="e.g. 774012" maxlength="10">
-                <button type="button" id="btn-fast-join-room" class="fast-join-btn">Join</button>
-              </div>
+        <!-- Compact Inline Join Bar -->
+        <div class="rooms-section-block">
+          <div class="rooms-section-label">Join with Invite Code</div>
+          <div class="room-join-bar">
+            <div class="room-join-prefix" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path>
+              </svg>
             </div>
+            <input type="text" id="fast-join-code-input" class="fast-join-input" placeholder="E.G. 774012" maxlength="10" autocomplete="off">
+            <button type="button" id="btn-fast-join-room" class="fast-join-btn">Join</button>
           </div>
         </div>
       </section>
@@ -870,13 +861,10 @@
             <div class="room-header-info">
               <h2>
                 <span id="room-current-title">Music Room</span>
-                <span class="room-code-tag" id="room-current-code" title="Click to copy code" onclick="window.musicRooms.copyRoomCode()">RM-000000</span>
               </h2>
               <div class="room-header-meta">
-                <span id="room-privacy-badge">🌐 Public</span>
-                <span>•</span>
-                <span id="room-mood-badge" style="padding: 2px 8px; border-radius: 12px; background: rgba(255,255,255,0.08);">🌙 CHILL</span>
-                <span>•</span>
+                <span id="room-privacy-badge" style="display: none;">Public</span>
+                <span class="room-code-tag" id="room-current-code" style="display: none;">RM-000000</span>
                 <span id="room-member-count">1 online</span>
               </div>
             </div>
@@ -901,20 +889,20 @@
         <div class="room-main-layout">
           <!-- Left Column: Synchronized Music Player Card -->
           <div class="room-player-card">
-            <!-- Artwork Stage with Floating Reactions Canvas -->
-            <div class="room-artwork-stage">
-              <img id="room-player-artwork" class="room-artwork-img" src="icon.png" alt="Room Cover">
-              <canvas id="floating-reactions-canvas"></canvas>
+            <div class="room-player-top-row">
+              <!-- Compact Artwork Stage -->
+              <div class="room-artwork-stage">
+                <img id="room-player-artwork" class="room-artwork-img" src="icon.png" alt="Room Cover">
+                <canvas id="floating-reactions-canvas"></canvas>
+              </div>
+              <!-- Title & Artist -->
+              <div class="room-track-meta">
+                <div class="room-track-title" id="room-player-title">Waiting for music...</div>
+                <div class="room-track-artist" id="room-player-artist">Join or queue a track</div>
+              </div>
             </div>
 
-            <!-- Dynamic Audio Visualizer Canvas -->
-            <div class="room-visualizer-canvas-wrap">
-              <canvas id="room-visualizer-canvas"></canvas>
-            </div>
-
-            <!-- Title & Artist -->
-            <div class="room-track-title" id="room-player-title">Waiting for music...</div>
-            <div class="room-track-artist" id="room-player-artist">Join or queue a track</div>
+            <canvas id="room-visualizer-canvas" style="display: none;"></canvas>
 
             <!-- Synchronized Scrubber -->
             <div class="room-progress-container">
@@ -1076,12 +1064,6 @@
           <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
         </svg>
         <span>Library</span>
-      </div>
-      <div class="nav-tab" id="nav-tab-profile" data-target="profile" title="Profile & Account">
-        <svg viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-        </svg>
-        <span>Profile</span>
       </div>
       <!-- Backward compatibility hidden tabs -->
       <div class="nav-tab" id="nav-tab-search" data-target="search" style="display: none !important;">
@@ -1899,6 +1881,30 @@
 
         <!-- Stats Breakdown Grid -->
         <div class="import-report-stats-grid">
+          <div class="import-stat-card stat-matched">
+            <div class="import-stat-value" id="import-stat-matched">0</div>
+            <div class="import-stat-label">Matched</div>
+          </div>
+          <div class="import-stat-card stat-lang-verified">
+            <div class="import-stat-value" id="import-stat-lang-verified">0</div>
+            <div class="import-stat-label">Lang Verified</div>
+          </div>
+          <div class="import-stat-card stat-lang-mismatch">
+            <div class="import-stat-value" id="import-stat-lang-mismatch">0</div>
+            <div class="import-stat-label">Mismatches</div>
+          </div>
+          <div class="import-stat-card stat-unverified">
+            <div class="import-stat-value" id="import-stat-unverified">0</div>
+            <div class="import-stat-label">Unverified</div>
+          </div>
+          <div class="import-stat-card stat-unmatched">
+            <div class="import-stat-value" id="import-stat-unmatched">0</div>
+            <div class="import-stat-label">Unmatched</div>
+          </div>
+          <div class="import-stat-card stat-quality">
+            <div class="import-stat-value" id="import-stat-quality-verified">0</div>
+            <div class="import-stat-label">HQ Verified</div>
+          </div>
           <div class="import-stat-card stat-studio">
             <div class="import-stat-value" id="import-stat-studio">0</div>
             <div class="import-stat-label">Studio 320k</div>
@@ -1907,16 +1913,16 @@
             <div class="import-stat-value" id="import-stat-yt">0</div>
             <div class="import-stat-label">YouTube HD</div>
           </div>
-          <div class="import-stat-card stat-matched">
-            <div class="import-stat-value" id="import-stat-matched">0</div>
-            <div class="import-stat-label">Total Matched</div>
+          <div class="import-stat-card stat-itunes">
+            <div class="import-stat-value" id="import-stat-itunes">0</div>
+            <div class="import-stat-label">iTunes HD</div>
           </div>
         </div>
 
-        <!-- Sample Tracklist Preview -->
+        <!-- Track Verification Details -->
         <div class="import-report-tracklist-section">
-          <div class="import-report-section-label">Audio Fidelity Preview</div>
-          <div class="import-report-tracklist" id="import-report-tracklist"></div>
+          <div class="import-report-section-label">Track Verification &amp; Audio Fidelity</div>
+          <div class="import-report-tracklist" id="import-report-tracklist" style="max-height: 240px; overflow-y: auto;"></div>
         </div>
 
         <!-- Quick Action Buttons -->
@@ -2636,8 +2642,24 @@
         <div id="auth-view-profile" style="display: none; flex-direction: column;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
             <h3 style="font-size: 17px; font-weight: 800; color: #fff; margin: 0;">My Account</h3>
-            <button class="icon-btn-ghost" id="btn-close-profile-modal"
-              style="width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #fff; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center;">✕</button>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button type="button" class="icon-btn-ghost" id="btn-profile-edit-taste" title="Music Preferences" aria-label="Music Preferences"
+                style="width: 32px; height: 32px; border-radius: 50%; background: rgba(255, 90, 98, 0.14); border: 1px solid rgba(255, 90, 98, 0.35); color: #FF8A80; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="4" y1="21" x2="4" y2="14"></line>
+                  <line x1="4" y1="10" x2="4" y2="3"></line>
+                  <line x1="12" y1="21" x2="12" y2="12"></line>
+                  <line x1="12" y1="8" x2="12" y2="3"></line>
+                  <line x1="20" y1="21" x2="20" y2="16"></line>
+                  <line x1="20" y1="12" x2="20" y2="3"></line>
+                  <line x1="1" y1="14" x2="7" y2="14"></line>
+                  <line x1="9" y1="8" x2="15" y2="8"></line>
+                  <line x1="17" y1="16" x2="23" y2="16"></line>
+                </svg>
+              </button>
+              <button class="icon-btn-ghost" id="btn-close-profile-modal"
+                style="width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #fff; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center;">✕</button>
+            </div>
           </div>
 
           <!-- Profile Badge Card -->
@@ -3107,55 +3129,68 @@
 
   <!-- ================= ROOM INVITE MODALS ================= -->
   <!-- 1. Create Room Modal -->
-  <div class="modal-room-sheet" id="modal-create-room">
-    <div class="modal-room-content">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+  <div class="modal-room-sheet modal-room-bottom" id="modal-create-room">
+    <div class="modal-room-content modal-create-sheet">
+      <div class="modal-sheet-grabber" aria-hidden="true"></div>
+      <div class="modal-create-header">
         <h3 class="modal-room-title">Create Music Room</h3>
-        <button type="button" class="btn-room-back" style="width: 32px; height: 32px;" onclick="window.musicRooms.closeCreateRoomModal()">✕</button>
+        <button type="button" class="modal-close-circle" onclick="window.musicRooms.closeCreateRoomModal()" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
       </div>
 
-      <div style="margin-bottom: 14px;">
-        <label style="font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.7); display: block; margin-bottom: 6px;">ROOM NAME</label>
-        <input type="text" id="input-create-room-name" class="fast-join-input" style="width: 100%; box-sizing: border-box;" placeholder="e.g. Midnight Vibe Central" maxlength="40">
+      <div class="create-field-group">
+        <label class="create-field-label" for="input-create-room-name">Room Name</label>
+        <input type="text" id="input-create-room-name" class="create-room-input" placeholder="e.g. Family Evening Mix" maxlength="40" autocomplete="off">
       </div>
 
-      <div style="margin-bottom: 14px;">
-        <label style="font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.7); display: block; margin-bottom: 6px;">ROOM MOOD</label>
-        <div class="mood-selector-grid">
-          <div class="mood-select-pill selected" data-mood="chill">🌙 Chill</div>
-          <div class="mood-select-pill" data-mood="party">🎉 Party</div>
-          <div class="mood-select-pill" data-mood="romantic">💖 Romantic</div>
-          <div class="mood-select-pill" data-mood="focus">🧠 Focus</div>
-          <div class="mood-select-pill" data-mood="sad">🌧️ Sad</div>
-          <div class="mood-select-pill" data-mood="custom">✨ Custom</div>
-        </div>
-      </div>
-
-      <div style="margin-bottom: 16px;">
-        <label style="font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.7); display: block; margin-bottom: 6px;">QUEUE PERMISSIONS</label>
+      <div class="create-field-group">
+        <label class="create-field-label">Queue Permissions</label>
         <div class="room-type-toggle-row">
           <div class="room-type-btn selected" data-type="collaborative">
-            <div style="font-size: 15px;">🔮 Discovery</div>
-            <div style="font-size: 10.5px; opacity: 0.7; margin-top: 2px;">Everyone can queue</div>
+            <div class="room-type-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+            </div>
+            <div class="room-type-name">Shared Queue</div>
+            <div class="room-type-sub">Everyone can add</div>
           </div>
           <div class="room-type-btn" data-type="dj">
-            <div style="font-size: 15px;">🎧 DJ Room</div>
-            <div style="font-size: 10.5px; opacity: 0.7; margin-top: 2px;">Host/DJ controls</div>
+            <div class="room-type-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
+                <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
+              </svg>
+            </div>
+            <div class="room-type-name">DJ Mode</div>
+            <div class="room-type-sub">Host controls queue</div>
           </div>
         </div>
       </div>
 
-      <div style="margin-bottom: 20px;">
-        <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; cursor: pointer;">
-          <input type="checkbox" id="chk-room-private" style="accent-color: #8b5cf6;">
-          <span>Private Room (Requires Passcode/Invite Link)</span>
+      <div class="create-field-group">
+        <label class="create-privacy-row" for="chk-room-private">
+          <div>
+            <div class="create-privacy-title">Private Room</div>
+            <div class="create-privacy-sub">Require passcode to join</div>
+          </div>
+          <span class="create-switch">
+            <input type="checkbox" id="chk-room-private">
+            <span class="create-switch-slider"></span>
+          </span>
         </label>
         <div id="room-passcode-wrap" style="display: none; margin-top: 10px;">
-          <input type="text" id="input-create-room-passcode" class="fast-join-input" style="width: 100%; box-sizing: border-box;" placeholder="Set a 4-digit passcode" maxlength="8">
+          <input type="text" id="input-create-room-passcode" class="create-room-input create-passcode-input" placeholder="Set 4-digit passcode" maxlength="8" inputmode="numeric" autocomplete="off">
         </div>
       </div>
 
-      <button type="button" id="btn-submit-create-room" class="fast-join-btn" style="width: 100%; padding: 14px; font-size: 15px; border-radius: 14px;" onclick="window.musicRooms?.submitCreateRoom?.()">Create & Start Listening</button>
+      <button type="button" id="btn-submit-create-room" class="btn-create-submit" onclick="window.musicRooms?.submitCreateRoom?.()">Start Listening</button>
     </div>
   </div>
 
@@ -3221,7 +3256,7 @@
   <script src="blockedContentManager.js"></script>
   <script src="qrcode.min.js"></script>
   <script src="rooms.js?v=3.2.0"></script>
-  <script src="app.js?v=3.2.0"></script>
+  <script src="app.js?v=3.2.1"></script>
 </body>
 
 </html>
