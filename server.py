@@ -503,17 +503,25 @@ def fix_cover_url(url: str) -> str:
     if "saavncdn.com" in url or "jiosaavn" in url:
         url = url.replace("150x150", "500x500").replace("50x50", "500x500").replace(".webp", ".jpg")
     
-    # YouTube Music / Google User Content thumbnails (upgrade w60/w120 to official 544x544 HD)
+    # YouTube Music / Google User Content thumbnails (upgrade w60/w120 to crisp 1200x1200 HD)
     elif "googleusercontent.com" in url or "ggpht.com" in url:
         if re.search(r"=w\d+-h\d+", url):
-            url = re.sub(r"=w\d+-h\d+.*", "=w544-h544-l90-rj", url)
+            url = re.sub(r"=w\d+-h\d+.*", "=w1200-h1200-l95-rj", url)
         elif re.search(r"=s\d+", url):
-            url = re.sub(r"=s\d+.*", "=s544-c-k-c0x00ffffff-no-rj", url)
+            url = re.sub(r"=s\d+.*", "=s1200-c-k-c0x00ffffff-no-rj", url)
         elif "=" in url:
             base = url.split("=")[0]
-            url = base + "=w544-h544-l90-rj"
+            url = base + "=w1200-h1200-l95-rj"
         else:
-            url += "=w544-h544-l90-rj"
+            url += "=w1200-h1200-l95-rj"
+
+    # Spotify album art (upgrade 64x64 / 300x300 to 640x640 HD)
+    elif "scdn.co" in url or "spotifycdn.com" in url:
+        url = url.replace("ab67616d00001e02", "ab67616d0000b273").replace("ab67616d00004851", "ab67616d0000b273")
+
+    # Apple iTunes artwork (upgrade to 1200x1200 HD)
+    elif "mzstatic.com" in url:
+        url = re.sub(r"\d+x\d+bb", "1200x1200bb", url)
             
     elif "ytimg.com" in url:
         url = url.replace("/default.jpg", "/hqdefault.jpg").replace("/mqdefault.jpg", "/hqdefault.jpg")
