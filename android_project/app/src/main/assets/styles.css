@@ -11122,3 +11122,85 @@ html.needs-auth .auth-gateway-screen,
   font-size: 12.5px;
   color: rgba(255, 255, 255, 0.62);
 }
+
+/* ================= CREATE / IMPORT PLAYLIST MODAL: HOME LUX DESIGN ================= */
+#modal-create-playlist .create-playlist-modal-card {
+  background: radial-gradient(ellipse at 85% 12%, rgba(190, 32, 48, 0.34) 0%, rgba(24, 9, 14, 0.98) 58%, #0e0508 100%) !important;
+  border: 1px solid rgba(255, 90, 98, 0.25) !important;
+  border-radius: 24px !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), 0 0 36px rgba(255, 90, 98, 0.14) !important;
+  backdrop-filter: blur(18px);
+}
+
+#modal-create-playlist .create-modal-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+}
+
+#modal-create-playlist .create-modal-close {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border-radius: 50%;
+}
+
+#modal-create-playlist .playlist-create-tabs {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 4px;
+}
+
+#modal-create-playlist .pl-tab-btn {
+  color: rgba(255, 255, 255, 0.68);
+  border-radius: 999px;
+}
+
+#modal-create-playlist .pl-tab-btn.active {
+  background: linear-gradient(135deg, #FF5A62 0%, #c82439 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 16px rgba(255, 90, 98, 0.38) !important;
+}
+
+#modal-create-playlist .clean-modal-input {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 14px !important;
+  color: #ffffff !important;
+}
+
+#modal-create-playlist .clean-modal-input:focus {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(255, 90, 98, 0.55) !important;
+  outline: none;
+}
+
+#modal-create-playlist select.clean-modal-input option {
+  background: #1a0a0f;
+  color: #ffffff;
+}
+
+#modal-create-playlist .modal-btn-cancel {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: rgba(255, 255, 255, 0.85) !important;
+  border-radius: 999px !important;
+}
+
+#modal-create-playlist .modal-btn-confirm {
+  background: linear-gradient(135deg, #FF5A62 0%, #c82439 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 999px !important;
+  box-shadow: 0 6px 18px rgba(255, 90, 98, 0.35) !important;
+}
+
+#modal-create-playlist .import-progress-track {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+
+#modal-create-playlist .import-progress-fill {
+  background: linear-gradient(90deg, #FF5A62 0%, #ff858b 100%) !important;
+}
