@@ -5717,15 +5717,24 @@ body:has(.mini-player-bar.visible) .lib-selection-bar {
 }
 
 .picker-item-thumb {
-  width: 36px;
-  height: 36px;
-  border-radius: 6px;
-  background: #0B0F1A;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  background: #1a0a0f;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 16px;
-  object-fit: cover;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.picker-item-thumb > *,
+.picker-item-thumb img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block;
 }
 
 /* Create Playlist Modal Input & Buttons */
@@ -11276,4 +11285,44 @@ html.needs-auth .auth-gateway-screen,
 #view-playlist.home-lux-view .track-row.playing .track-title,
 #view-playlist.home-lux-view .track-row.playing .track-num {
   color: #FF5A62 !important;
+}
+
+/* ================= ADD TO PLAYLIST SHEET: HOME LUX DESIGN ================= */
+#modal-add-to-playlist .popup-sheet-content {
+  background: radial-gradient(ellipse at 85% 10%, rgba(190, 32, 48, 0.32) 0%, rgba(22, 8, 13, 0.98) 60%, #0d0407 100%) !important;
+  border-top: 1px solid rgba(255, 90, 98, 0.28) !important;
+}
+
+#modal-add-to-playlist .playlist-picker-list {
+  gap: 10px;
+  padding-bottom: 10px;
+}
+
+#modal-add-to-playlist .playlist-picker-new,
+#modal-add-to-playlist .playlist-picker-item {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 14px !important;
+  padding: 10px 12px !important;
+  gap: 12px;
+}
+
+#modal-add-to-playlist .playlist-picker-new:hover,
+#modal-add-to-playlist .playlist-picker-item:hover {
+  background: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 90, 98, 0.35) !important;
+}
+
+#modal-add-to-playlist .picker-new-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #FF5A62 0%, #c82439 100%) !important;
+  color: #ffffff !important;
+  flex-shrink: 0;
+}
+
+#modal-add-to-playlist .playlist-picker-item > div:last-child {
+  min-width: 0;
+  text-align: left;
 }
