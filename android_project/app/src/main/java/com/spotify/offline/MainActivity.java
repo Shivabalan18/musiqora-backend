@@ -547,7 +547,8 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        // Load the Spotify Liquid UI
+        // Clear stale WebView cache across APK updates and load the Spotify Liquid UI
+        webView.clearCache(true);
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html");
 
         // Proactively discover server on local network / Wi-Fi if IP has changed
@@ -792,7 +793,7 @@ public class MainActivity extends AppCompatActivity {
     // ================= SERVER CONFIGURATION & AUTO-DISCOVERY =================
 
     public static final String DEFAULT_SERVER_URL = "http://192.168.29.78:8080";
-    public static final String CLOUD_SERVER_URL = "https://latitude-vote-visible-urge.trycloudflare.com";
+    public static final String CLOUD_SERVER_URL = "https://musiqora-backend.onrender.com";
     private final AtomicBoolean isDiscoveringServer = new AtomicBoolean(false);
 
     public void setServerUrl(String url) {
