@@ -12600,4 +12600,2375 @@ class SpotifyApp {
     if (this.recentlyPlayed && this.recentlyPlayed.length > 0) {
       seedTrack = this.recentlyPlayed[0];
     } else if (this.customPlaylists && this.customPlaylists.length > 0) {
-...[truncated for diff preview]
+      const plWithSongs = this.customPlaylists.find(p => p.songs && p.songs.length > 0);
+      if (plWithSongs) seedTrack = plWithSongs.songs[0];
+    }
+
+    const seedId = seedTrack ? (seedTrack.raw_id || seedTrack.id || '') : '';
+    const seedTitle = seedTrack ? (seedTrack.title || '') : 'Top Hits';
+    const seedArtist = seedTrack ? (seedTrack.artist || '') : '';
+
+    try {
+      const prefLang = this.getPrimaryRecommendationLanguage ? (this.getPrimaryRecommendationLanguage() || '') : '';
+      const res = await fetch(`/api/online/recommendations?song_id=${encodeURIComponent(seedId)}&title=${encodeURIComponent(seedTitle)}&artist=${encodeURIComponent(seedArtist)}&pref_lang=${encodeURIComponent(prefLang)}&limit=10`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const recos = (data.recommendations || []).filter(s => this.isTrackAllowed(s));
+      if (recos.length === 0) return;
+
+      this.homeRecommendationsSection.style.display = 'block';
+      this.homeRecoScrollRow.innerHTML = recos.map((s, idx) => `
+        <div class="recent-card home-reco-card" data-idx="${idx}">
+          <img class="recent-card-thumb" src="${s.cover_url || 'icon.png'}" alt="${s.title}" loading="lazy">
+          <div class="recent-card-title">${s.title}</div>
+          <div class="recent-card-artist">${s.artist}</div>
+        </div>
+      `).join('');
+
+      this.homeRecoScrollRow.querySelectorAll('.home-reco-card').forEach(card => {
+        card.addEventListener('click', () => {
+          const idx = parseInt(card.dataset.idx, 10);
+          const song = recos[idx];
+          if (song) {
+            this.currentPlaylistName = 'Recommended For You';
+            this.currentCustomPlaylistId = null;
+            this.currentOnlinePlaylistId = null;
+            this.currentAlbumId = null;
+            this.currentPlaylistSongs = [...recos];
+            this.playTrackAtIndex(idx);
+          }
+        });
+      });
+    } catch (e) {
+      console.warn('Home recommendations load notice:', e);
+    }
+  }
+
+  playSingleSong(song) {
+    if (!song) return;
+    this.currentPlaylistName = song.title;
+    this.currentCustomPlaylistId = null;
+    this.currentOnlinePlaylistId = null;
+    this.currentAlbumId = null;
+    this.currentPlaylistSongs = [song];
+    this.playTrackAtIndex(0);
+  }
+
+  // ================= SPOTIFY SUITE: SMART RECOMMENDATIONS & DAILY MIXES =================
+
+  recordTrackSkipFeedback(track) {
+    if (!track || !track.artist) return;
+    const primaryArtist = track.artist.split(',')[0].trim();
+    if (!primaryArtist) return;
+
+    if (!this.sessionSkippedArtists) this.sessionSkippedArtists = new Set();
+    this.sessionSkippedArtists.add(primaryArtist);
+
+    if (!this.tasteAffinities) this.tasteAffinities = {};
+    this.tasteAffinities[primaryArtist] = Math.max(-5, (this.tasteAffinities[primaryArtist] || 0) - 2);
+    try {
+      localStorage.setItem('musiqora_taste_affinities', JSON.stringify(this.tasteAffinities));
+    } catch (e) { }
+
+    console.log(`[Smart Reco] Artist "${primaryArtist}" flagged as skipped in session (Affinity: ${this.tasteAffinities[primaryArtist]})`);
+  }
+
+  recordTrackPlaySuccessFeedback(track) {
+    if (!track || !track.artist) return;
+    const primaryArtist = track.artist.split(',')[0].trim();
+    if (!primaryArtist) return;
+
+    if (!this.tasteAffinities) this.tasteAffinities = {};
+    this.tasteAffinities[primaryArtist] = Math.min(25, (this.tasteAffinities[primaryArtist] || 0) + 1);
+    try {
+      localStorage.setItem('musiqora_taste_affinities', JSON.stringify(this.tasteAffinities));
+    } catch (e) { }
+  }
+
+  recordArtistAffinityFeedback(track, delta) {
+    if (!track || !track.artist) return;
+    const primaryArtist = track.artist.split(',')[0].trim();
+    if (!primaryArtist) return;
+
+    if (!this.tasteAffinities) this.tasteAffinities = {};
+    this.tasteAffinities[primaryArtist] = Math.max(-5, Math.min(30, (this.tasteAffinities[primaryArtist] || 0) + delta));
+    try {
+      localStorage.setItem('musiqora_taste_affinities', JSON.stringify(this.tasteAffinities));
+    } catch (e) { }
+  }
+
+  // ================= SPOTIFY SUITE: DISCOVER WEEKLY & RELEASE RADAR =================
+
+  renderSpotlightDiscovery(forceRefresh = false) {
+    if (!this.spotlightCardsRow) return;
+    if (this.spotlightSection) this.spotlightSection.style.display = 'block';
+
+    const profile = this.tasteProfile || JSON.parse(localStorage.getItem('musiqora_taste_profile') || 'null');
+    const artists = (this.followedArtists && this.followedArtists.length > 0)
+      ? this.followedArtists.slice(0, 3).map(a => a.name).join(', ')
+      : ((profile && profile.artists) ? profile.artists.slice(0, 3).join(', ') : 'Your favorite artists');
+
+    const html = `
+      <div class="spotlight-card discover" data-spotlight="discover-weekly">
+        <div class="spotlight-art-wrap" style="background: linear-gradient(135deg, #059669 0%, #047857 50%, #064e3b 100%);">
+          <div class="spotlight-tag discover"><span>📅</span> DISCOVER WEEKLY</div>
+          <div style="font-size: 38px; align-self: center; margin-top: 10px; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.4));">🎧</div>
+          <div class="spotlight-play-btn" data-play-spotlight="discover-weekly" title="Play Discover Weekly">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          </div>
+        </div>
+        <div class="spotlight-info">
+          <div class="spotlight-title">Discover Weekly</div>
+          <div class="spotlight-desc">30 tracks refreshed every Monday. Songs you haven't heard, perfectly tuned to your taste profile.</div>
+          <div class="vibe-match-badge">📅 Refreshed Mondays • 30 Tracks</div>
+        </div>
+      </div>
+
+      <div class="spotlight-card radar" data-spotlight="release-radar">
+        <div class="spotlight-art-wrap" style="background: linear-gradient(135deg, #7c3aed 0%, #db2777 50%, #4c1d95 100%);">
+          <div class="spotlight-tag radar"><span>🚀</span> RELEASE RADAR</div>
+          <div style="font-size: 38px; align-self: center; margin-top: 10px; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.4));">⚡</div>
+          <div class="spotlight-play-btn" data-play-spotlight="release-radar" title="Play Release Radar">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          </div>
+        </div>
+        <div class="spotlight-info">
+          <div class="spotlight-title">Release Radar</div>
+          <div class="spotlight-desc">Never miss a new single or album drop from ${artists}. Fresh every Friday.</div>
+          <div class="vibe-match-badge" style="color: #ec4899; background: rgba(236,72,153,0.12); border-color: rgba(236,72,153,0.25);">🚀 Fresh Drops • Followed Artists</div>
+        </div>
+      </div>
+    `;
+
+    this.spotlightCardsRow.innerHTML = html;
+
+    this.spotlightCardsRow.querySelectorAll('.spotlight-card').forEach(card => {
+      card.addEventListener('click', (e) => {
+        const isPlayBtn = !!e.target.closest('.spotlight-play-btn');
+        const type = card.dataset.spotlight;
+        this.triggerHaptic(isPlayBtn ? 40 : 25);
+        if (type === 'discover-weekly') {
+          this.openDiscoverWeeklyView(isPlayBtn);
+        } else if (type === 'release-radar') {
+          this.openReleaseRadarView(isPlayBtn);
+        }
+      });
+    });
+  }
+
+  async openDiscoverWeeklyView(autoPlay = false) {
+    this.showToast('📅 Loading Discover Weekly (30 tracks)...');
+    if (!this.spotlightTracksCache) this.spotlightTracksCache = {};
+
+    let tracks = this.spotlightTracksCache['discover_weekly'];
+    if (!tracks || tracks.length === 0) {
+      if (navigator.onLine) {
+        try {
+          const profile = this.tasteProfile || JSON.parse(localStorage.getItem('musiqora_taste_profile') || 'null');
+          const followedNames = (this.followedArtists || []).map(a => a.name);
+          const profileArtists = (profile && profile.artists) || [];
+          const allArtists = Array.from(new Set([...followedNames, ...profileArtists]));
+          const playedIds = (this.recentlyPlayed || []).map(r => r.id).concat([...this.hiddenSongs || []]);
+
+          const res = await fetch(`${this.getServerBaseUrl()}/api/online/discover-weekly`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              favorite_artists: allArtists,
+              played_song_ids: playedIds,
+              blocked_artists: Array.from(this.blacklistedArtists || []),
+              preferred_languages: (profile && profile.languages) || ['Tamil', 'Hindi', 'English'],
+              limit: 30
+            })
+          });
+
+          if (res.ok) {
+            const data = await res.json();
+            tracks = (data.tracks || []).filter(t => this.isTrackAllowed(t));
+            if (tracks.length > 0) {
+              this.spotlightTracksCache['discover_weekly'] = tracks;
+              this.cacheTracksIntoOfflinePool(tracks);
+            }
+          }
+        } catch (e) {
+          console.warn('Discover Weekly online fetch error:', e);
+        }
+      }
+    }
+
+    if (!tracks || tracks.length === 0) {
+      tracks = this.getOfflineRecommendationPool(30);
+      this.showToast('📶 Offline Mode: Playing pre-cached Discover Weekly');
+    }
+
+    if (!tracks || tracks.length === 0) {
+      this.showToast('Could not load Discover Weekly tracks');
+      return;
+    }
+
+    this.currentPlaylistSongs = tracks;
+    this.currentPlaylistName = 'Discover Weekly';
+    this.currentCustomPlaylistId = 'spotlight_discover_weekly';
+    this.currentOnlinePlaylistId = null;
+    this.currentAlbumId = null;
+
+    if (this.btnCustomPlMenu) this.btnCustomPlMenu.style.display = 'none';
+
+    const cover = tracks[0]?.cover_url || 'icon.png';
+    this.heroArt.src = cover;
+    this.heroArt.style.borderRadius = '12px';
+    if (this.artistDiscographySection) {
+      this.artistDiscographySection.style.display = 'none';
+    }
+    this.heroTitle.innerText = 'Discover Weekly';
+    this.heroStats.innerText = `Made For You • ${tracks.length} songs • Refreshed every Monday`;
+    this.extractAndApplyAmbientTheme(cover);
+
+    this.renderPlaylistTracklist(this.currentPlaylistSongs);
+    this.switchTab('playlist');
+
+    if (autoPlay) {
+      this.playTrackAtIndex(0);
+    }
+  }
+
+  async openReleaseRadarView(autoPlay = false) {
+    this.showToast('🚀 Loading Release Radar...');
+    if (!this.spotlightTracksCache) this.spotlightTracksCache = {};
+
+    let tracks = this.spotlightTracksCache['release_radar'];
+    if (!tracks || tracks.length === 0) {
+      if (navigator.onLine) {
+        try {
+          const profile = this.tasteProfile || JSON.parse(localStorage.getItem('musiqora_taste_profile') || 'null');
+          const followedNames = (this.followedArtists || []).map(a => a.name);
+          const profileArtists = (profile && profile.artists) || [];
+          const allArtists = Array.from(new Set([...followedNames, ...profileArtists]));
+
+          const res = await fetch(`${this.getServerBaseUrl()}/api/online/release-radar`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              favorite_artists: allArtists,
+              blocked_artists: Array.from(this.blacklistedArtists || []),
+              preferred_languages: (profile && profile.languages) || ['Tamil', 'Hindi', 'English'],
+              limit: 25
+            })
+          });
+
+          if (res.ok) {
+            const data = await res.json();
+            tracks = (data.tracks || []).filter(t => this.isTrackAllowed(t));
+            if (tracks.length > 0) {
+              this.spotlightTracksCache['release_radar'] = tracks;
+              this.cacheTracksIntoOfflinePool(tracks);
+            }
+          }
+        } catch (e) {
+          console.warn('Release Radar online fetch error:', e);
+        }
+      }
+    }
+
+    if (!tracks || tracks.length === 0) {
+      tracks = this.getOfflineRecommendationPool(25);
+      this.showToast('📶 Offline Mode: Playing pre-cached Release Radar');
+    }
+
+    if (!tracks || tracks.length === 0) {
+      this.showToast('Could not load Release Radar tracks');
+      return;
+    }
+
+    this.currentPlaylistSongs = tracks;
+    this.currentPlaylistName = 'Release Radar';
+    this.currentCustomPlaylistId = 'spotlight_release_radar';
+    this.currentOnlinePlaylistId = null;
+    this.currentAlbumId = null;
+
+    if (this.btnCustomPlMenu) this.btnCustomPlMenu.style.display = 'none';
+
+    const cover = tracks[0]?.cover_url || 'icon.png';
+    this.heroArt.src = cover;
+    this.heroArt.style.borderRadius = '12px';
+    if (this.artistDiscographySection) {
+      this.artistDiscographySection.style.display = 'none';
+    }
+    this.heroTitle.innerText = 'Release Radar';
+    this.heroStats.innerText = `New Drops • ${tracks.length} songs • From your followed artists`;
+    this.extractAndApplyAmbientTheme(cover);
+
+    this.renderPlaylistTracklist(this.currentPlaylistSongs);
+    this.switchTab('playlist');
+
+    if (autoPlay) {
+      this.playTrackAtIndex(0);
+    }
+  }
+
+  // ================= SPOTIFY SUITE: OFFLINE RECOMMENDATION PRE-CACHING =================
+
+  initOfflineRecommendationCache() {
+    try {
+      this.offlineRecoPool = JSON.parse(localStorage.getItem('musiqora_offline_reco_pool') || '[]');
+    } catch (e) {
+      this.offlineRecoPool = [];
+    }
+
+    // Refresh if empty or small pool
+    if (!this.offlineRecoPool || this.offlineRecoPool.length < 15) {
+      setTimeout(() => this.refreshOfflineRecommendationPool(), 2500);
+    }
+
+    window.addEventListener('online', () => {
+      console.log('📶 Online restored: refreshing offline recommendation cache pool...');
+      this.refreshOfflineRecommendationPool();
+    });
+  }
+
+  cacheTracksIntoOfflinePool(newTracks) {
+    if (!newTracks || !Array.isArray(newTracks)) return;
+    if (!this.offlineRecoPool) this.offlineRecoPool = [];
+
+    for (const t of newTracks) {
+      if (this.isTrackAllowed(t) && !this.offlineRecoPool.some(cached => cached.id === t.id)) {
+        this.offlineRecoPool.push(t);
+      }
+    }
+    // Keep max 50 tracks pre-cached
+    if (this.offlineRecoPool.length > 50) {
+      this.offlineRecoPool = this.offlineRecoPool.slice(0, 50);
+    }
+    try {
+      localStorage.setItem('musiqora_offline_reco_pool', JSON.stringify(this.offlineRecoPool));
+    } catch (e) { }
+  }
+
+  async refreshOfflineRecommendationPool() {
+    if (!navigator.onLine) return;
+    try {
+      const profile = this.tasteProfile || JSON.parse(localStorage.getItem('musiqora_taste_profile') || 'null');
+      const artists = (profile && profile.artists && profile.artists.length > 0)
+        ? profile.artists
+        : ((this.followedArtists && this.followedArtists.length > 0) ? this.followedArtists.map(a => a.name) : ['Anirudh Ravichander', 'A.R. Rahman', 'Sid Sriram', 'Ilaiyaraaja', 'Yuvan Shankar Raja']);
+      const lang = (profile && profile.languages && profile.languages[0]) || 'Tamil';
+
+      const res = await fetch(`${this.getServerBaseUrl()}/api/online/smart-recommendations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          favorite_artists: artists,
+          blocked_artists: Array.from(this.blacklistedArtists || []),
+          cluster: 'all_day',
+          context: 'general',
+          language: lang,
+          limit: 30
+        })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        const recos = (data.recommendations || []).filter(t => this.isTrackAllowed(t));
+        if (recos.length > 0) {
+          this.offlineRecoPool = recos;
+          localStorage.setItem('musiqora_offline_reco_pool', JSON.stringify(this.offlineRecoPool));
+          localStorage.setItem('musiqora_offline_reco_pool_time', Date.now().toString());
+          console.log(`📶 Pre-cached ${this.offlineRecoPool.length} offline recommendation tracks into storage.`);
+        }
+      }
+    } catch (err) {
+      console.warn('Could not refresh offline recommendation pool', err);
+    }
+  }
+
+  getOfflineRecommendationPool(limit = 20) {
+    let pool = (this.offlineRecoPool || []).filter(t => this.isTrackAllowed(t));
+
+    // If pool is sparse, supplement with offline catalog or recently played
+    if (pool.length < limit) {
+      if (this.offlineCatalog && Array.isArray(this.offlineCatalog)) {
+        for (const catTrack of this.offlineCatalog) {
+          if (this.isTrackAllowed(catTrack) && !pool.some(p => p.id === catTrack.id)) {
+            pool.push(catTrack);
+            if (pool.length >= limit) break;
+          }
+        }
+      }
+    }
+
+    if (pool.length < limit && this.recentlyPlayed && Array.isArray(this.recentlyPlayed)) {
+      for (const recTrack of this.recentlyPlayed) {
+        if (this.isTrackAllowed(recTrack) && !pool.some(p => p.id === recTrack.id)) {
+          pool.push(recTrack);
+          if (pool.length >= limit) break;
+        }
+      }
+    }
+
+    return pool.slice(0, limit);
+  }
+
+  async renderDailyMixesShelf(forceRefresh = false) {
+    if (!this.dailyMixesScrollRow) return;
+
+    const profile = this.tasteProfile || JSON.parse(localStorage.getItem('musiqora_taste_profile') || 'null');
+    const languages = (profile && profile.languages && profile.languages.length > 0) ? profile.languages : ['Tamil'];
+    const primaryLang = languages[0] || 'Tamil';
+    const chosenArtists = (profile && profile.artists && profile.artists.length > 0)
+      ? profile.artists
+      : ['Anirudh Ravichander', 'A.R. Rahman', 'Sid Sriram', 'Ilaiyaraaja', 'Yuvan Shankar Raja', 'Harris Jayaraj'];
+
+    const mixConfigs = [
+      {
+        id: 'mix1',
+        number: '1',
+        tag: 'DAILY MIX 1',
+        title: 'Daily Mix 1',
+        cluster: 'mass_energy',
+        context: 'evening',
+        gradient: 'linear-gradient(135deg, #1db954 0%, #114b24 60%, #0d1e13 100%)',
+        seedArtist: chosenArtists[0] || 'Anirudh Ravichander',
+        artists: [chosenArtists[0] || 'Anirudh Ravichander', chosenArtists[4] || 'Yuvan Shankar Raja'],
+      },
+      {
+        id: 'mix2',
+        number: '2',
+        tag: 'DAILY MIX 2',
+        title: 'Daily Mix 2',
+        cluster: 'melodies',
+        context: 'morning',
+        gradient: 'linear-gradient(135deg, #7928ca 0%, #ff0080 70%, #2e0854 100%)',
+        seedArtist: chosenArtists[1] || 'A.R. Rahman',
+        artists: [chosenArtists[1] || 'A.R. Rahman', chosenArtists[2] || 'Sid Sriram'],
+      },
+      {
+        id: 'mix3',
+        number: '3',
+        tag: 'DAILY MIX 3',
+        title: 'Daily Mix 3',
+        cluster: 'chill',
+        context: 'afternoon',
+        gradient: 'linear-gradient(135deg, #0070f3 0%, #00dfd8 70%, #062b48 100%)',
+        seedArtist: chosenArtists[2] || 'Sid Sriram',
+        artists: [chosenArtists[2] || 'Sid Sriram', chosenArtists[5] || 'Harris Jayaraj'],
+      },
+      {
+        id: 'mix4',
+        number: '4',
+        tag: 'DAILY MIX 4',
+        title: 'Daily Mix 4',
+        cluster: 'classics',
+        context: 'morning',
+        gradient: 'linear-gradient(135deg, #f5a623 0%, #f76b1c 70%, #3e1b04 100%)',
+        seedArtist: chosenArtists[3] || 'Ilaiyaraaja',
+        artists: [chosenArtists[3] || 'Ilaiyaraaja', 'S. P. Balasubrahmanyam'],
+      },
+      {
+        id: 'mix5',
+        number: '5',
+        tag: 'DAILY MIX 5',
+        title: 'Daily Mix 5',
+        cluster: 'workout',
+        context: 'workout',
+        gradient: 'linear-gradient(135deg, #e63946 0%, #9b2226 70%, #300809 100%)',
+        seedArtist: chosenArtists[4] || 'Yuvan Shankar Raja',
+        artists: [chosenArtists[4] || 'Yuvan Shankar Raja', 'Santhosh Narayanan'],
+      },
+      {
+        id: 'mix6',
+        number: '6',
+        tag: 'DAILY MIX 6',
+        title: 'Daily Mix 6',
+        cluster: 'melodies',
+        context: 'night',
+        gradient: 'linear-gradient(135deg, #4361ee 0%, #3a0ca3 70%, #0e0438 100%)',
+        seedArtist: chosenArtists[5] || 'Harris Jayaraj',
+        artists: [chosenArtists[5] || 'Harris Jayaraj', chosenArtists[1] || 'A.R. Rahman'],
+      }
+    ];
+
+    if (this.madeForYouSection) this.madeForYouSection.style.display = 'block';
+
+    this.dailyMixesScrollRow.innerHTML = mixConfigs.map((mix, idx) => {
+      const summary = mix.artists.join(', ') + ' and more';
+      return `
+        <div class="daily-mix-card" data-idx="${idx}">
+          <div class="daily-mix-art-wrap" style="background: ${mix.gradient};">
+            <div class="daily-mix-tag"><span>●</span> ${mix.tag}</div>
+            <div class="daily-mix-number">${mix.number}</div>
+            <div class="daily-mix-art-strip">
+              <div class="daily-mix-art-dots"><span></span><span></span><span></span></div>
+            </div>
+            <div class="daily-mix-play-btn" data-play-idx="${idx}" title="Play ${mix.title}">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            </div>
+          </div>
+          <div class="daily-mix-title">${mix.title}</div>
+          <div class="daily-mix-artists">${summary}</div>
+        </div>
+      `;
+    }).join('');
+
+    this.dailyMixesScrollRow.querySelectorAll('.daily-mix-card').forEach(card => {
+      card.addEventListener('click', (e) => {
+        const isPlayBtn = !!e.target.closest('.daily-mix-play-btn');
+        const idx = parseInt(card.dataset.idx, 10);
+        const mix = mixConfigs[idx];
+        if (mix) {
+          mix.artistsSummary = mix.artists.join(', ') + ' and more';
+          mix.primaryLang = primaryLang;
+          this.triggerHaptic(isPlayBtn ? 35 : 20);
+          this.openDailyMixPlaylistView(mix, isPlayBtn);
+        }
+      });
+    });
+  }
+
+  async openDailyMixPlaylistView(mix, autoPlay = false) {
+    if (!mix) return;
+    this.showToast(`Loading ${mix.title}...`);
+
+    if (!this.dailyMixesTrackCache) this.dailyMixesTrackCache = {};
+
+    let songs = this.dailyMixesTrackCache[mix.id];
+    if (!songs || songs.length === 0) {
+      if (navigator.onLine) {
+        try {
+          const res = await fetch(`${this.getServerBaseUrl()}/api/online/smart-recommendations`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              favorite_artists: mix.artists || [mix.seedArtist],
+              blocked_artists: Array.from(new Set([...(this.sessionSkippedArtists || []), ...(this.blacklistedArtists || [])])),
+              cluster: mix.cluster || '',
+              context: mix.context || 'general',
+              language: mix.primaryLang || 'Tamil',
+              limit: 25
+            })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            songs = (data.recommendations || []).filter(s => this.isTrackAllowed(s));
+            if (songs.length > 0) {
+              this.dailyMixesTrackCache[mix.id] = songs;
+              this.cacheTracksIntoOfflinePool(songs);
+            }
+          }
+        } catch (e) {
+          console.warn('Daily Mix fetch error:', e);
+        }
+      }
+    }
+
+    if (!songs || songs.length === 0) {
+      // Offline / airplane fallback to pre-cached recommendation pool
+      const offlinePool = this.getOfflineRecommendationPool(20);
+      if (offlinePool.length > 0) {
+        songs = offlinePool;
+        this.showToast('📶 Airplane/Offline: Playing pre-cached Daily Mix');
+      }
+    }
+
+    if (!songs || songs.length === 0) {
+      // Fallback: search for top hits of the primary artist
+      try {
+        const fallbackRes = await fetch(`/api/online/search?q=${encodeURIComponent(mix.seedArtist + ' hits')}&n=20`);
+        const searchHits = await fallbackRes.json();
+        songs = (Array.isArray(searchHits) ? searchHits : (searchHits.results || [])).filter(s => this.isTrackAllowed(s));
+      } catch (err) {
+        songs = [];
+      }
+    }
+
+    if (!songs || songs.length === 0) {
+      this.showToast(`Could not load tracks for ${mix.title}`);
+      return;
+    }
+
+    this.currentPlaylistSongs = songs;
+    this.currentPlaylistName = mix.title;
+    this.currentCustomPlaylistId = `daily_mix_${mix.number}`;
+    this.currentOnlinePlaylistId = null;
+    this.currentAlbumId = null;
+
+    if (this.btnCustomPlMenu) this.btnCustomPlMenu.style.display = 'none';
+
+    // Setup Hero View
+    const cover = songs[0]?.cover_url || 'icon.png';
+    this.heroArt.src = cover;
+    this.heroArt.style.borderRadius = '12px';
+    if (this.artistDiscographySection) {
+      this.artistDiscographySection.style.display = 'none';
+    }
+    this.heroTitle.innerText = mix.title;
+    this.heroStats.innerText = `Made For You • ${songs.length} songs • ${mix.artistsSummary || mix.seedArtist}`;
+    this.extractAndApplyAmbientTheme(cover);
+
+    this.renderPlaylistTracklist(this.currentPlaylistSongs);
+    this.switchTab('playlist');
+
+    if (autoPlay) {
+      this.playTrackAtIndex(0);
+    }
+  }
+
+  async renderTimeContextShelf(forceRefresh = false) {
+    if (!this.timeContextScrollRow) return;
+
+    const hour = new Date().getHours();
+    let contextName = 'night';
+    let icon = '🌙';
+    let title = 'Late Night Melodies';
+    let subtitle = 'Mellow, soulful sounds tailored for right now';
+
+    if (hour >= 5 && hour < 12) {
+      contextName = 'morning';
+      icon = '🌅';
+      title = 'Morning Melodies & Acoustic';
+      subtitle = 'Gentle wake-up songs tailored for your morning';
+    } else if (hour >= 12 && hour < 17) {
+      contextName = 'afternoon';
+      icon = '☀️';
+      title = 'Afternoon Focus & Energy';
+      subtitle = 'Uplifting tunes and focus beats to power your afternoon';
+    } else if (hour >= 17 && hour < 21) {
+      contextName = 'evening';
+      icon = '🌆';
+      title = 'Sunset Vibes & Trending Hits';
+      subtitle = 'Unwind with your favorite evening grooves';
+    }
+
+    if (this.timeContextShelfTitle) this.timeContextShelfTitle.innerText = `${icon} ${title}`;
+    if (this.timeContextShelfSubtitle) this.timeContextShelfSubtitle.innerText = subtitle;
+
+    const profile = this.tasteProfile || JSON.parse(localStorage.getItem('musiqora_taste_profile') || 'null');
+    const languages = (profile && profile.languages && profile.languages.length > 0) ? profile.languages : ['Tamil'];
+    const primaryLang = languages[0] || 'Tamil';
+    const chosenArtists = (profile && profile.artists && profile.artists.length > 0)
+      ? profile.artists.slice(0, 3)
+      : ['Anirudh Ravichander', 'A.R. Rahman', 'Sid Sriram'];
+
+    try {
+      let recos = [];
+      if (navigator.onLine) {
+        const res = await fetch(`${this.getServerBaseUrl()}/api/online/smart-recommendations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            context: contextName,
+            favorite_artists: chosenArtists,
+            blocked_artists: Array.from(new Set([...(this.sessionSkippedArtists || []), ...(this.blacklistedArtists || [])])),
+            language: primaryLang,
+            limit: 14
+          })
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          recos = (data.recommendations || []).filter(s => this.isTrackAllowed(s));
+          if (recos.length > 0) {
+            this.cacheTracksIntoOfflinePool(recos);
+          }
+        }
+      }
+
+      if (recos.length === 0) {
+        recos = this.getOfflineRecommendationPool(14);
+      }
+
+      if (recos.length === 0) return;
+
+      this.timeContextSongs = recos;
+      if (this.timeContextSection) this.timeContextSection.style.display = 'block';
+
+      this.timeContextScrollRow.innerHTML = recos.map((song, idx) => `
+        <div class="recent-card time-context-card" data-idx="${idx}">
+          <div style="position: relative;">
+            <img class="recent-card-thumb" src="${song.cover_url || 'icon.png'}" alt="${song.title}" loading="lazy" onerror="this.src='icon.png'">
+            <div class="recent-play-hover-btn">▶</div>
+          </div>
+          <div class="recent-card-title">${song.title}</div>
+          <div class="recent-card-artist">${song.artist}</div>
+          <div class="reco-reason-badge">${song.recommendation_reason || 'Curated for you'}</div>
+        </div>
+      `).join('');
+
+      this.timeContextScrollRow.querySelectorAll('.time-context-card').forEach(card => {
+        card.addEventListener('click', () => {
+          const idx = parseInt(card.dataset.idx, 10);
+          this.triggerHaptic(20);
+          this.currentPlaylistSongs = [...this.timeContextSongs];
+          this.currentPlaylistName = title;
+          this.currentCustomPlaylistId = null;
+          this.currentOnlinePlaylistId = null;
+          this.playTrackAtIndex(idx);
+        });
+      });
+    } catch (e) {
+      console.warn('Time context shelf error:', e);
+    }
+  }
+
+  playTimeContextRadio() {
+    if (!this.timeContextSongs || this.timeContextSongs.length === 0) {
+      this.showToast('Loading contextual radio...');
+      this.renderTimeContextShelf().then(() => {
+        if (this.timeContextSongs && this.timeContextSongs.length > 0) {
+          this.currentPlaylistSongs = [...this.timeContextSongs];
+          this.currentPlaylistName = this.timeContextShelfTitle ? this.timeContextShelfTitle.innerText : 'Time-of-Day Vibe';
+          this.playTrackAtIndex(0);
+        }
+      });
+      return;
+    }
+    this.triggerHaptic(25);
+    this.currentPlaylistSongs = [...this.timeContextSongs];
+    this.currentPlaylistName = this.timeContextShelfTitle ? this.timeContextShelfTitle.innerText : 'Time-of-Day Vibe';
+    this.playTrackAtIndex(0);
+  }
+
+  // ================= SPOTIFY SUITE: VOLUME CONTROLS =================
+
+  initVolumeControls() {
+    if (!this.volSlider || !this.volBtn) return;
+
+    this.volSlider.value = this.audio.volume;
+
+    this.volSlider.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      this.audio.volume = val;
+      this.volume = val;
+      this.isMuted = (val === 0);
+      this.updateVolumeIcon();
+    });
+
+    this.volBtn.addEventListener('click', () => {
+      if (this.isMuted || this.audio.volume === 0) {
+        this.audio.volume = this.volume > 0 ? this.volume : 1.0;
+        this.isMuted = false;
+      } else {
+        this.volume = this.audio.volume;
+        this.audio.volume = 0;
+        this.isMuted = true;
+      }
+      this.volSlider.value = this.audio.volume;
+      this.updateVolumeIcon();
+    });
+  }
+
+  updateVolumeIcon() {
+    if (!this.volIcon) return;
+    if (this.isMuted || this.audio.volume === 0) {
+      this.volIcon.innerHTML = '<path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>';
+    } else {
+      this.volIcon.innerHTML = '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>';
+    }
+  }
+
+  // ================= SPOTIFY SUITE: DYNAMIC ISLAND MINIMIZE CAPSULE =================
+
+  toggleDynamicIsland(enable) {
+    document.body.classList.toggle('dynamic-island-mode', !!enable);
+    if (this.islandOverlay) {
+      this.islandOverlay.style.display = enable ? 'flex' : 'none';
+    }
+    this.updateDynamicIslandUI();
+  }
+
+  updateDynamicIslandUI() {
+    if (!this.islandArt || !this.islandSoundwave) return;
+    if (this.currentTrack) {
+      this.islandArt.src = this.currentTrack.cover_url || 'icon.png';
+    }
+    this.islandSoundwave.classList.toggle('playing', !!this.isPlaying);
+    if (this.islandPlayIcon) {
+      const playSvg = '<path d="M8 5v14l11-7z"/>';
+      const pauseSvg = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+      this.islandPlayIcon.innerHTML = this.isPlaying ? pauseSvg : playSvg;
+    }
+    const islandTimer = document.getElementById('island-time-current');
+    if (islandTimer && this.audio) {
+      islandTimer.innerText = this.formatTime(this.audio.currentTime || 0);
+    }
+  }
+
+  // ================= 3-STEP MUSIC TASTE ONBOARDING & PERSONALIZATION =================
+
+  initTasteOnboarding() {
+    this.modalTasteOnboarding = document.getElementById('modal-taste-onboarding');
+    this.btnOpenTasteModal = document.getElementById('btn-open-taste-modal');
+    this.btnTasteBannerTune = document.getElementById('btn-taste-banner-tune');
+    this.btnProfileEditTaste = document.getElementById('btn-profile-edit-taste');
+    this.homeTasteBanner = document.getElementById('home-taste-banner');
+
+    this.tasteBtnBack = document.getElementById('taste-btn-back');
+    this.tasteBtnClose = document.getElementById('taste-btn-close');
+    this.tasteBtnNext = document.getElementById('taste-btn-next');
+    this.tasteBtnNextText = document.getElementById('taste-btn-next-text');
+    this.tasteSelectionPill = document.getElementById('taste-selection-pill');
+    this.tasteProgressBar = document.getElementById('taste-progress-fill');
+    this.tasteStepNumber = document.getElementById('taste-step-number');
+
+    this.tasteLanguagesGrid = document.getElementById('taste-languages-grid');
+    this.tasteMoodsGrid = document.getElementById('taste-moods-grid');
+    this.tasteArtistsGrid = document.getElementById('taste-artists-grid');
+
+    this.tasteArtistSearchInput = document.getElementById('taste-artist-search-input');
+    this.tasteArtistSearchClear = document.getElementById('taste-artist-search-clear');
+    this.tasteCustomArtistBox = document.getElementById('taste-custom-artist-box');
+    this.tasteCustomArtistName = document.getElementById('taste-custom-artist-name');
+    this.btnTasteAddCustomArtist = document.getElementById('btn-taste-add-custom-artist');
+
+    this.tasteTabs = [
+      document.getElementById('taste-tab-1'),
+      document.getElementById('taste-tab-2'),
+      document.getElementById('taste-tab-3')
+    ];
+
+    this.tasteStepViews = [
+      document.getElementById('taste-step-view-1'),
+      document.getElementById('taste-step-view-2'),
+      document.getElementById('taste-step-view-3')
+    ];
+
+    // Load or initialize taste profile
+    this.tasteProfile = JSON.parse(localStorage.getItem('musiqora_taste_profile') || 'null');
+    this.currentTasteStep = 1;
+
+    // If already saved, load their saved preferences; otherwise start clean for first-time selection
+    this.selectedTasteLanguages = new Set(this.tasteProfile?.languages || []);
+    this.selectedTasteMoods = new Set(this.tasteProfile?.moods || []);
+    this.selectedTasteArtists = new Set(this.tasteProfile?.artists || []);
+
+    // Data lists
+    this.tasteLanguagesList = [
+      { id: 'tamil', name: 'Tamil', script: 'தமிழ்', sub: 'Kollywood & Indie' },
+      { id: 'hindi', name: 'Hindi', script: 'हिंदी', sub: 'Bollywood & Pop' },
+      { id: 'english', name: 'English', script: 'English', sub: 'Global Hits' },
+      { id: 'telugu', name: 'Telugu', script: 'తెలుగు', sub: 'Tollywood Hits' },
+      { id: 'malayalam', name: 'Malayalam', script: 'മലയാളം', sub: 'Mollywood Melodies' },
+      { id: 'punjabi', name: 'Punjabi', script: 'ਪੰਜਾਬੀ', sub: 'Bhangra & Hip-Hop' },
+      { id: 'kannada', name: 'Kannada', script: 'ಕನ್ನಡ', sub: 'Sandalwood Hits' },
+      { id: 'korean', name: 'Korean', script: '한국어', sub: 'K-Pop & OSTs' },
+      { id: 'spanish', name: 'Spanish', script: 'Español', sub: 'Latin & Reggaeton' },
+      { id: 'bengali', name: 'Bengali', script: 'বাংলা', sub: 'Rabindra & Folk' }
+    ];
+
+    this.tasteMoodsList = [
+      { id: 'vibe', title: 'Vibe & Chill', emoji: '⚡', desc: 'Smooth beats, lo-fi rhythms & groovy chill' },
+      { id: 'romance', title: 'Romance & Love', emoji: '💖', desc: 'Heartfelt love songs, duets & acoustic passion' },
+      { id: 'sad', title: 'Sad & Emotional', emoji: '🌧️', desc: 'Soulful heartbreak, late-night tears & deep acoustic' },
+      { id: 'party', title: 'Party & Dance', emoji: '🎉', desc: 'High BPM, club bangers & festival dance rhythms' },
+      { id: 'workout', title: 'Workout & Energy', emoji: '🔥', desc: 'Heavy bass boost, adrenaline & beast mode gym' },
+      { id: 'focus', title: 'Focus & Study', emoji: '🎧', desc: 'Ambient peace, deep focus, piano & rain' },
+      { id: 'nostalgia', title: '90s & 2000s Nostalgia', emoji: '📻', desc: 'Golden era classics & timeless retro melodies' },
+      { id: 'hiphop', title: 'Hip-Hop & Rap', emoji: '🎙️', desc: 'Heavy 808s, street flow, bars & desi rap' },
+      { id: 'rock', title: 'Rock & Indie', emoji: '🎸', desc: 'Alternative guitars & raw indie band anthems' },
+      { id: 'devotional', title: 'Devotional & Spiritual', emoji: '🧘', desc: 'Soulful chants, morning tranquility & peace' }
+    ];
+
+    this.tasteArtistsList = [
+      { id: 'anirudh', name: 'Anirudh Ravichander', tag: 'Composer & Singer', img: 'https://c.saavncdn.com/artists/Anirudh_Ravichander_002_20240318070954_500x500.jpg' },
+      { id: 'ar_rahman', name: 'A.R. Rahman', tag: 'Oscar Maestro', img: 'https://c.saavncdn.com/artists/A_R_Rahman_002_20210319082744_500x500.jpg' },
+      { id: 'sid_sriram', name: 'Sid Sriram', tag: 'Playback Singer', img: 'https://c.saavncdn.com/artists/Sid_Sriram_003_20230206124438_500x500.jpg' },
+      { id: 'arijit_singh', name: 'Arijit Singh', tag: 'Melody King', img: 'https://c.saavncdn.com/artists/Arijit_Singh_002_20230323062147_500x500.jpg' },
+      { id: 'yuvan', name: 'Yuvan Shankar Raja', tag: 'U1 • Drugs', img: 'https://c.saavncdn.com/artists/Yuvan_Shankar_Raja_002_20210603091937_500x500.jpg' },
+      { id: 'harris_jayaraj', name: 'Harris Jayaraj', tag: 'Music Director', img: 'https://c.saavncdn.com/artists/Harris_Jayaraj_002_20200812061406_500x500.jpg' },
+      { id: 'taylor_swift', name: 'Taylor Swift', tag: 'Global Pop Icon', img: 'https://c.saavncdn.com/artists/Taylor_Swift_003_20230707092100_500x500.jpg' },
+      { id: 'the_weeknd', name: 'The Weeknd', tag: 'R&B & Pop', img: 'https://c.saavncdn.com/artists/The_Weeknd_002_20200812061406_500x500.jpg' },
+      { id: 'pritam', name: 'Pritam', tag: 'Bollywood Hitmaker', img: 'https://c.saavncdn.com/artists/Pritam_002_20200812061406_500x500.jpg' },
+      { id: 'shreya_ghoshal', name: 'Shreya Ghoshal', tag: 'Queen of Melody', img: 'https://c.saavncdn.com/artists/Shreya_Ghoshal_002_20200812061406_500x500.jpg' },
+      { id: 'vijay_antony', name: 'Vijay Antony', tag: 'Composer & Actor', img: 'https://c.saavncdn.com/artists/Vijay_Antony_002_20200812061406_500x500.jpg' },
+      { id: 'santhosh_narayanan', name: 'Santhosh Narayanan', tag: 'SaNa • Composer', img: 'https://c.saavncdn.com/artists/Santhosh_Narayanan_002_20200812061406_500x500.jpg' },
+      { id: 'ilaiyaraaja', name: 'Ilaiyaraaja', tag: 'Isaignani Maestro', img: 'https://c.saavncdn.com/artists/Ilaiyaraaja_002_20200812061406_500x500.jpg' },
+      { id: 'spb', name: 'S.P. Balasubrahmanyam', tag: 'SPB • Legend', img: 'https://c.saavncdn.com/artists/S_P_Balasubrahmanyam_002_20200925143306_500x500.jpg' },
+      { id: 'ks_chithra', name: 'K.S. Chithra', tag: 'Nightingale of South', img: 'https://c.saavncdn.com/artists/K_S_Chithra_002_20200812061406_500x500.jpg' },
+      { id: 'd_imman', name: 'D. Imman', tag: 'Music Director', img: 'https://c.saavncdn.com/artists/D_Imman_002_20200812061406_500x500.jpg' },
+      { id: 'ed_sheeran', name: 'Ed Sheeran', tag: 'Acoustic & Pop', img: 'https://c.saavncdn.com/artists/Ed_Sheeran_002_20200812061406_500x500.jpg' },
+      { id: 'billie_eilish', name: 'Billie Eilish', tag: 'Alt Pop', img: 'https://c.saavncdn.com/artists/Billie_Eilish_002_20200812061406_500x500.jpg' },
+      { id: 'drake', name: 'Drake', tag: 'Hip-Hop & Rap', img: 'https://c.saavncdn.com/artists/Drake_002_20200812061406_500x500.jpg' },
+      { id: 'dua_lipa', name: 'Dua Lipa', tag: 'Disco & Pop', img: 'https://c.saavncdn.com/artists/Dua_Lipa_002_20200812061406_500x500.jpg' },
+      { id: 'justin_bieber', name: 'Justin Bieber', tag: 'Pop & R&B', img: 'https://c.saavncdn.com/artists/Justin_Bieber_002_20200812061406_500x500.jpg' },
+      { id: 'bts', name: 'BTS', tag: 'K-Pop Sensation', img: 'https://c.saavncdn.com/artists/BTS_002_20200812061406_500x500.jpg' },
+      { id: 'badshah', name: 'Badshah', tag: 'Desi Hip-Hop', img: 'https://c.saavncdn.com/artists/Badshah_002_20200812061406_500x500.jpg' },
+      { id: 'diljit_dosanjh', name: 'Diljit Dosanjh', tag: 'Punjabi Icon', img: 'https://c.saavncdn.com/artists/Diljit_Dosanjh_002_20200812061406_500x500.jpg' },
+      { id: 'armaan_malik', name: 'Armaan Malik', tag: 'Singer & Songwriter', img: 'https://c.saavncdn.com/artists/Armaan_Malik_002_20200812061406_500x500.jpg' },
+      { id: 'karthik', name: 'Karthik', tag: 'Playback Singer', img: 'https://c.saavncdn.com/artists/Karthik_002_20200812061406_500x500.jpg' },
+      { id: 'pradeep_kumar', name: 'Pradeep Kumar', tag: 'Soulful Singer', img: 'https://c.saavncdn.com/artists/Pradeep_Kumar_002_20200812061406_500x500.jpg' },
+      { id: 'atif_aslam', name: 'Atif Aslam', tag: 'Rock & Romance', img: 'https://c.saavncdn.com/artists/Atif_Aslam_002_20200812061406_500x500.jpg' },
+      { id: 'jonita_gandhi', name: 'Jonita Gandhi', tag: 'Singer', img: 'https://c.saavncdn.com/artists/Jonita_Gandhi_002_20200812061406_500x500.jpg' },
+      { id: 'thaman_s', name: 'Thaman S', tag: 'Tollywood Beats', img: 'https://c.saavncdn.com/artists/Thaman_S_002_20200812061406_500x500.jpg' }
+    ];
+
+    // Trigger buttons
+    this.btnOpenTasteModal?.addEventListener('click', () => {
+      this.openTasteModal(1);
+    });
+    this.btnTasteBannerTune?.addEventListener('click', () => {
+      this.openTasteModal(1);
+    });
+    this.btnProfileEditTaste?.addEventListener('click', () => {
+      this.closeModal(this.modalAuth);
+      this.openTasteModal(1);
+    });
+
+    // Close & Navigation
+    this.tasteBtnClose?.addEventListener('click', () => {
+      this.closeTasteModal();
+    });
+    this.tasteBtnBack?.addEventListener('click', () => {
+      if (this.currentTasteStep > 1) {
+        this.setTasteStep(this.currentTasteStep - 1);
+      }
+    });
+    this.tasteBtnNext?.addEventListener('click', () => {
+      if (this.currentTasteStep < 3) {
+        this.setTasteStep(this.currentTasteStep + 1);
+      } else {
+        this.saveTasteProfileAndPersonalize();
+      }
+    });
+
+    // Tab buttons
+    this.tasteTabs.forEach((tab, idx) => {
+      tab?.addEventListener('click', () => {
+        this.setTasteStep(idx + 1);
+      });
+    });
+
+    // Artist Search Input
+    this.tasteArtistSearchInput?.addEventListener('input', (e) => {
+      const q = e.target.value.trim();
+      if (this.tasteArtistSearchClear) {
+        this.tasteArtistSearchClear.style.display = q ? 'block' : 'none';
+      }
+      this.renderTasteArtists(q);
+    });
+    this.tasteArtistSearchClear?.addEventListener('click', () => {
+      if (this.tasteArtistSearchInput) this.tasteArtistSearchInput.value = '';
+      if (this.tasteArtistSearchClear) this.tasteArtistSearchClear.style.display = 'none';
+      this.renderTasteArtists('');
+    });
+    this.btnTasteAddCustomArtist?.addEventListener('click', () => {
+      const customName = this.tasteArtistSearchInput ? this.tasteArtistSearchInput.value.trim() : '';
+      if (customName) {
+        this.selectedTasteArtists.add(customName);
+        this.tasteArtistsList.unshift({
+          id: `custom_${Date.now()}`,
+          name: customName,
+          tag: 'Your Pick',
+          img: 'icon.png'
+        });
+        if (this.tasteArtistSearchInput) this.tasteArtistSearchInput.value = '';
+        if (this.tasteArtistSearchClear) this.tasteArtistSearchClear.style.display = 'none';
+        this.renderTasteArtists('');
+        this.updateTasteFooterState();
+        this.triggerHaptic(25);
+      }
+    });
+
+    // Render step items
+    this.renderTasteLanguages();
+    this.renderTasteMoods();
+    this.renderTasteArtists();
+
+    // Show Home banner if taste is not yet set
+    this.checkTasteBannerVisibility();
+
+    // Only auto-open taste modal if user is ALREADY signed in and has no taste profile yet, AND auth gateway is not active
+    if (this.isUserLoggedIn() && !this.tasteProfile) {
+      setTimeout(() => {
+        const gateway = document.getElementById('view-auth-onboarding');
+        const isGateOpen = gateway && (gateway.style.display === 'flex' || gateway.classList.contains('visible') || document.documentElement.classList.contains('needs-auth'));
+        if (!isGateOpen) {
+          this.openTasteModal(1, true);
+        }
+      }, 450);
+    }
+  }
+
+  checkTasteBannerVisibility() {
+    if (!this.homeTasteBanner) return;
+    const hasProfile = !!localStorage.getItem('musiqora_taste_profile');
+    this.homeTasteBanner.style.display = hasProfile ? 'none' : 'flex';
+  }
+
+  openTasteModal(step = 1, isFirstTime = false) {
+    this.isFirstTimeTaste = isFirstTime;
+    this.triggerHaptic(20);
+    if (!this.modalTasteOnboarding) return;
+    this.modalTasteOnboarding.style.display = 'flex';
+    this.setTasteStep(step);
+  }
+
+  closeTasteModal() {
+    this.triggerHaptic(15);
+    if (!this.modalTasteOnboarding) return;
+    if (this.isFirstTimeTaste && !this.tasteProfile) {
+      if (!this._skippedFirstTimePrompt) {
+        this._skippedFirstTimePrompt = true;
+        this.showToast('Select your interests to personalize your music, or tap ✕ again to skip with defaults');
+        return;
+      }
+      // User pressed ✕ again: apply standard popular defaults
+      this.selectedTasteLanguages = new Set(['Tamil', 'English']);
+      this.selectedTasteMoods = new Set(['Vibe & Chill', 'Romance & Love']);
+      this.selectedTasteArtists = new Set(['Anirudh Ravichander', 'A.R. Rahman', 'Sid Sriram']);
+      this.saveTasteProfileAndPersonalize();
+      return;
+    }
+    this.modalTasteOnboarding.style.display = 'none';
+  }
+
+  setTasteStep(step) {
+    this.currentTasteStep = step;
+    this.triggerHaptic(15);
+
+    // Update Progress Bar
+    const pct = step === 1 ? '33.33%' : step === 2 ? '66.66%' : '100%';
+    if (this.tasteProgressBar) this.tasteProgressBar.style.width = pct;
+    if (this.tasteStepNumber) this.tasteStepNumber.innerText = `Step ${step} of 3`;
+
+    // Back button visibility
+    if (this.tasteBtnBack) {
+      this.tasteBtnBack.style.visibility = step > 1 ? 'visible' : 'hidden';
+    }
+
+    // Step Tabs Active
+    this.tasteTabs.forEach((tab, idx) => {
+      const tabStep = idx + 1;
+      tab?.classList.toggle('active', tabStep === step);
+      tab?.classList.toggle('completed', tabStep < step);
+    });
+
+    // Step View Visibility
+    this.tasteStepViews.forEach((view, idx) => {
+      const viewStep = idx + 1;
+      if (view) {
+        if (viewStep === step) {
+          view.style.display = 'block';
+          view.classList.add('active');
+        } else {
+          view.style.display = 'none';
+          view.classList.remove('active');
+        }
+      }
+    });
+
+    // Scroll to top of body
+    const body = document.getElementById('taste-sheet-body');
+    if (body) body.scrollTop = 0;
+
+    this.updateTasteFooterState();
+  }
+
+  renderTasteLanguages() {
+    if (!this.tasteLanguagesGrid) return;
+    this.tasteLanguagesGrid.innerHTML = this.tasteLanguagesList.map(l => {
+      const isSelected = this.selectedTasteLanguages.has(l.name);
+      return `
+        <div class="taste-lang-card ${isSelected ? 'selected' : ''}" data-name="${l.name}">
+          <div class="taste-lang-top">
+            <span class="taste-lang-script">${l.script}</span>
+            <span class="taste-lang-tick">✓</span>
+          </div>
+          <div class="taste-lang-bottom">
+            <div class="taste-lang-name">${l.name}</div>
+            <div class="taste-lang-sub">${l.sub}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    this.tasteLanguagesGrid.querySelectorAll('.taste-lang-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const name = card.dataset.name;
+        if (this.selectedTasteLanguages.has(name)) {
+          this.selectedTasteLanguages.delete(name);
+          card.classList.remove('selected');
+        } else {
+          this.selectedTasteLanguages.add(name);
+          card.classList.add('selected');
+        }
+        this.triggerHaptic(20);
+        this.updateTasteFooterState();
+      });
+    });
+  }
+
+  renderTasteMoods() {
+    if (!this.tasteMoodsGrid) return;
+    this.tasteMoodsGrid.innerHTML = this.tasteMoodsList.map(m => {
+      const isSelected = this.selectedTasteMoods.has(m.title);
+      return `
+        <div class="taste-mood-card ${isSelected ? 'selected' : ''}" data-title="${m.title}">
+          <div class="taste-mood-top">
+            <span class="taste-mood-emoji">${m.emoji}</span>
+            <span class="taste-mood-tick">✓</span>
+          </div>
+          <div class="taste-mood-bottom">
+            <div class="taste-mood-title">${m.title}</div>
+            <div class="taste-mood-desc">${m.desc}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    this.tasteMoodsGrid.querySelectorAll('.taste-mood-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const title = card.dataset.title;
+        if (this.selectedTasteMoods.has(title)) {
+          this.selectedTasteMoods.delete(title);
+          card.classList.remove('selected');
+        } else {
+          this.selectedTasteMoods.add(title);
+          card.classList.add('selected');
+        }
+        this.triggerHaptic(20);
+        this.updateTasteFooterState();
+      });
+    });
+  }
+
+  renderTasteArtists(filterQuery = '') {
+    if (!this.tasteArtistsGrid) return;
+    const q = filterQuery.toLowerCase().trim();
+
+    const filtered = this.tasteArtistsList.filter(a => {
+      if (!q) return true;
+      return a.name.toLowerCase().includes(q) || (a.tag && a.tag.toLowerCase().includes(q));
+    });
+
+    if (this.tasteCustomArtistBox && this.tasteCustomArtistName) {
+      if (q && filtered.length === 0) {
+        this.tasteCustomArtistName.innerText = `Add "${filterQuery}" to favorites`;
+        this.tasteCustomArtistBox.style.display = 'flex';
+      } else {
+        this.tasteCustomArtistBox.style.display = 'none';
+      }
+    }
+
+    this.tasteArtistsGrid.innerHTML = filtered.map(a => {
+      const isSelected = this.selectedTasteArtists.has(a.name);
+      return `
+        <div class="taste-artist-card ${isSelected ? 'selected' : ''}" data-name="${a.name}">
+          <div class="taste-artist-avatar-wrap">
+            <img class="taste-artist-img" src="${a.img || 'icon.png'}" alt="${a.name}" loading="lazy" onerror="this.src='icon.png'">
+            <span class="taste-artist-tick-badge">✓</span>
+          </div>
+          <div class="taste-artist-name">${a.name}</div>
+          <div class="taste-artist-tag">${a.tag || ''}</div>
+        </div>
+      `;
+    }).join('');
+
+    this.tasteArtistsGrid.querySelectorAll('.taste-artist-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const name = card.dataset.name;
+        if (this.selectedTasteArtists.has(name)) {
+          this.selectedTasteArtists.delete(name);
+          card.classList.remove('selected');
+        } else {
+          this.selectedTasteArtists.add(name);
+          card.classList.add('selected');
+        }
+        this.triggerHaptic(20);
+        this.updateTasteFooterState();
+      });
+    });
+  }
+
+  updateTasteFooterState() {
+    if (this.currentTasteStep === 1) {
+      const count = this.selectedTasteLanguages.size;
+      if (this.tasteSelectionPill) {
+        this.tasteSelectionPill.innerText = count === 0 ? 'Select 1 or more languages' : `${count} language${count === 1 ? '' : 's'} selected`;
+      }
+      if (this.tasteBtnNextText) {
+        this.tasteBtnNextText.innerText = 'Next: Vibes & Moods';
+      }
+      if (this.tasteBtnNext) {
+        this.tasteBtnNext.classList.toggle('disabled', count === 0);
+      }
+    } else if (this.currentTasteStep === 2) {
+      const count = this.selectedTasteMoods.size;
+      if (this.tasteSelectionPill) {
+        this.tasteSelectionPill.innerText = count === 0 ? 'Select 1 or more vibes' : `${count} vibe${count === 1 ? '' : 's'} selected`;
+      }
+      if (this.tasteBtnNextText) {
+        this.tasteBtnNextText.innerText = 'Next: Favorite Artists';
+      }
+      if (this.tasteBtnNext) {
+        this.tasteBtnNext.classList.toggle('disabled', count === 0);
+      }
+    } else if (this.currentTasteStep === 3) {
+      const count = this.selectedTasteArtists.size;
+      if (this.tasteSelectionPill) {
+        this.tasteSelectionPill.innerText = count < 3 ? `Select at least 3 artists (${count} selected)` : `${count} artists selected`;
+      }
+      if (this.tasteBtnNextText) {
+        this.tasteBtnNextText.innerText = '✨ Complete & Tune Feed';
+      }
+      if (this.tasteBtnNext) {
+        this.tasteBtnNext.classList.toggle('disabled', count < 3);
+      }
+    }
+  }
+
+  saveTasteProfileAndPersonalize() {
+    this.triggerHaptic(40);
+    const profile = {
+      languages: [...this.selectedTasteLanguages],
+      moods: [...this.selectedTasteMoods],
+      artists: [...this.selectedTasteArtists],
+      updatedAt: Date.now()
+    };
+
+    localStorage.setItem('musiqora_taste_profile', JSON.stringify(profile));
+    this.tasteProfile = profile;
+
+    // Automatically sync chosen artists into followed artists in Library
+    if (!this.followedArtists) this.followedArtists = [];
+    this.selectedTasteArtists.forEach(artistName => {
+      if (!this.followedArtists.some(fa => fa.name === artistName)) {
+        const found = this.tasteArtistsList.find(a => a.name === artistName);
+        this.followedArtists.push({
+          id: found ? found.id : `artist_${Date.now()}`,
+          name: artistName,
+          cover_url: found ? found.img : 'icon.png'
+        });
+      }
+    });
+    localStorage.setItem('musiqora_followed_artists', JSON.stringify(this.followedArtists));
+
+    this.checkTasteBannerVisibility();
+    this.updateLibraryPinnedCounts();
+    if (this.currentLibraryFilter === 'artists') {
+      this.renderLibrary();
+    }
+
+    this.closeTasteModal();
+
+    // Immediately fetch & tune recommendations based on the filled taste profile
+    this.showToast('✨ Personalizing your feed based on your interests...');
+    this.renderSpotlightDiscovery(true);
+    this.refreshOfflineRecommendationPool();
+    this.loadInterestBasedRecommendations(true).then(() => {
+      this.renderDailyMixesShelf(true);
+      this.renderTimeContextShelf(true);
+      // Smoothly scroll down to recommendations after onboarding completes
+      setTimeout(() => {
+        const recoSection = document.getElementById('taste-recommendations-section');
+        if (recoSection) {
+          recoSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 400);
+    });
+  }
+
+  // ================= INTEREST-BASED RECOMMENDATIONS ENGINE =================
+
+  async loadInterestBasedRecommendations(forceRefresh = false) {
+    const tasteSection = document.getElementById('taste-recommendations-section');
+    const tasteRecoRow = document.getElementById('taste-reco-scroll-row');
+    const tasteMoodsSection = document.getElementById('taste-moods-section');
+    const tasteMoodRow = document.getElementById('taste-mood-scroll-row');
+    const tasteMoodChips = document.getElementById('taste-mood-filter-chips');
+    const tasteArtistsSection = document.getElementById('taste-artists-section');
+    const tasteArtistsRow = document.getElementById('taste-artists-scroll-row');
+    const tasteShelfSubtitle = document.getElementById('taste-shelf-subtitle');
+    const btnPlayAll = document.getElementById('btn-taste-shelf-play-all');
+
+    const profile = this.tasteProfile || JSON.parse(localStorage.getItem('musiqora_taste_profile') || 'null');
+    if (!profile) {
+      // User has not filled their 3 interest pages yet: keep shelves hidden until completed
+      if (tasteSection) tasteSection.style.display = 'none';
+      if (tasteMoodsSection) tasteMoodsSection.style.display = 'none';
+      if (tasteArtistsSection) tasteArtistsSection.style.display = 'none';
+      return;
+    }
+
+    const languages = (profile.languages && profile.languages.length > 0) ? profile.languages : ['Tamil'];
+    const moods = (profile.moods && profile.moods.length > 0) ? profile.moods : ['Vibe & Chill', 'Romance & Love', 'Sad & Emotional'];
+    const artists = (profile.artists && profile.artists.length > 0) ? profile.artists : ['Anirudh Ravichander', 'A.R. Rahman', 'Sid Sriram'];
+
+    const primaryLang = languages[0] || 'Tamil';
+
+    // 1. Render Favorite Artists shelf immediately
+    if (tasteArtistsSection && tasteArtistsRow) {
+      tasteArtistsSection.style.display = 'block';
+      const allKnownArtists = this.tasteArtistsList || [];
+      tasteArtistsRow.innerHTML = artists.map(name => {
+        const found = allKnownArtists.find(a => a.name === name);
+        const img = found ? found.img : 'icon.png';
+        const tag = found ? found.tag : 'Artist';
+        return `
+          <div class="taste-artist-circle-card" data-artist="${name}">
+            <img src="${img}" alt="${name}" loading="lazy" onerror="this.src='icon.png'">
+            <div class="taste-artist-circle-name">${name}</div>
+            <div class="taste-artist-circle-sub">${tag}</div>
+          </div>
+        `;
+      }).join('');
+
+      tasteArtistsRow.querySelectorAll('.taste-artist-circle-card').forEach(card => {
+        card.addEventListener('click', async () => {
+          const artistName = card.dataset.artist;
+          this.triggerHaptic(20);
+          this.showToast(`Playing hits by ${artistName}...`);
+          try {
+            const res = await fetch(`/api/online/search?q=${encodeURIComponent(artistName + ' ' + primaryLang)}&n=20`);
+            const songs = await res.json();
+            if (songs && songs.length > 0) {
+              this.currentPlaylistSongs = songs;
+              this.currentPlaylistName = `${artistName} Radio`;
+              this.currentCustomPlaylistId = null;
+              this.currentOnlinePlaylistId = null;
+              this.playTrackAtIndex(0);
+            }
+          } catch (e) {
+            console.warn('Artist radio error:', e);
+          }
+        });
+      });
+    }
+
+    // 2. Check Cache for recommendations (12h TTL, includes moods & language)
+    const cacheKey = `musiqora_taste_reco_${primaryLang}_${artists.slice(0, 3).join('_')}_${moods.slice(0, 3).join('_')}`;
+    let cached = null;
+    if (!forceRefresh) {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        if (parsed && parsed.timestamp && (Date.now() - parsed.timestamp) < 12 * 3600 * 1000) {
+          cached = parsed;
+        }
+      } catch (e) { }
+    }
+
+    let recommendedSongs = cached?.songs || [];
+    let moodSongsMap = cached?.moodSongs || {};
+
+    if (!cached || forceRefresh || recommendedSongs.length === 0) {
+      try {
+        // Fetch language-aware recommendations for top artists
+        const artistPromises = artists.slice(0, 3).map(artist =>
+          fetch(`/api/online/search?q=${encodeURIComponent(artist + ' ' + primaryLang)}&n=6`).then(r => r.json()).catch(() => [])
+        );
+
+        // Fetch recommendations for selected moods
+        const moodPromises = moods.slice(0, 4).map(mood => {
+          let cleanMood = mood.replace(/&.*/, '').trim();
+          let q = `${primaryLang} ${cleanMood} Songs`;
+          return fetch(`/api/online/search?q=${encodeURIComponent(q)}&n=6`)
+            .then(r => r.json())
+            .then(data => ({ mood, songs: data }))
+            .catch(() => ({ mood, songs: [] }));
+        });
+
+        const [artistResults, moodResults] = await Promise.all([
+          Promise.all(artistPromises),
+          Promise.all(moodPromises)
+        ]);
+
+        const seenIds = new Set();
+        recommendedSongs = [];
+
+        // Interleave artist songs
+        const maxLen = Math.max(...artistResults.map(r => r.length), 0);
+        for (let i = 0; i < maxLen; i++) {
+          for (const list of artistResults) {
+            if (list[i] && !seenIds.has(list[i].id) && list[i].stream_url) {
+              seenIds.add(list[i].id);
+              recommendedSongs.push(list[i]);
+            }
+          }
+        }
+
+        // Populate mood songs map
+        moodSongsMap = {};
+        for (const item of moodResults) {
+          moodSongsMap[item.mood] = (item.songs || []).filter(s => s.stream_url);
+        }
+
+        // Cache results
+        localStorage.setItem(cacheKey, JSON.stringify({
+          songs: recommendedSongs,
+          moodSongs: moodSongsMap,
+          timestamp: Date.now()
+        }));
+      } catch (e) {
+        console.warn('Failed to fetch recommendations based on interest:', e);
+      }
+    }
+
+    this.interestRecommendedSongs = recommendedSongs.filter(s => this.isTrackAllowed(s));
+    this.interestMoodSongsMap = moodSongsMap;
+
+    // Update Quick Grid shortcut for Taste Mix
+    this.renderQuickPlaylistsGrid();
+
+    // 3. Render "Made For Your Taste" shelf
+    if (tasteSection && tasteRecoRow && recommendedSongs.length > 0) {
+      tasteSection.style.display = 'block';
+      if (tasteShelfSubtitle) {
+        tasteShelfSubtitle.innerText = `Curated for you • ${artists.slice(0, 3).join(', ')}`;
+      }
+
+      tasteRecoRow.innerHTML = recommendedSongs.map((song, idx) => `
+        <div class="recent-card taste-reco-card" data-idx="${idx}">
+          <div style="position: relative;">
+            <img class="recent-card-thumb" src="${song.cover_url || 'icon.png'}" alt="${song.title}" loading="lazy" onerror="this.src='icon.png'">
+            <div class="recent-play-hover-btn">▶</div>
+          </div>
+          <div class="recent-card-title">${song.title}</div>
+          <div class="recent-card-artist">${song.artist}</div>
+        </div>
+      `).join('');
+
+      tasteRecoRow.querySelectorAll('.taste-reco-card').forEach(card => {
+        card.addEventListener('click', () => {
+          const idx = parseInt(card.dataset.idx, 10);
+          this.triggerHaptic(20);
+          this.currentPlaylistSongs = [...this.interestRecommendedSongs];
+          this.currentPlaylistName = 'Made For Your Taste';
+          this.currentCustomPlaylistId = 'taste_mix';
+          this.currentOnlinePlaylistId = null;
+          this.playTrackAtIndex(idx);
+        });
+      });
+
+      if (btnPlayAll) {
+        btnPlayAll.onclick = () => {
+          this.triggerHaptic(25);
+          if (this.interestRecommendedSongs.length > 0) {
+            this.currentPlaylistSongs = [...this.interestRecommendedSongs];
+            this.currentPlaylistName = 'Made For Your Taste';
+            this.currentCustomPlaylistId = 'taste_mix';
+            this.currentOnlinePlaylistId = null;
+            this.playTrackAtIndex(0);
+          }
+        };
+      }
+    }
+
+    // 4. Render "Your Vibe & Mood Mix" shelf
+    if (tasteMoodsSection && tasteMoodRow && tasteMoodChips) {
+      const activeMoods = Object.keys(moodSongsMap).filter(m => (moodSongsMap[m] || []).length > 0);
+      if (activeMoods.length > 0) {
+        tasteMoodsSection.style.display = 'block';
+        let currentMood = activeMoods[0];
+
+        const renderMoodSongs = (moodName) => {
+          currentMood = moodName;
+          const songs = moodSongsMap[moodName] || [];
+          tasteMoodRow.innerHTML = songs.map((song, idx) => `
+            <div class="recent-card taste-mood-song-card" data-idx="${idx}">
+              <div style="position: relative;">
+                <img class="recent-card-thumb" src="${song.cover_url || 'icon.png'}" alt="${song.title}" loading="lazy" onerror="this.src='icon.png'">
+                <div class="recent-play-hover-btn">▶</div>
+              </div>
+              <div class="recent-card-title">${song.title}</div>
+              <div class="recent-card-artist">${song.artist}</div>
+            </div>
+          `).join('');
+
+          tasteMoodRow.querySelectorAll('.taste-mood-song-card').forEach(card => {
+            card.addEventListener('click', () => {
+              const idx = parseInt(card.dataset.idx, 10);
+              this.triggerHaptic(20);
+              this.currentPlaylistSongs = [...songs];
+              this.currentPlaylistName = `${moodName} Mix`;
+              this.currentCustomPlaylistId = null;
+              this.currentOnlinePlaylistId = null;
+              this.playTrackAtIndex(idx);
+            });
+          });
+        };
+
+        // Render mood chips
+        tasteMoodChips.innerHTML = activeMoods.map((m, idx) => `
+          <button class="taste-mood-chip ${idx === 0 ? 'active' : ''}" data-mood="${m}">${m}</button>
+        `).join('');
+
+        tasteMoodChips.querySelectorAll('.taste-mood-chip').forEach(chip => {
+          chip.addEventListener('click', () => {
+            tasteMoodChips.querySelectorAll('.taste-mood-chip').forEach(c => c.classList.remove('active'));
+            chip.classList.add('active');
+            this.triggerHaptic(15);
+            renderMoodSongs(chip.dataset.mood);
+          });
+        });
+
+        renderMoodSongs(currentMood);
+      }
+    }
+  }
+
+  openTasteMixPlaylistView(autoPlay = false) {
+    if (!this.interestRecommendedSongs || this.interestRecommendedSongs.length === 0) {
+      this.showToast('Generating your taste mix...');
+      this.loadInterestBasedRecommendations(true).then(() => {
+        this.openTasteMixPlaylistView(autoPlay);
+      });
+      return;
+    }
+
+    this.currentPlaylistSongs = [...this.interestRecommendedSongs];
+    this.currentPlaylistName = 'My Taste Mix';
+    this.currentCustomPlaylistId = 'taste_mix';
+    this.currentOnlinePlaylistId = null;
+    this.currentAlbumId = null;
+
+    // Render into playlist view
+    if (this.playlistHeroTitle) this.playlistHeroTitle.innerText = 'My Taste Mix';
+    if (this.playlistHeroDesc) {
+      const p = this.tasteProfile;
+      const desc = p ? `Personalized for your taste in ${p.languages?.join(', ')} • ${p.artists?.slice(0, 3).join(', ')} • ${p.moods?.slice(0, 2).join(', ')}` : 'Personalized songs based on your interests';
+      this.playlistHeroDesc.innerText = desc;
+    }
+    if (this.playlistHeroThumb) {
+      this.playlistHeroThumb.src = this.interestRecommendedSongs[0]?.cover_url || 'icon.png';
+    }
+    if (this.playlistTrackCount) {
+      this.playlistTrackCount.innerText = `${this.interestRecommendedSongs.length} songs tailored for you`;
+    }
+
+    this.renderPlaylistTracklist();
+    this.switchTab('playlist');
+
+    if (autoPlay && this.interestRecommendedSongs.length > 0) {
+      this.playTrackAtIndex(0);
+    }
+  }
+
+  // ================= OPTION B: FAMILY MULTI-PROFILE SWITCHER =================
+
+  initFamilyProfiles() {
+    this.btnFamilyPill = document.getElementById('btn-open-family-profiles');
+    this.modalFamilyProfiles = document.getElementById('modal-family-profiles');
+    this.familyProfilesGrid = document.getElementById('family-profiles-grid');
+    this.btnAddFamilyProfile = document.getElementById('btn-add-family-profile');
+    this.headerProfileAvatar = document.getElementById('header-profile-avatar');
+    this.headerProfileName = document.getElementById('header-profile-name');
+
+    const defaultProfiles = [
+      { id: 'shiva', name: 'Shiva', avatar: '🎧', role: 'Main', color: '#00FFA3', isCleanMode: false },
+      { id: 'mom', name: 'Mom', avatar: '🌸', role: 'Melodies & Classics', color: '#FF69B4', isCleanMode: true },
+      { id: 'dad', name: 'Dad', avatar: '👔', role: 'Retro & Oldies', color: '#4DA8DA', isCleanMode: true },
+      { id: 'kids', name: 'Kids', avatar: '🧒', role: 'Soundtracks & Pop', color: '#FFD700', isCleanMode: true },
+      { id: 'living_room', name: 'Living Room', avatar: '🏠', role: 'Shared TV / Soundbar', color: '#A855F7', isCleanMode: true }
+    ];
+
+    this.familyProfiles = JSON.parse(localStorage.getItem('musiqora_family_profiles') || 'null') || defaultProfiles;
+    this.activeProfileId = localStorage.getItem('musiqora_active_profile') || 'shiva';
+
+    if (this.btnFamilyPill) {
+      this.btnFamilyPill.addEventListener('click', () => {
+        this.renderFamilyProfilesModal();
+        this.openModal(this.modalFamilyProfiles);
+      });
+    }
+
+    const btnProfileFamily = document.getElementById('btn-profile-family');
+    if (btnProfileFamily) {
+      btnProfileFamily.addEventListener('click', () => {
+        this.closeModal(this.modalAuth);
+        this.renderFamilyProfilesModal();
+        this.openModal(this.modalFamilyProfiles);
+      });
+    }
+
+    if (this.btnAddFamilyProfile) {
+      this.btnAddFamilyProfile.addEventListener('click', () => {
+        const name = prompt('Enter family member name (e.g. Sister, Grandma):');
+        if (!name || !name.trim()) return;
+        const emojis = ['🎵', '🎸', '🎹', '✨', '🌟', '🌺', '👑', '🎉'];
+        const avatar = emojis[Math.floor(Math.random() * emojis.length)];
+        const newProf = {
+          id: `member_${Date.now()}`,
+          name: name.trim(),
+          avatar: avatar,
+          role: 'Family Member',
+          color: '#00FFA3',
+          isCleanMode: false
+        };
+        this.familyProfiles.push(newProf);
+        localStorage.setItem('musiqora_family_profiles', JSON.stringify(this.familyProfiles));
+        this.renderFamilyProfilesModal();
+        this.switchFamilyProfile(newProf.id);
+      });
+    }
+
+    this.updateHeaderProfilePill();
+  }
+
+  getActiveProfile() {
+    return this.familyProfiles.find(p => p.id === this.activeProfileId) || this.familyProfiles[0];
+  }
+
+  updateHeaderProfilePill() {
+    const prof = this.getActiveProfile();
+    if (this.headerProfileAvatar) this.headerProfileAvatar.innerText = prof.avatar;
+    if (this.headerProfileName) this.headerProfileName.innerText = prof.name;
+  }
+
+  renderFamilyProfilesModal() {
+    if (!this.familyProfilesGrid) return;
+    this.familyProfilesGrid.innerHTML = this.familyProfiles.map(p => {
+      const isActive = p.id === this.activeProfileId;
+      return `
+        <div class="family-profile-card ${isActive ? 'active' : ''}" data-profile-id="${p.id}">
+          <span class="family-profile-active-badge">Active</span>
+          <div class="family-profile-avatar-wrap" style="background: ${p.color}22; border: 2px solid ${p.color}66;">
+            <span>${p.avatar}</span>
+          </div>
+          <div class="family-profile-name">${p.name}</div>
+          <div class="family-profile-role">${p.role}</div>
+          ${p.isCleanMode ? '<span class="family-profile-clean-tag">🛡️ Clean Mode</span>' : ''}
+        </div>
+      `;
+    }).join('');
+
+    this.familyProfilesGrid.querySelectorAll('.family-profile-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const pid = card.dataset.profileId;
+        this.switchFamilyProfile(pid);
+        this.closeModal(this.modalFamilyProfiles);
+      });
+    });
+  }
+
+  switchFamilyProfile(profileId) {
+    if (this.activeProfileId === profileId) return;
+    this.activeProfileId = profileId;
+    localStorage.setItem('musiqora_active_profile', profileId);
+
+    const prof = this.getActiveProfile();
+    this.updateHeaderProfilePill();
+
+    // Profile-isolated storage keys
+    this.likedSongs = new Set(JSON.parse(localStorage.getItem(`musiqora_liked_songs_${profileId}`) || '[]'));
+    this.recentlyPlayed = JSON.parse(localStorage.getItem(`musiqora_recently_played_${profileId}`) || '[]');
+    this.tasteProfile = JSON.parse(localStorage.getItem(`musiqora_taste_profile_${profileId}`) || 'null');
+
+    this.renderRecentlyPlayedHome();
+    this.renderQuickPlaylistsGrid();
+    this.checkTasteBannerVisibility();
+    this.renderSpotlightDiscovery(true);
+    this.refreshOfflineRecommendationPool();
+    this.loadInterestBasedRecommendations(true);
+    this.renderDailyMixesShelf(true);
+    this.renderTimeContextShelf(true);
+    this.renderFamilyBlends();
+
+    this.triggerHaptic(30);
+    this.showToast(`Switched to ${prof.name}'s profile ${prof.avatar}`);
+  }
+
+  // ================= OPTION C: FAMILY BLENDS & SHARED PLAYLISTS =================
+
+  initFamilyBlends() {
+    this.familyBlendsRow = document.getElementById('family-blends-scroll-row');
+    this.renderFamilyBlends();
+  }
+
+  renderFamilyBlends() {
+    if (!this.familyBlendsRow) return;
+
+    const blends = [
+      {
+        id: 'blend_roadtrip',
+        title: 'Family Road Trip Mix',
+        sub: 'Upbeat sing-alongs for the car 🚗',
+        color1: '#FF5722',
+        color2: '#FF9800',
+        icon: '🚗',
+        badge: 'Family Favorite',
+        tracks: [
+          { id: 'b_1', title: 'Arabic Kuthu', artist: 'Anirudh Ravichander', cover_url: 'https://c.saavncdn.com/710/Beast-Tamil-2022-20220504183057-500x500.jpg', stream_url: '' },
+          { id: 'b_2', title: 'Roja Janeman', artist: 'A.R. Rahman, S.P. Balasubrahmanyam', cover_url: 'https://c.saavncdn.com/832/Roja-Hindi-1992-500x500.jpg', stream_url: '' },
+          { id: 'b_3', title: 'Tum Se Hi', artist: 'Pritam, Mohit Chauhan', cover_url: 'https://c.saavncdn.com/391/Jab-We-Met-Hindi-2007-500x500.jpg', stream_url: '' },
+          { id: 'b_4', title: 'Halamithi Habibo', artist: 'Anirudh Ravichander', cover_url: 'https://c.saavncdn.com/710/Beast-Tamil-2022-20220504183057-500x500.jpg', stream_url: '' },
+          { id: 'b_5', title: 'Enna Sona', artist: 'A.R. Rahman, Arijit Singh', cover_url: 'https://c.saavncdn.com/599/OK-Jaanu-Hindi-2016-500x500.jpg', stream_url: '' }
+        ]
+      },
+      {
+        id: 'blend_dinner',
+        title: 'Dinner Chill Blend',
+        sub: 'Gentle melodies & acoustic vibes 🍽️',
+        color1: '#673AB7',
+        color2: '#9C27B0',
+        icon: '🍽️',
+        badge: 'Dinner Relax',
+        tracks: [
+          { id: 'd_1', title: 'Kannazhaga', artist: 'Anirudh Ravichander, Dhanush', cover_url: 'https://c.saavncdn.com/181/3-Tamil-2011-500x500.jpg', stream_url: '' },
+          { id: 'd_2', title: 'Agar Tum Saath Ho', artist: 'A.R. Rahman, Alka Yagnik', cover_url: 'https://c.saavncdn.com/898/Tamasha-Hindi-2015-500x500.jpg', stream_url: '' },
+          { id: 'd_3', title: 'Pehla Nasha', artist: 'Jatin-Lalit, Udit Narayan', cover_url: 'https://c.saavncdn.com/078/Jo-Jeeta-Wohi-Sikandar-Hindi-1992-500x500.jpg', stream_url: '' },
+          { id: 'd_4', title: 'Channa Mereya', artist: 'Pritam, Arijit Singh', cover_url: 'https://c.saavncdn.com/823/Ae-Dil-Hai-Mushkil-Hindi-2016-500x500.jpg', stream_url: '' }
+        ]
+      },
+      {
+        id: 'blend_weekend',
+        title: 'Sunday Morning Relax',
+        sub: 'Devotional & peaceful flutes ☀️',
+        color1: '#009688',
+        color2: '#4CAF50',
+        icon: '☀️',
+        badge: 'Morning Peace',
+        tracks: [
+          { id: 'm_1', title: 'Dil Se Re', artist: 'A.R. Rahman', cover_url: 'https://c.saavncdn.com/042/Dil-Se-Hindi-1998-500x500.jpg', stream_url: '' },
+          { id: 'm_2', title: 'Kabira', artist: 'Pritam, Tochi Raina', cover_url: 'https://c.saavncdn.com/893/Yeh-Jawaani-Hai-Deewani-Hindi-2013-500x500.jpg', stream_url: '' }
+        ]
+      }
+    ];
+
+    this.familyBlendsRow.innerHTML = blends.map(b => `
+      <div class="family-blend-card" data-blend-id="${b.id}">
+        <div class="family-blend-art-wrap" style="background: linear-gradient(135deg, ${b.color1}, ${b.color2});">
+          <span style="font-size: 42px;">${b.icon}</span>
+        </div>
+        <div class="family-blend-title">${b.title}</div>
+        <div class="family-blend-sub">${b.sub}</div>
+      </div>
+    `).join('');
+
+    this.familyBlendsRow.querySelectorAll('.family-blend-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const bid = card.dataset.blendId;
+        const found = blends.find(b => b.id === bid);
+        if (found) {
+          this.playCustomPlaylist(found);
+          this.showToast(`Playing ${found.title} 🎵`);
+        }
+      });
+    });
+  }
+
+  playCustomPlaylist(playlist) {
+    if (!playlist) return;
+    const songs = playlist.tracks || playlist.songs || [];
+    if (songs.length === 0) {
+      this.showToast('No songs found in this blend');
+      return;
+    }
+    this.currentPlaylistName = playlist.title || playlist.name || 'Custom Playlist';
+    this.currentPlaylistSongs = [...songs];
+    this.currentCustomPlaylistId = playlist.id || null;
+    this.currentOnlinePlaylistId = null;
+    this.currentAlbumId = null;
+    this.renderPlaylistTracklist(this.currentPlaylistSongs);
+    this.switchTab('playlist');
+    this.playTrackAtIndex(0);
+  }
+
+  // ================= OPTION A: MUSIQORA WI-FI JAM SESSION =================
+
+  initJamSession() {
+    this.btnOpenJam = document.getElementById('btn-open-jam');
+    this.modalJam = document.getElementById('modal-jam-session');
+    this.jamActiveDot = document.getElementById('jam-active-dot');
+    this.tabJamHost = document.getElementById('tab-jam-host');
+    this.tabJamGuest = document.getElementById('tab-jam-guest');
+    this.jamViewHost = document.getElementById('jam-view-host');
+    this.jamViewGuest = document.getElementById('jam-view-guest');
+
+    this.jamHostPin = document.getElementById('jam-host-pin');
+    this.btnJamCopyLink = document.getElementById('btn-jam-copy-link');
+    this.btnJamShowQr = document.getElementById('btn-jam-show-qr');
+    this.jamQrContainer = document.getElementById('jam-qr-container');
+    this.jamQrImg = document.getElementById('jam-qr-img');
+    this.jamParticipantCount = document.getElementById('jam-participant-count');
+    this.jamParticipantsRow = document.getElementById('jam-participants-row');
+    this.jamSharedQueueList = document.getElementById('jam-shared-queue-list');
+    this.btnJamHostAddSong = document.getElementById('btn-jam-host-add-song');
+    this.btnJamHostSkip = document.getElementById('btn-jam-host-skip');
+    this.btnJamEndSession = document.getElementById('btn-jam-end-session');
+
+    // Guest elements
+    this.jamGuestDisconnected = document.getElementById('jam-guest-disconnected');
+    this.jamGuestConnected = document.getElementById('jam-guest-connected');
+    this.inputJamGuestPin = document.getElementById('input-jam-guest-pin');
+    this.btnJamJoinSubmit = document.getElementById('btn-jam-join-submit');
+    this.btnJamGuestLeave = document.getElementById('btn-jam-guest-leave');
+    this.jamGuestTrackThumb = document.getElementById('jam-guest-track-thumb');
+    this.jamGuestTrackTitle = document.getElementById('jam-guest-track-title');
+    this.jamGuestTrackArtist = document.getElementById('jam-guest-track-artist');
+    this.btnJamGuestAddSong = document.getElementById('btn-jam-guest-add-song');
+    this.btnJamGuestVoteSkip = document.getElementById('btn-jam-guest-vote-skip');
+    this.jamVoteCount = document.getElementById('jam-vote-count');
+    this.jamReactionsStage = document.getElementById('jam-reactions-stage');
+
+    this.jamState = {
+      isHost: false,
+      isGuest: false,
+      roomCode: null,
+      hostId: null,
+      userId: null,
+      ws: null,
+      queue: [],
+      participants: []
+    };
+
+    const openJamButtons = [
+      this.btnOpenJam,
+      document.getElementById('btn-profile-jam'),
+      document.getElementById('btn-sheet-jam')
+    ];
+
+    openJamButtons.forEach(btn => {
+      btn?.addEventListener('click', () => {
+        this.openModal(this.modalJam);
+        if (!this.jamState.isGuest) {
+          this.createOrRestoreHostJam();
+        }
+      });
+    });
+
+    if (this.tabJamHost && this.tabJamGuest) {
+      this.tabJamHost.addEventListener('click', () => {
+        this.tabJamHost.classList.add('active');
+        this.tabJamGuest.classList.remove('active');
+        if (this.jamViewHost) this.jamViewHost.style.display = 'block';
+        if (this.jamViewGuest) this.jamViewGuest.style.display = 'none';
+        this.createOrRestoreHostJam();
+      });
+
+      this.tabJamGuest.addEventListener('click', () => {
+        this.tabJamGuest.classList.add('active');
+        this.tabJamHost.classList.remove('active');
+        if (this.jamViewHost) this.jamViewHost.style.display = 'none';
+        if (this.jamViewGuest) this.jamViewGuest.style.display = 'block';
+      });
+    }
+
+    if (this.btnJamCopyLink) {
+      this.btnJamCopyLink.addEventListener('click', () => {
+        const url = this.jamState.joinUrl || `${window.location.origin}/?jam=${this.jamState.roomCode}`;
+        navigator.clipboard?.writeText(url);
+        this.showToast('Jam link copied to clipboard! 📋');
+      });
+    }
+
+    if (this.btnJamShowQr) {
+      this.btnJamShowQr.addEventListener('click', () => {
+        if (!this.jamQrContainer) return;
+        const isHidden = this.jamQrContainer.style.display === 'none';
+        this.jamQrContainer.style.display = isHidden ? 'block' : 'none';
+        if (isHidden) {
+          const url = this.jamState.joinUrl || `${window.location.origin}/?jam=${this.jamState.roomCode}`;
+          this.renderJamQr(url);
+        }
+      });
+    }
+
+    if (this.btnJamJoinSubmit) {
+      this.btnJamJoinSubmit.addEventListener('click', () => {
+        const pin = this.inputJamGuestPin?.value?.trim();
+        if (!pin || pin.length < 4) {
+          this.showToast('Please enter a 4-digit PIN');
+          return;
+        }
+        this.joinJamAsGuest(pin);
+      });
+    }
+
+    if (this.btnJamGuestLeave) {
+      this.btnJamGuestLeave.addEventListener('click', () => {
+        this.leaveJamSession();
+      });
+    }
+
+    if (this.btnJamEndSession) {
+      this.btnJamEndSession.addEventListener('click', () => {
+        this.endJamSession();
+      });
+    }
+
+    if (this.btnJamHostSkip) {
+      this.btnJamHostSkip.addEventListener('click', () => {
+        this.hostSkipJam();
+      });
+    }
+
+    if (this.btnJamGuestVoteSkip) {
+      this.btnJamGuestVoteSkip.addEventListener('click', () => {
+        this.voteSkipJam();
+      });
+    }
+
+    if (this.btnJamHostAddSong) {
+      this.btnJamHostAddSong.addEventListener('click', () => {
+        this.closeModal(this.modalJam);
+        this.switchTab('search');
+        this.showToast('🔍 Search and swipe or tap "..." to add songs to Jam');
+      });
+    }
+
+    if (this.btnJamGuestAddSong) {
+      this.btnJamGuestAddSong.addEventListener('click', () => {
+        this.closeModal(this.modalJam);
+        this.switchTab('search');
+        this.showToast('🔍 Search and swipe or tap "..." to add songs to Jam');
+      });
+    }
+
+    // Reaction emojis bar
+    document.querySelectorAll('.jam-reaction-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const emoji = btn.innerText;
+        this.sendJamReaction(emoji);
+        this.spawnFloatingReaction(emoji, 'You');
+      });
+    });
+  }
+
+  setJamActiveDots(active) {
+    document.querySelectorAll('.jam-active-dot').forEach(el => {
+      el.style.display = active ? 'inline-block' : 'none';
+    });
+  }
+
+  getJamServerHost() {
+    const base = this.getServerBaseUrl();
+    if (base) {
+      return base.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    }
+    return window.location.host || '192.168.29.78:8080';
+  }
+
+  getJamApiBase() {
+    const base = this.getServerBaseUrl();
+    if (base) {
+      return base.replace(/\/+$/, '');
+    }
+    return 'http://192.168.29.78:8080';
+  }
+
+  renderJamQr(text) {
+    const wrap = document.getElementById('jam-qr-canvas-wrap');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    if (typeof QRCode !== 'undefined') {
+      try {
+        new QRCode(wrap, {
+          text: text,
+          width: 140,
+          height: 140,
+          colorDark: "#000000",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.M
+        });
+        return;
+      } catch (err) {
+        console.warn('QRCode JS rendering error:', err);
+      }
+    }
+    const img = document.createElement('img');
+    img.style.width = '140px';
+    img.style.height = '140px';
+    img.style.display = 'block';
+    img.src = `/api/qr?text=${encodeURIComponent(text)}`;
+    wrap.appendChild(img);
+  }
+
+  async createOrRestoreHostJam() {
+    try {
+      const prof = this.getActiveProfile();
+      const currentTrack = this.currentTrack ? {
+        id: this.currentTrack.id,
+        title: this.currentTrack.title,
+        artist: this.currentTrack.artist,
+        cover_url: this.currentTrack.cover_url
+      } : null;
+
+      if (!this.jamState.roomCode) {
+        const localPin = String(Math.floor(1000 + Math.random() * 9000));
+        this.jamState.isHost = true;
+        this.jamState.roomCode = localPin;
+        this.jamState.hostId = 'host_' + Math.random().toString(36).substring(2, 9);
+        if (this.jamHostPin) this.jamHostPin.innerText = localPin;
+        this.setJamActiveDots(true);
+
+        const hostIp = (window.AndroidBridge && typeof window.AndroidBridge.getDeviceIp === 'function')
+          ? window.AndroidBridge.getDeviceIp()
+          : (window.location.hostname !== 'appassets.androidplatform.net' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1' ? window.location.host : '192.168.29.78:8080');
+
+        this.jamState.joinUrl = `http://${hostIp.includes(':') ? hostIp : hostIp + ':8080'}/?jam=${localPin}`;
+        this.renderJamQr(this.jamState.joinUrl);
+      }
+
+      const apiBase = this.getJamApiBase();
+      const res = await fetch(`${apiBase}/api/jam/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          host_id: this.jamState.hostId,
+          host_name: prof.name,
+          host_avatar: prof.avatar,
+          current_track: currentTrack,
+          is_playing: !this.audio?.paused
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.room) {
+        this.jamState.isHost = true;
+        this.jamState.roomCode = data.room.code;
+        this.jamState.hostId = data.host_id;
+        this.jamState.joinUrl = data.join_url || this.jamState.joinUrl;
+        if (this.jamHostPin) this.jamHostPin.innerText = data.room.code;
+        this.setJamActiveDots(true);
+
+        const rawUrl = data.join_url || `${window.location.origin}/?jam=${data.room.code}`;
+        this.renderJamQr(rawUrl);
+
+        this.connectJamWebSocket(data.room.code, data.host_id);
+        this.renderJamHostState(data.room);
+      }
+    } catch (err) {
+      console.warn('Backend jam server not reachable, running local session:', err);
+    }
+  }
+
+  async joinJamAsGuest(pin) {
+    try {
+      const prof = this.getActiveProfile();
+      const apiBase = this.getJamApiBase();
+      const res = await fetch(`${apiBase}/api/jam/${pin}/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_name: prof.name,
+          user_avatar: prof.avatar
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.room) {
+        this.jamState.isGuest = true;
+        this.jamState.roomCode = pin;
+        this.jamState.userId = data.user_id;
+
+        if (this.jamGuestDisconnected) this.jamGuestDisconnected.style.display = 'none';
+        if (this.jamGuestConnected) this.jamGuestConnected.style.display = 'block';
+        this.setJamActiveDots(true);
+
+        this.connectJamWebSocket(pin, data.user_id);
+        this.renderJamGuestState(data.room);
+        this.showToast(`Joined ${data.room.host_name}'s Jam! ⚡`);
+      } else if (window.musicRooms && typeof window.musicRooms.joinRoomByCode === 'function') {
+        this.closeModal(this.modalJam);
+        await window.musicRooms.joinRoomByCode(pin);
+      } else {
+        this.showToast('Jam room not found or ended');
+      }
+    } catch (err) {
+      this.showToast('Could not connect to Jam room');
+    }
+  }
+
+  connectJamWebSocket(code, clientId) {
+    if (this.jamState.ws) {
+      try { this.jamState.ws.close(); } catch(e){}
+    }
+    const host = this.getJamServerHost();
+    const isSsl = window.location.protocol === 'https:' && window.location.hostname !== 'appassets.androidplatform.net';
+    const proto = isSsl ? 'wss:' : 'ws:';
+    const wsUrl = `${proto}//${host}/ws/jam/${code}/${clientId}`;
+
+    try {
+      const ws = new WebSocket(wsUrl);
+      this.jamState.ws = ws;
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          this.handleJamMessage(msg);
+        } catch(e){}
+      };
+
+      ws.onclose = () => {
+        this.jamState.ws = null;
+      };
+    } catch (e) {
+      console.warn('WebSocket connect error:', e);
+    }
+  }
+
+  handleJamMessage(msg) {
+    if (msg.type === 'init_state' || msg.type === 'room_update') {
+      if (this.jamState.isHost) this.renderJamHostState(msg.room);
+      if (this.jamState.isGuest) this.renderJamGuestState(msg.room);
+    } else if (msg.type === 'reaction') {
+      this.spawnFloatingReaction(msg.emoji, msg.sender_name);
+    } else if (msg.type === 'queue_updated') {
+      if (this.jamState.isHost) {
+        this.renderJamHostState(msg.room);
+        if (msg.added_song && !this.upNextQueue.some(s => s.id === msg.added_song.id)) {
+          this.upNextQueue.push(msg.added_song);
+          this.updateQueueBadge();
+        }
+      }
+      if (this.jamState.isGuest) {
+        this.renderJamGuestState(msg.room);
+      }
+      this.showToast(`🎵 ${msg.added_song.added_by.name} added "${msg.added_song.title}"`);
+    } else if (msg.type === 'track_changed' || msg.type === 'track_skipped') {
+      if (this.jamState.isHost) {
+        if (msg.current_track) this.playTrack(msg.current_track);
+        this.renderJamHostState(msg.room);
+      }
+      if (this.jamState.isGuest) {
+        this.renderJamGuestState(msg.room);
+      }
+    } else if (msg.type === 'vote_skip_updated') {
+      if (this.jamVoteCount) this.jamVoteCount.innerText = `${msg.votes}/${msg.needed}`;
+    }
+  }
+
+  renderJamHostState(room) {
+    if (!room) return;
+    if (this.jamParticipantCount) {
+      this.jamParticipantCount.innerText = (room.participants ? room.participants.length : 1);
+    }
+    if (this.jamParticipantsRow && room.participants) {
+      this.jamParticipantsRow.innerHTML = room.participants.map(p => `
+        <div class="jam-participant-pill" title="${p.name}">
+          <span>${p.avatar || '🎧'}</span>
+          <span>${p.name}</span>
+        </div>
+      `).join('');
+    }
+    if (this.jamSharedQueueList && room.queue) {
+      if (room.queue.length === 0) {
+        this.jamSharedQueueList.innerHTML = '<div style="padding: 16px; text-align: center; color: rgba(255,255,255,0.4); font-size: 13px;">No upcoming tracks in Jam queue</div>';
+      } else {
+        this.jamSharedQueueList.innerHTML = room.queue.map((song, i) => `
+          <div class="jam-queue-item">
+            <span style="font-size: 12px; color: var(--gold-primary, #00FFA3); font-weight: 700; width: 20px;">#${i + 1}</span>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 13px; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${song.title}</div>
+              <div style="font-size: 11px; color: rgba(255,255,255,0.6);">${song.artist}</div>
+            </div>
+            <span style="font-size: 11px; color: rgba(255,255,255,0.4);">${song.added_by?.name || ''}</span>
+          </div>
+        `).join('');
+      }
+    }
+  }
+
+  renderJamGuestState(room) {
+    if (!room) return;
+    if (this.jamGuestTrackTitle) {
+      this.jamGuestTrackTitle.innerText = room.current_track ? room.current_track.title : 'Waiting for music...';
+    }
+    if (this.jamGuestTrackArtist) {
+      this.jamGuestTrackArtist.innerText = room.current_track ? room.current_track.artist : 'Host will start playing soon';
+    }
+    if (this.jamGuestTrackThumb && room.current_track) {
+      this.jamGuestTrackThumb.src = room.current_track.cover_url || 'icon.png';
+    }
+    if (this.jamVoteCount) {
+      this.jamVoteCount.innerText = `${room.vote_skip_count || 0}/${room.votes_needed || 1}`;
+    }
+  }
+
+  spawnFloatingReaction(emoji, sender) {
+    const stage = document.getElementById('jam-reactions-stage');
+    if (!stage) return;
+    const el = document.createElement('div');
+    el.className = 'floating-reaction-emoji';
+    el.innerText = emoji;
+    el.style.left = `${15 + Math.random() * 70}%`;
+    stage.appendChild(el);
+    setTimeout(() => { el.remove(); }, 2200);
+  }
+
+  async sendJamReaction(emoji) {
+    if (!this.jamState.roomCode) return;
+    const prof = this.getActiveProfile();
+    const apiBase = this.getJamApiBase();
+    fetch(`${apiBase}/api/jam/${this.jamState.roomCode}/reaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ emoji, sender_name: prof.name })
+    }).catch(()=>{});
+  }
+
+  async voteSkipJam() {
+    if (!this.jamState.roomCode) return;
+    const apiBase = this.getJamApiBase();
+    fetch(`${apiBase}/api/jam/${this.jamState.roomCode}/vote-skip`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: this.jamState.userId })
+    }).then(r => r.json()).then(data => {
+      this.showToast(data.skipped ? '⏭️ Track skipped by family vote!' : 'Voted to skip ⏭️');
+    }).catch(()=>{});
+  }
+
+  async hostSkipJam() {
+    if (!this.jamState.roomCode) return;
+    const apiBase = this.getJamApiBase();
+    fetch(`${apiBase}/api/jam/${this.jamState.roomCode}/vote-skip`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_host: true })
+    }).catch(()=>{});
+  }
+
+  endJamSession() {
+    const code = this.jamState.roomCode;
+    if (code) {
+      const apiBase = this.getJamApiBase();
+      fetch(`${apiBase}/api/jam/${code}/end`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ host_id: this.jamState.userId })
+      }).catch(()=>{});
+    }
+    if (this.jamState.ws) {
+      try { this.jamState.ws.close(); } catch(e){}
+    }
+    this.jamState.isHost = false;
+    this.jamState.roomCode = null;
+    this.setJamActiveDots(false);
+    this.closeModal(this.modalJam);
+    this.showToast('Jam session ended');
+  }
+
+  leaveJamSession() {
+    if (this.jamState.ws) {
+      try { this.jamState.ws.close(); } catch(e){}
+    }
+    this.jamState.isGuest = false;
+    this.jamState.roomCode = null;
+    if (this.jamGuestDisconnected) this.jamGuestDisconnected.style.display = 'block';
+    if (this.jamGuestConnected) this.jamGuestConnected.style.display = 'none';
+    this.setJamActiveDots(false);
+    this.closeModal(this.modalJam);
+    this.showToast('Left Jam session');
+  }
+
+  // ================= OPTION D: ZERO-CONFIG WI-FI & LOCAL NETWORK =================
+
+  initNetworkInfo() {
+    this.btnOpenNet = document.getElementById('btn-open-network-info');
+    this.modalNet = document.getElementById('modal-network-info');
+    this.netQrImg = document.getElementById('network-qr-img');
+    this.netMdnsUrl = document.getElementById('net-mdns-url');
+    this.netIpUrl = document.getElementById('net-ip-url');
+    this.btnCopyMdns = document.getElementById('btn-copy-mdns');
+    this.btnCopyIp = document.getElementById('btn-copy-ip');
+    this.btnDiscoverServer = document.getElementById('btn-discover-server');
+
+    if (this.btnOpenNet) {
+      this.btnOpenNet.addEventListener('click', () => {
+        this.fetchAndShowNetworkInfo();
+        this.openModal(this.modalNet);
+      });
+    }
+
+    if (this.btnDiscoverServer) {
+      this.btnDiscoverServer.addEventListener('click', () => {
+        this.autoDiscoverServer(true);
+      });
+    }
+
+    if (this.btnCopyMdns) {
+      this.btnCopyMdns.addEventListener('click', () => {
+        if (this.netMdnsUrl) {
+          navigator.clipboard?.writeText(this.netMdnsUrl.innerText);
+          this.showToast('Address copied: musiqora.local 📋');
+        }
+      });
+    }
+
+    if (this.btnCopyIp) {
+      this.btnCopyIp.addEventListener('click', () => {
+        if (this.netIpUrl) {
+          navigator.clipboard?.writeText(this.netIpUrl.innerText);
+          this.showToast('IP address copied 📋');
+        }
+      });
+    }
+  }
+
+  async autoDiscoverServer(showToasts = false) {
+    if (showToasts) this.showToast('Scanning Wi-Fi for Musiqora Server...');
+    if (window.AndroidBridge && typeof window.AndroidBridge.discoverServer === 'function') {
+      window.AndroidBridge.discoverServer();
+      return;
+    }
+
+    const currentSaved = localStorage.getItem('musiqora_server_url') || '';
+    const candidates = [
+      currentSaved,
+      window.location ? window.location.origin : '',
+      'http://192.168.29.78:8080',
+      'http://192.168.29.78:8080',
+      'https://latitude-vote-visible-urge.trycloudflare.com',
+      'http://musiqora.local:8080',
+      'http://localhost:8080'
+    ].filter(Boolean);
+
+    for (const base of candidates) {
+      const clean = base.replace(/\/+$/, '');
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 1200);
+        const res = await fetch(`${clean}/api/ping`, { credentials: 'omit', signal: ctrl.signal });
+        clearTimeout(tid);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.app === 'musiqora') {
+            localStorage.setItem('musiqora_server_url', clean);
+            if (showToasts) this.showToast(`Connected to server: ${clean}`);
+            this.fetchAndShowNetworkInfo();
+            return clean;
+          }
+        }
+      } catch (err) {}
+    }
+  }
+
+  async fetchAndShowNetworkInfo() {
+    try {
+      const apiBase = this.getServerBaseUrl();
+      const res = await fetch(`${apiBase}/api/network/info`);
+      if (!res.ok) throw new Error('Status ' + res.status);
+      const data = await res.json();
+      if (this.netMdnsUrl) this.netMdnsUrl.innerText = data.mDNS_url || 'http://musiqora.local:8080/';
+      if (this.netIpUrl) this.netIpUrl.innerText = data.ip_url || `http://${data.local_ip}:8080/`;
+
+      if (this.netQrImg) {
+        const qrUrl = data.ip_url || `http://${data.local_ip}:8080/`;
+        this.netQrImg.src = `${apiBase}/api/qr?text=${encodeURIComponent(qrUrl)}`;
+      }
+    } catch (e) {
+      console.warn('Network info error:', e);
+      this.autoDiscoverServer(false);
+    }
+  }
+}
+
+// Global server discovery handler for AndroidBridge callbacks
+window.onServerUrlDiscovered = function(url) {
+  if (!url) return;
+  const clean = url.trim().replace(/\/+$/, '');
+  localStorage.setItem('musiqora_server_url', clean);
+  if (window.musicRooms) {
+    window.musicRooms.activeServerUrl = clean;
+  }
+  console.log('[Musiqora Discovery] Discovered active backend:', clean);
+  const appRef = window.app || window.player;
+  if (appRef) {
+    appRef.showToast(`Connected to server: ${clean}`);
+    if (typeof appRef.fetchAndShowNetworkInfo === 'function') {
+      appRef.fetchAndShowNetworkInfo();
+    }
+  }
+};
+
+// Initialize on DOM ready
+document.addEventListener('DOMContentLoaded', () => {
+  new SpotifyApp();
+});
