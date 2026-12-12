@@ -1,7 +1,8 @@
+import json
 import os
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
@@ -347,6 +348,179 @@ class PlaylistLanguageVerificationTests(unittest.TestCase):
         self.assertEqual(report["unmatched"], 1)
         self.assertEqual(report["language_mismatches"], 1)
         self.assertEqual(report["language_verified"], 0)
+
+
+class SpotifyImportMatchingTests(unittest.TestCase):
+    def _cand(self, cid, title, artist, album, lang, dur=210, src="jiosaavn"):
+        return {
+            "id": cid,
+            "raw_id": cid,
+            "title": title,
+            "artist": artist,
+            "album": album,
+            "language": lang,
+            "duration_seconds": dur,
+            "duration": f"{dur // 60}:{dur % 60:02d}",
+            "cover_url": "https://img.example/cover.jpg",
+            "stream_url": f"https://stream.example/{cid}.mp4",
+            "source": src,
+        }
+
+    def test_1_tamil_source_plus_tamil_candidate_accepted(self):
+        track = {"title": "Munbe Vaa (Tamil)", "artist": "Shreya Ghoshal", "album": "Sillunu Oru Kaadhal", "duration_seconds": 360}
+        cands = [self._cand("ta1", "Munbe Vaa", "Shreya Ghoshal", "Sillunu Oru Kaadhal", "tamil", 360)]
+        with patch.object(server, "online_search", return_value=cands), \
+             patch.object(server, "search_youtube_music", return_value=[]), \
+             patch.object(server, "search_itunes", return_value=[]):
+            res = server.resolve_track_to_song(track)
+        self.assertTrue(res["matched"])
+        self.assertEqual(res["resolved_language"], "tamil")
+        self.assertEqual(res["verification_status"], "VERIFIED")
+
+    def test_2_tamil_source_plus_telugu_candidate_rejected(self):
+        track = {"title": "Munbe Vaa (Tamil)", "artist": "Shreya Ghoshal", "duration_seconds": 360}
+        cands = [self._cand("te1", "Munbe Vaa", "Shreya Ghoshal", "Nuvvu Nenu Prema", "telugu", 360)]
+        with patch.object(server, "online_search", return_value=cands), \
+             patch.object(server, "search_youtube_music", return_value=[]), \
+             patch.object(server, "search_itunes", return_value=[]):
+            res = server.resolve_track_to_song(track)
+        self.assertFalse(res["matched"])
+        self.assertEqual(res["verification_status"], "MISMATCH")
+
+    def test_3_tamil_source_plus_kannada_candidate_rejected(self):
+        track = {"title": "Arabic Kuthu (Tamil)", "artist": "Anirudh Ravichander", "duration_seconds": 280}
+        cands = [self._cand("kn1", "Arabic Kuthu (Kannada)", "Anirudh Ravichander", "Beast (Kannada)", "kannada", 280)]
+        with patch.object(server, "online_search", return_value=cands), \
+             patch.object(server, "search_youtube_music", return_value=[]), \
+             patch.object(server, "search_itunes", return_value=[]):
+            res = server.resolve_track_to_song(track)
+        self.assertFalse(res["matched"])
+        self.assertEqual(res["verification_status"], "MISMATCH")
+
+    def test_4_telugu_source_plus_tamil_candidate_rejected(self):
+        track = {"title": "Butta Bomma (Telugu)", "artist": "Armaan Malik", "duration_seconds": 198}
+        cands = [self._cand("ta1", "Butta Bomma (Tamil)", "Armaan Malik", "Ala Vaikunthapurramuloo (Tamil)", "tamil", 198)]
+        with patch.object(server, "online_search", return_value=cands), \
+             patch.object(server, "search_youtube_music", return_value=[]), \
+             patch.object(server, "search_itunes", return_value=[]):
+            res = server.resolve_track_to_song(track)
+        self.assertFalse(res["matched"])
+        self.assertEqual(res["verification_status"], "MISMATCH")
+
+    def test_5_romanized_tamil_plus_unknown_lang_candidate_not_verified(self):
+        track = {"title": "Katchi Sera", "artist": "Sai Abhyankkar", "duration_seconds": 180}
+        unknown_yt = self._cand("yt_u", "Katchi Sera", "Sai Abhyankkar", "", "", 180, src="yt")
+        with patch.object(server, "online_search", return_value=[]), \
+             patch.object(server, "search_youtube_music", return_value=[unknown_yt]), \
+             patch.object(server, "search_itunes", return_value=[]):
+            res = server.resolve_track_to_song(track)
+        self.assertFalse(res["verified"])
+        self.assertNotEqual(res["verification_status"], "VERIFIED")
+
+    def test_6_unknown_source_plus_unsupported_lang_assumption_not_verified(self):
+        track = {"title": "Midnight Breeze", "artist": "Indie Artist", "duration_seconds": 210}
+        cand = self._cand("c1", "Midnight Breeze", "Indie Artist", "Night Tunes", "english", 210)
+        with patch.object(server, "online_search", return_value=[cand]), \
+             patch.object(server, "search_youtube_music", return_value=[]), \
+             patch.object(server, "search_itunes", return_value=[]):
+            res = server.resolve_track_to_song(track)
+        self.assertFalse(res["verified"])
+        self.assertEqual(res["verification_status"], "UNVERIFIED")
+
+    def test_7_multilingual_source_track(self):
+        track = {"title": "Fusion Track (Tamil) (Hindi)", "artist": "Composer", "duration_seconds": 220}
+        cand = self._cand("m1", "Fusion Track (Tamil) (Hindi)", "Composer", "OST", "", 220)
+        with patch.object(server, "online_search", return_value=[cand]), \
+             patch.object(server, "search_youtube_music", return_value=[]), \
+             patch.object(server, "search_itunes", return_value=[]):
+            res = server.resolve_track_to_song(track)
+        self.assertTrue(res["matched"])
+        self.assertEqual(res["verification_status"], "MULTILINGUAL")
+
+    def test_8_same_song_title_multiple_languages_selects_correct_one(self):
+        track = {"title": "Srivalli", "artist": "Sid Sriram", "album": "Pushpa", "duration_seconds": 221}
+        catalog_tamil = [
+            self._cand("ta_s", "Srivalli", "Sid Sriram", "Pushpa (Tamil)", "tamil", 221),
+        ]
+        mixed_cands = [
+            self._cand("kn_s", "Srivalli", "Sid Sriram", "Pushpa (Kannada)", "kannada", 221),
+            self._cand("te_s", "Srivalli", "Sid Sriram", "Pushpa (Telugu)", "telugu", 221),
+            self._cand("ta_s", "Srivalli", "Sid Sriram", "Pushpa (Tamil)", "tamil", 221),
+        ]
+        with patch.object(server, "online_search", side_effect=[catalog_tamil, mixed_cands, mixed_cands, mixed_cands]), \
+             patch.object(server, "search_youtube_music", return_value=[]), \
+             patch.object(server, "search_itunes", return_value=[]):
+            res = server.resolve_track_to_song(track)
+        self.assertTrue(res["matched"])
+        self.assertEqual(res["id"], "ta_s")
+        self.assertEqual(res["resolved_language"], "tamil")
+
+    def test_9_missing_album_or_artist_still_matches_with_reliable_evidence(self):
+        track = {"title": "Why This Kolaveri Di (Tamil)", "artist": "", "album": "", "duration_seconds": 260}
+        cand = self._cand("ta_k", "Why This Kolaveri Di", "Dhanush", "3", "tamil", 260)
+        with patch.object(server, "online_search", return_value=[cand]), \
+             patch.object(server, "search_youtube_music", return_value=[]), \
+             patch.object(server, "search_itunes", return_value=[]):
+            res = server.resolve_track_to_song(track)
+        self.assertTrue(res["matched"])
+        self.assertEqual(res["resolved_language"], "tamil")
+        self.assertEqual(res["verification_status"], "VERIFIED")
+
+    def test_10_one_unmatched_track_does_not_interrupt_playlist_import(self):
+        parsed = {
+            "platform": "Spotify",
+            "name": "Mixed Import",
+            "description": "Test",
+            "cover_url": "",
+            "tracks": [
+                {"title": "Broken Entry", "artist": "Nobody", "language": "tamil", "duration_seconds": 200},
+                {"title": "Enna Solla Pogirai (Tamil)", "artist": "Shankar Mahadevan", "duration_seconds": 360},
+            ],
+        }
+
+        def fake_resolve(t, pos=0):
+            if t["title"] == "Broken Entry":
+                raise RuntimeError("Simulated resolver crash")
+            return server.resolve_track_to_song(t)
+
+        good_cand = self._cand("ta_e", "Enna Solla Pogirai", "Shankar Mahadevan", "Kandukondain Kandukondain", "tamil", 360)
+        with patch.object(server, "parse_external_playlist", return_value=parsed), \
+             patch.object(server, "online_search", return_value=[good_cand]), \
+             patch.object(server, "search_youtube_music", return_value=[]), \
+             patch.object(server, "search_itunes", return_value=[]):
+            res = server.api_import_playlist("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")
+        self.assertTrue(res["success"])
+        self.assertEqual(res["track_count"], 2)
+        self.assertTrue(res["songs"][1]["matched"])
+
+    def test_11_spotify_track_album_playlist_url_parsing(self):
+        def make_resp(html_text):
+            m = MagicMock()
+            m.read.return_value = html_text.encode("utf-8")
+            m.__enter__.return_value = m
+            m.__exit__.return_value = False
+            return m
+
+        for kind, ent_id in [
+            ("track", "1234567890abcdef"),
+            ("album", "2234567890abcdef"),
+            ("playlist", "3234567890abcdef"),
+        ]:
+            if kind == "track":
+                init_state = {"entities": {"items": {"t1": {"name": "Rowdy Baby", "albumOfTrack": {"name": "Maari 2", "coverArt": {"sources": [{"url": "https://img/a.jpg"}]}}}}}}
+                next_data = {"props": {"pageProps": {"state": {"data": {"entity": {"name": "Rowdy Baby (Tamil)", "artists": [{"name": "Dhanush"}], "duration": 280000}}}}}}
+            else:
+                init_state = {"entities": {"items": {"p1": {"name": "Maari 2", "coverArt": {"sources": [{"url": "https://img/p.jpg"}]}, "content": {"items": [{"itemV2": {"data": {"name": "Rowdy Baby (Tamil)", "uri": "spotify:track:1", "albumOfTrack": {"name": "Maari 2", "coverArt": {"sources": [{"url": "https://img/a.jpg"}]}}, "artists": {"items": [{"profile": {"name": "Dhanush"}}]}}}}]}}}}}
+                next_data = {"props": {"pageProps": {"state": {"data": {"entity": {"name": "Maari 2", "trackList": [{"title": "Rowdy Baby (Tamil)", "subtitle": "Dhanush", "duration": 280000, "uri": "spotify:track:1"}]}}}}}}
+
+            page_html = f'<script id="initialState">{json.dumps(init_state)}</script>'
+            embed_html = f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(next_data)}</script>'
+            with patch("urllib.request.urlopen", side_effect=[make_resp(page_html), make_resp(embed_html)]):
+                parsed = server.parse_external_playlist(f"https://open.spotify.com/{kind}/{ent_id}")
+            self.assertIsNotNone(parsed)
+            self.assertEqual(parsed["platform"], "Spotify")
+            self.assertEqual(len(parsed["tracks"]), 1)
+            self.assertEqual(parsed["tracks"][0]["album"], "Maari 2")
 
 
 if __name__ == "__main__":

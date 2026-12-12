@@ -3329,25 +3329,37 @@ def parse_external_playlist(url: str):
                     pl_entities = list(d_state.get('entities', {}).get('items', {}).values())
                     if pl_entities:
                         it0 = pl_entities[0]
-                        album_name_global = it0.get('name', '')
-                        covers = it0.get('coverArt', {}).get('sources', [])
+                        if entity_type == 'track':
+                            alb_obj = it0.get('albumOfTrack') or {}
+                            album_name_global = alb_obj.get('name', '') or ''
+                            covers = (alb_obj.get('coverArt') or {}).get('sources', [])
+                        else:
+                            album_name_global = it0.get('name', '') or ''
+                            covers = (it0.get('coverArt') or {}).get('sources', [])
                         if covers:
                             cover_global = covers[0].get('url', '')
                         
                         # Content items (Playlists)
-                        for it in it0.get('content', {}).get('items', []):
-                            t_data = it.get('itemV2', {}).get('data', {})
+                        for it in (it0.get('content') or {}).get('items', []):
+                            t_data = (it.get('itemV2') or {}).get('data', {})
                             name = t_data.get('name')
                             uri = t_data.get('uri')
-                            album = t_data.get('albumOfTrack', {}).get('name')
-                            c_sources = t_data.get('albumOfTrack', {}).get('coverArt', {}).get('sources', [])
+                            album = (t_data.get('albumOfTrack') or {}).get('name')
+                            c_sources = ((t_data.get('albumOfTrack') or {}).get('coverArt') or {}).get('sources', [])
                             c_url = c_sources[0].get('url') if c_sources else ''
+                            t_artists = [
+                                ((ar.get('profile') or {}).get('name') or '').strip()
+                                for ar in ((t_data.get('artists') or {}).get('items') or [])
+                            ]
+                            norm_a = re.sub(r'[^a-z0-9]', '', ','.join(a for a in t_artists if a).lower())
                             if name:
                                 entry = {'album': album, 'cover_url': c_url}
                                 if uri:
                                     meta_map[uri] = entry
                                 norm_k = re.sub(r'[^a-z0-9]', '', name.lower())
-                                meta_map[norm_k] = entry
+                                if norm_a:
+                                    meta_map[f"{norm_k}::{norm_a}"] = entry
+                                meta_map.setdefault(norm_k, entry)
             except Exception as e:
                 logger.debug(f"Spotify initialState extraction notice: {e}")
 
@@ -3431,7 +3443,8 @@ def parse_external_playlist(url: str):
                     uri = t.get('uri', '')
                     preview_url = t.get('audioPreview', {}).get('url', '') if isinstance(t.get('audioPreview'), dict) else ''
                     norm_k = re.sub(r'[^a-z0-9]', '', title.lower())
-                    meta = meta_map.get(uri) or meta_map.get(norm_k) or {}
+                    norm_a = re.sub(r'[^a-z0-9]', '', artist.lower())
+                    meta = meta_map.get(uri) or meta_map.get(f"{norm_k}::{norm_a}") or meta_map.get(norm_k) or {}
                     track_album = meta.get('album', '') or (name if entity_type == 'album' else '')
                     track_cover = meta.get('cover_url') or cover
                     if title:
@@ -3758,10 +3771,10 @@ def _evaluate_track_candidate(target_meta: dict, orig_ev: dict, src: str, cand: 
         explicit_lang=cand.get("explicit_language") or cand.get("language") or ""
     )
 
-    # 1. Version compatibility (remix / cover / mashup / lofi / karaoke)
+    # 1. Version compatibility (remix / cover / mashup / lofi / karaoke / dubbed)
     t_low = raw_title.lower()
     c_low = c_title.lower()
-    version_markers = ["remix", "cover", "mashup", "lofi", "slowed", "reverb", "karaoke", " x "]
+    version_markers = ["remix", "cover", "mashup", "lofi", "slowed", "reverb", "karaoke", "dubbed", " x "]
     target_has_marker = any(m in t_low for m in version_markers)
     cand_has_marker = any(m in c_low for m in version_markers)
     if not target_has_marker and cand_has_marker:
@@ -3769,6 +3782,8 @@ def _evaluate_track_candidate(target_meta: dict, orig_ev: dict, src: str, cand: 
     if "remix" in t_low and "remix" not in c_low:
         return {"accepted": False, "language_mismatch": False, "tier": 5, "score": -150.0, "cand_ev": cand_ev}
     if "cover" in t_low and "cover" not in c_low:
+        return {"accepted": False, "language_mismatch": False, "tier": 5, "score": -150.0, "cand_ev": cand_ev}
+    if "dubbed" in t_low and "dubbed" not in c_low:
         return {"accepted": False, "language_mismatch": False, "tier": 5, "score": -150.0, "cand_ev": cand_ev}
 
     # 2. Song title matching
@@ -3827,24 +3842,26 @@ def _evaluate_track_candidate(target_meta: dict, orig_ev: dict, src: str, cand: 
                 "rejection_reason": "MULTILINGUAL_LANGUAGE_MISMATCH"
             }
     else:
-        if not orig_lang or orig_ev.get("confidence") != "high":
-            return {
-                "accepted": False, "language_mismatch": False, "tier": 5,
-                "score": -300.0, "cand_ev": cand_ev,
-                "rejection_reason": "SOURCE_LANGUAGE_UNVERIFIED"
-            }
-        if not cand_lang or cand_ev.get("confidence") != "high":
-            return {
-                "accepted": False, "language_mismatch": False, "tier": 5,
-                "score": -280.0, "cand_ev": cand_ev,
-                "rejection_reason": "CANDIDATE_LANGUAGE_UNVERIFIED"
-            }
-        if cand_lang != orig_lang:
-            return {
-                "accepted": False, "language_mismatch": True, "tier": 5,
-                "score": -350.0, "cand_ev": cand_ev,
-                "rejection_reason": "LANGUAGE_MISMATCH"
-            }
+        if orig_lang and orig_ev.get("confidence") == "high":
+            if not cand_lang or cand_ev.get("confidence") != "high":
+                return {
+                    "accepted": False, "language_mismatch": False, "tier": 5,
+                    "score": -280.0, "cand_ev": cand_ev,
+                    "rejection_reason": "CANDIDATE_LANGUAGE_UNVERIFIED"
+                }
+            if cand_lang != orig_lang:
+                return {
+                    "accepted": False, "language_mismatch": True, "tier": 5,
+                    "score": -350.0, "cand_ev": cand_ev,
+                    "rejection_reason": "LANGUAGE_MISMATCH"
+                }
+            explicit_c_langs = _extract_explicit_langs_from_text(f"{c_title} {c_album}")
+            if any(lang != orig_lang for lang in explicit_c_langs):
+                return {
+                    "accepted": False, "language_mismatch": True, "tier": 5,
+                    "score": -350.0, "cand_ev": cand_ev,
+                    "rejection_reason": "EXPLICIT_LANGUAGE_TAG_CONFLICT"
+                }
 
     # 5. Tier Classification (1..4, else 5=Unmatched)
     if exact_song and artist_ok:
@@ -3868,6 +3885,53 @@ def _evaluate_track_candidate(target_meta: dict, orig_ev: dict, src: str, cand: 
     total_score = (5 - tier) * 100.0 + sim * 50.0 + lang_bonus + src_bonus + dur_bonus
     return {"accepted": True, "language_mismatch": False, "tier": tier, "score": total_score, "cand_ev": cand_ev}
 
+def _infer_source_language_from_catalog(clean_title: str, raw_artist: str, raw_album: str, dur_s: int) -> str:
+    """Safely disambiguates Romanized track language using catalog metadata only when
+    exact title + album unambiguously point to a single non-English regional language."""
+    clean_movie = clean_album_name(raw_album)
+    if not clean_title or not clean_movie:
+        return ""
+
+    q = f"{clean_title} {clean_movie}".strip()
+    try:
+        items = online_search(q, n=5, type='songs') or []
+    except Exception:
+        return ""
+
+    t_norm = normalize_music_str(clean_title)
+    alb_norm = normalize_music_str(clean_movie) if clean_movie else ""
+    matched_langs = set()
+
+    for item in items:
+        c_title = item.get("title", "") or ""
+        c_artist = item.get("artist", "") or ""
+        c_album = item.get("album", "") or ""
+        c_dur = item.get("duration_seconds") or 0
+
+        c_norm = normalize_music_str(c_title)
+        sim = difflib.SequenceMatcher(None, t_norm, c_norm).ratio() if (t_norm or c_norm) else 0.0
+        if not (t_norm == c_norm or sim >= 0.80):
+            continue
+        if raw_artist and c_artist and not check_artists_match(raw_artist, c_artist):
+            continue
+        if alb_norm:
+            c_alb_norm = normalize_music_str(clean_album_name(c_album))
+            if not c_alb_norm or (alb_norm not in c_alb_norm and c_alb_norm not in alb_norm):
+                continue
+        if dur_s and c_dur and abs(dur_s - c_dur) > 20:
+            continue
+
+        ev = identify_language_evidence(
+            title=c_title, artist=c_artist, album=c_album,
+            explicit_lang=item.get("explicit_language") or item.get("language") or ""
+        )
+        if ev.get("confidence") == "high" and ev.get("language") not in ("", "multilingual", "not_applicable"):
+            matched_langs.add(_canonical_language(ev["language"]))
+
+    if len(matched_langs) == 1:
+        return next(iter(matched_langs))
+    return ""
+
 def resolve_track_to_song(t: dict):
     """Resolves a raw title/artist dict to a playable track with strict per-track language verification and 5-tier matching."""
     raw_title = (t.get('title') or '').strip()
@@ -3886,7 +3950,6 @@ def resolve_track_to_song(t: dict):
         album=raw_album,
         explicit_lang=t.get('explicit_language') or t.get('language') or ''
     )
-    target_lang = "" if (orig_ev["is_multilingual"] or orig_ev["is_not_applicable"]) else orig_ev["language"]
 
     # Clean noise terms from search string while preserving original metadata
     clean_search_title = re.sub(r'\(From\s+["\'][^"\']+[\"\']\)', '', raw_title, flags=re.I).strip()
@@ -3899,6 +3962,20 @@ def resolve_track_to_song(t: dict):
 
     primary_artist = raw_artist.split(',')[0].replace('\u00a0', ' ').strip() if raw_artist else ''
     dur_s = t.get('duration_seconds') or (int(round(t.get('duration_ms', 0) / 1000.0)) if t.get('duration_ms') else 0)
+
+    if orig_ev.get("confidence") == "none" and not orig_ev.get("is_not_applicable") and not orig_ev.get("is_multilingual"):
+        inferred_lang = _infer_source_language_from_catalog(clean_search_title, raw_artist, raw_album, dur_s)
+        if inferred_lang:
+            orig_ev = {
+                "language": inferred_lang,
+                "confidence": "high",
+                "evidence": "catalog_track_album_match",
+                "is_multilingual": False,
+                "is_not_applicable": False,
+                "detected_languages": [inferred_lang],
+            }
+
+    target_lang = "" if (orig_ev["is_multilingual"] or orig_ev["is_not_applicable"]) else orig_ev["language"]
 
     clean_movie = clean_album_name(raw_album)
     clean_norm_movie = normalize_music_str(clean_movie)
@@ -3946,9 +4023,10 @@ def resolve_track_to_song(t: dict):
         except Exception:
             pass
 
-    # 3. Search Apple iTunes as safety net (evaluated with the same strict rules!)
+    # 3. Search Apple iTunes as safety net (language-qualified when known, evaluated with the same strict rules!)
     try:
-        it_res = search_itunes(f'{clean_search_title} {primary_artist}'.strip() or clean_search_title, limit=2)
+        it_query = f'{clean_search_title} {primary_artist} {target_lang}'.strip() if target_lang else (f'{clean_search_title} {primary_artist}'.strip() or clean_search_title)
+        it_res = search_itunes(it_query, limit=2)
         for item in (it_res or []):
             if item.get('id') and item['id'] not in seen_ids:
                 seen_ids.add(item['id'])
@@ -4205,7 +4283,7 @@ async def api_import_playlist_stream(url: str):
     total_tracks = len(raw_tracks) if resolved_songs_static is None else len(resolved_songs_static)
 
     async def event_generator():
-        yield f"data: {json.dumps({'type': 'start', 'name': parsed.get('name') or 'Imported Playlist', 'platform': parsed.get('platform'), 'total': total_tracks, 'cover_url': parsed.get('cover_url') or ''})}\\n\\n"
+        yield f"data: {json.dumps({'type': 'start', 'name': parsed.get('name') or 'Imported Playlist', 'platform': parsed.get('platform'), 'total': total_tracks, 'cover_url': parsed.get('cover_url') or ''})}\n\n"
 
         # Fixed slots preserve source order even when workers finish out of order.
         resolved_list = [None] * total_tracks
@@ -4217,7 +4295,7 @@ async def api_import_playlist_stream(url: str):
                 resolved_list[idx].setdefault("original_position", idx + 1)
                 pct = round(((idx + 1) / max(total_tracks, 1)) * 100)
                 s = resolved_list[idx]
-                yield f"data: {json.dumps({'type': 'progress', 'current': idx + 1, 'total': total_tracks, 'position': idx + 1, 'song': s.get('title'), 'language': s.get('resolved_language') or s.get('language') or s.get('verification', {}).get('language'), 'verification_status': s.get('verification_status', 'UNVERIFIED'), 'verified': s.get('verified'), 'source': s.get('resolution_source', 'Unmatched'), 'percent': pct})}\\n\\n"
+                yield f"data: {json.dumps({'type': 'progress', 'current': idx + 1, 'total': total_tracks, 'position': idx + 1, 'song': s.get('title'), 'language': s.get('resolved_language') or s.get('language') or s.get('verification', {}).get('language'), 'verification_status': s.get('verification_status', 'UNVERIFIED'), 'verified': s.get('verified'), 'source': s.get('resolution_source', 'Unmatched'), 'percent': pct})}\n\n"
         elif raw_tracks:
             import asyncio
             loop = asyncio.get_running_loop()
@@ -4248,7 +4326,7 @@ async def api_import_playlist_stream(url: str):
                     s_lang = song.get('resolved_language') or song.get('language') or song.get('verification', {}).get('language') or ''
                     s_ver = song.get('verified', False)
                     s_status = song.get('verification_status', 'UNVERIFIED')
-                    yield f"data: {json.dumps({'type': 'progress', 'current': done_count, 'total': total_tracks, 'position': position, 'song': song.get('title', 'Track'), 'language': s_lang, 'verification_status': s_status, 'verified': s_ver, 'source': song.get('resolution_source', 'Unmatched'), 'percent': pct})}\\n\\n"
+                    yield f"data: {json.dumps({'type': 'progress', 'current': done_count, 'total': total_tracks, 'position': position, 'song': song.get('title', 'Track'), 'language': s_lang, 'verification_status': s_status, 'verified': s_ver, 'source': song.get('resolution_source', 'Unmatched'), 'percent': pct})}\n\n"
                     await asyncio.sleep(0.01)
             finally:
                 pool.shutdown(wait=False, cancel_futures=True)
@@ -4275,7 +4353,7 @@ async def api_import_playlist_stream(url: str):
             "match_report": report,
             "songs": resolved_list
         }
-        yield f"data: {json.dumps({'type': 'complete', 'playlist': playlist_obj, 'match_report': report})}\\n\\n"
+        yield f"data: {json.dumps({'type': 'complete', 'playlist': playlist_obj, 'match_report': report})}\n\n"
 
     return StreamingResponse(
         event_generator(),
