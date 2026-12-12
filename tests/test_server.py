@@ -515,7 +515,9 @@ class SpotifyImportMatchingTests(unittest.TestCase):
 
             page_html = f'<script id="initialState">{json.dumps(init_state)}</script>'
             embed_html = f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(next_data)}</script>'
-            with patch("urllib.request.urlopen", side_effect=[make_resp(page_html), make_resp(embed_html)]):
+            with patch.dict(os.environ, {"SPOTIFY_CLIENT_ID": "", "SPOTIFY_CLIENT_SECRET": ""}), \
+                 patch.dict(server._SPOTIFY_TOKEN_CACHE, {"token": "", "expires": 0.0}), \
+                 patch("urllib.request.urlopen", side_effect=[make_resp(page_html), make_resp(embed_html)]):
                 parsed = server.parse_external_playlist(f"https://open.spotify.com/{kind}/{ent_id}")
             self.assertIsNotNone(parsed)
             self.assertEqual(parsed["platform"], "Spotify")
