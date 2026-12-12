@@ -11204,3 +11204,67 @@ html.needs-auth .auth-gateway-screen,
 #modal-create-playlist .import-progress-fill {
   background: linear-gradient(90deg, #FF5A62 0%, #ff858b 100%) !important;
 }
+
+/* ================= PLAYLIST DETAIL VIEW: HOME LUX DESIGN ================= */
+#view-playlist.home-lux-view .playlist-hero {
+  background: transparent !important;
+}
+
+#view-playlist.home-lux-view .hero-artwork-wrap {
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 36px rgba(255, 90, 98, 0.18) !important;
+  border-radius: 18px !important;
+}
+
+#view-playlist.home-lux-view .hero-title {
+  color: #ffffff;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+
+#view-playlist.home-lux-view .hero-meta {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+#view-playlist.home-lux-view .hero-back-bar .icon-btn,
+#view-playlist.home-lux-view .hero-actions-left .icon-btn {
+  background: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+#view-playlist.home-lux-view .hero-actions-left .icon-btn.liked,
+#view-playlist.home-lux-view .hero-actions-left .icon-btn.active {
+  border-color: rgba(255, 90, 98, 0.55) !important;
+  color: #FF5A62 !important;
+  background: rgba(255, 90, 98, 0.14) !important;
+}
+
+#view-playlist.home-lux-view .hero-play-btn {
+  background: linear-gradient(135deg, #FF5A62 0%, #c82439 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 24px rgba(255, 90, 98, 0.45) !important;
+  border: none !important;
+}
+
+#view-playlist.home-lux-view .tracklist-container {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 18px !important;
+  margin: 0 14px;
+  padding: 6px 8px;
+}
+
+#view-playlist.home-lux-view .track-row {
+  border-radius: 14px !important;
+  transition: background 0.2s ease;
+}
+
+#view-playlist.home-lux-view .track-row:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+#view-playlist.home-lux-view .track-row.playing .track-title,
+#view-playlist.home-lux-view .track-row.playing .track-num {
+  color: #FF5A62 !important;
+}
