@@ -3886,13 +3886,15 @@ def _evaluate_track_candidate(target_meta: dict, orig_ev: dict, src: str, cand: 
     return {"accepted": True, "language_mismatch": False, "tier": tier, "score": total_score, "cand_ev": cand_ev}
 
 def _infer_source_language_from_catalog(clean_title: str, raw_artist: str, raw_album: str, dur_s: int) -> str:
-    """Safely disambiguates Romanized track language using catalog metadata only when
-    exact title + album unambiguously point to a single non-English regional language."""
+    """Safely disambiguates Romanized track language using catalog metadata when
+    exact title + album (or title + artist + duration for non-English regional tracks)
+    unambiguously point to a single language without conflicting explicit tags."""
     clean_movie = clean_album_name(raw_album)
-    if not clean_title or not clean_movie:
+    primary_artist = raw_artist.split(',')[0].replace('\u00a0', ' ').strip() if raw_artist else ''
+    if not clean_title or (not clean_movie and not (primary_artist and dur_s > 0)):
         return ""
 
-    q = f"{clean_title} {clean_movie}".strip()
+    q = f"{clean_title} {clean_movie}".strip() if clean_movie else f"{clean_title} {primary_artist}".strip()
     try:
         items = online_search(q, n=5, type='songs') or []
     except Exception:
@@ -3900,7 +3902,9 @@ def _infer_source_language_from_catalog(clean_title: str, raw_artist: str, raw_a
 
     t_norm = normalize_music_str(clean_title)
     alb_norm = normalize_music_str(clean_movie) if clean_movie else ""
-    matched_langs = set()
+    src_explicit_tags = set(_extract_explicit_langs_from_text(f"{clean_title} {raw_album}"))
+    untagged_langs = set()
+    tagged_langs = set()
 
     for item in items:
         c_title = item.get("title", "") or ""
@@ -3925,11 +3929,20 @@ def _infer_source_language_from_catalog(clean_title: str, raw_artist: str, raw_a
             title=c_title, artist=c_artist, album=c_album,
             explicit_lang=item.get("explicit_language") or item.get("language") or ""
         )
-        if ev.get("confidence") == "high" and ev.get("language") not in ("", "multilingual", "not_applicable"):
-            matched_langs.add(_canonical_language(ev["language"]))
+        lang_val = _canonical_language(ev["language"]) if ev.get("language") else ""
+        if ev.get("confidence") == "high" and lang_val not in ("", "multilingual", "not_applicable"):
+            if not alb_norm and lang_val == "english":
+                continue
+            c_explicit_tags = set(_extract_explicit_langs_from_text(f"{c_title} {c_album}"))
+            if c_explicit_tags and not c_explicit_tags.issubset(src_explicit_tags):
+                tagged_langs.add(lang_val)
+            else:
+                untagged_langs.add(lang_val)
 
-    if len(matched_langs) == 1:
-        return next(iter(matched_langs))
+    if len(untagged_langs) == 1:
+        return next(iter(untagged_langs))
+    if not untagged_langs and len(tagged_langs) == 1:
+        return next(iter(tagged_langs))
     return ""
 
 def resolve_track_to_song(t: dict, preferred_lang: str = ""):
