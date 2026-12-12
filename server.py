@@ -2849,97 +2849,79 @@ def _extract_explicit_langs_from_text(text: str) -> List[str]:
     return found
 
 def identify_language_evidence(title: str = "", artist: str = "", album: str = "", explicit_lang: str = "") -> dict:
-    """Identifies per-track language strictly from reliable evidence (explicit catalog metadata, explicit title/album tags, or Unicode script). Never assumes language from playlist name or artist name alone."""
+    """Identify language only from explicit catalog metadata, explicit title/album tags, or Unicode script.
+
+    Conflicting catalog and track-level evidence is deliberately marked unverified.
+    This detects metadata conflicts; it does not analyze the audio itself.
+    """
     if is_instrumental_track(title, album):
         return {
-            "language": "not_applicable",
-            "confidence": "high",
-            "evidence": "instrumental_tag",
-            "is_multilingual": False,
-            "is_not_applicable": True,
-            "detected_languages": []
+            "language": "not_applicable", "confidence": "high",
+            "evidence": "instrumental_tag", "is_multilingual": False,
+            "is_not_applicable": True, "detected_languages": []
         }
 
-    exp = _canonical_language(explicit_lang) if explicit_lang else ""
-    if exp == "not_applicable":
-        return {
-            "language": "not_applicable",
-            "confidence": "high",
-            "evidence": "explicit_metadata",
-            "is_multilingual": False,
-            "is_not_applicable": True,
-            "detected_languages": []
-        }
-    if exp == "multilingual":
-        tag_langs = _extract_explicit_langs_from_text(f"{title} {album}")
-        return {
-            "language": "multilingual",
-            "confidence": "high",
-            "evidence": "explicit_metadata",
-            "is_multilingual": True,
-            "is_not_applicable": False,
-            "detected_languages": tag_langs
-        }
-    if exp and exp not in ("all", "unknown", "universal"):
-        return {
-            "language": exp,
-            "confidence": "high",
-            "evidence": "explicit_metadata",
-            "is_multilingual": False,
-            "is_not_applicable": False,
-            "detected_languages": [exp]
-        }
-
-    tag_langs = _extract_explicit_langs_from_text(f"{title} {album}")
-    if len(tag_langs) > 1:
-        return {
-            "language": "multilingual",
-            "confidence": "high",
-            "evidence": "multiple_language_tags",
-            "is_multilingual": True,
-            "is_not_applicable": False,
-            "detected_languages": tag_langs
-        }
-    if len(tag_langs) == 1:
-        return {
-            "language": tag_langs[0],
-            "confidence": "high",
-            "evidence": "explicit_tag",
-            "is_multilingual": False,
-            "is_not_applicable": False,
-            "detected_languages": tag_langs
-        }
-
+    text = f"{title} {album}"
+    tag_langs = _extract_explicit_langs_from_text(text)
     script_langs = []
     for script_regex, lang in LANG_SCRIPTS:
         if script_regex.search(title or "") or script_regex.search(album or ""):
             if lang not in script_langs:
                 script_langs.append(lang)
-    if len(script_langs) > 1:
+
+    text_langs = list(dict.fromkeys(tag_langs + script_langs))
+    exp = _canonical_language(explicit_lang) if explicit_lang else ""
+    known_langs = set(LANG_KEYWORDS)
+
+    if exp == "not_applicable":
         return {
-            "language": "multilingual",
-            "confidence": "high",
-            "evidence": "multiple_scripts",
-            "is_multilingual": True,
-            "is_not_applicable": False,
-            "detected_languages": script_langs
+            "language": "not_applicable", "confidence": "high",
+            "evidence": "explicit_metadata", "is_multilingual": False,
+            "is_not_applicable": True, "detected_languages": []
         }
-    if len(script_langs) == 1:
+
+    if exp == "multilingual":
         return {
-            "language": script_langs[0],
-            "confidence": "high",
-            "evidence": "unicode_script",
-            "is_multilingual": False,
-            "is_not_applicable": False,
-            "detected_languages": script_langs
+            "language": "multilingual", "confidence": "high",
+            "evidence": "explicit_metadata", "is_multilingual": True,
+            "is_not_applicable": False, "detected_languages": text_langs
+        }
+
+    # Do not let a catalog language silently override a contradictory language
+    # tag or script found on the actual track/album record.
+    if exp in known_langs and any(lang != exp for lang in text_langs):
+        conflicts = list(dict.fromkeys([exp] + text_langs))
+        return {
+            "language": "", "confidence": "none",
+            "evidence": "conflicting_metadata", "is_multilingual": False,
+            "is_not_applicable": False, "detected_languages": conflicts,
+            "conflicting_languages": conflicts
+        }
+
+    if exp in known_langs:
+        return {
+            "language": exp, "confidence": "high",
+            "evidence": "explicit_metadata", "is_multilingual": False,
+            "is_not_applicable": False, "detected_languages": [exp]
+        }
+
+    if len(text_langs) > 1:
+        return {
+            "language": "multilingual", "confidence": "high",
+            "evidence": "multiple_track_language_signals", "is_multilingual": True,
+            "is_not_applicable": False, "detected_languages": text_langs
+        }
+    if len(text_langs) == 1:
+        evidence = "explicit_tag" if text_langs[0] in tag_langs else "unicode_script"
+        return {
+            "language": text_langs[0], "confidence": "high",
+            "evidence": evidence, "is_multilingual": False,
+            "is_not_applicable": False, "detected_languages": text_langs
         }
 
     return {
-        "language": "",
-        "confidence": "none",
-        "evidence": "missing_metadata",
-        "is_multilingual": False,
-        "is_not_applicable": False,
+        "language": "", "confidence": "none", "evidence": "missing_metadata",
+        "is_multilingual": False, "is_not_applicable": False,
         "detected_languages": []
     }
 
@@ -3823,11 +3805,28 @@ def _evaluate_track_candidate(target_meta: dict, orig_ev: dict, src: str, cand: 
     # playlist name, movie's original language, artist, or search ranking.
     orig_lang = _canonical_language(orig_ev.get("language", ""))
     cand_lang = _canonical_language(cand_ev.get("language", ""))
-    source_language_exempt = bool(
-        orig_ev.get("is_not_applicable") or orig_ev.get("is_multilingual")
-    )
-
-    if not source_language_exempt:
+    if orig_ev.get("is_not_applicable"):
+        # Instrumental/BGM entries do not have a vocal language to compare.
+        pass
+    elif orig_ev.get("is_multilingual"):
+        # A multilingual source is not a free pass for any candidate. Require
+        # a high-confidence candidate language that is listed on the source,
+        # or a multilingual candidate with an overlapping language signal.
+        source_langs = set(orig_ev.get("detected_languages") or [])
+        candidate_langs = set(cand_ev.get("detected_languages") or [])
+        if cand_ev.get("confidence") != "high" or not source_langs or not candidate_langs:
+            return {
+                "accepted": False, "language_mismatch": False, "tier": 5,
+                "score": -300.0, "cand_ev": cand_ev,
+                "rejection_reason": "MULTILINGUAL_LANGUAGE_UNVERIFIED"
+            }
+        if not (source_langs & candidate_langs):
+            return {
+                "accepted": False, "language_mismatch": True, "tier": 5,
+                "score": -350.0, "cand_ev": cand_ev,
+                "rejection_reason": "MULTILINGUAL_LANGUAGE_MISMATCH"
+            }
+    else:
         if not orig_lang or orig_ev.get("confidence") != "high":
             return {
                 "accepted": False, "language_mismatch": False, "tier": 5,
@@ -3845,16 +3844,6 @@ def _evaluate_track_candidate(target_meta: dict, orig_ev: dict, src: str, cand: 
                 "accepted": False, "language_mismatch": True, "tier": 5,
                 "score": -350.0, "cand_ev": cand_ev,
                 "rejection_reason": "LANGUAGE_MISMATCH"
-            }
-
-        # Explicit language labels anywhere in the candidate title/album
-        # must not contradict the independently supplied language metadata.
-        explicit_c_langs = _extract_explicit_langs_from_text(f"{c_title} {c_album}")
-        if any(lang != orig_lang for lang in explicit_c_langs):
-            return {
-                "accepted": False, "language_mismatch": True, "tier": 5,
-                "score": -350.0, "cand_ev": cand_ev,
-                "rejection_reason": "EXPLICIT_LANGUAGE_TAG_CONFLICT"
             }
 
     # 5. Tier Classification (1..4, else 5=Unmatched)
