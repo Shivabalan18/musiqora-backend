@@ -671,30 +671,34 @@ def get_youtube_audio_url(video_id: str, force_refresh: bool = False) -> Optiona
         if now < item["expires"]:
             return item["url"]
             
-    try:
-        ydl_opts = {
-            'format': 'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best',
-            'quiet': True,
-            'no_warnings': True,
-            'skip_download': True,
-            'socket_timeout': 10,
-            'retries': 3,
-            'extractor_args': {'youtube': {'player_client': ['android', 'ios', 'web']}}
-        }
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(f'https://www.youtube.com/watch?v={video_id}', download=False)
-            url = info.get('url')
-            if url:
-                exp_match = re.search(r'expire=(\d+)', url)
-                expires_at = (int(exp_match.group(1)) - 180) if exp_match else (now + 10800)
-                YOUTUBE_STREAM_CACHE[video_id] = {
-                    "url": url,
-                    "expires": max(now + 60, expires_at),
-                    "duration": info.get("duration", 0)
-                }
-                return url
-    except Exception as e:
-        logger.warning(f"yt_dlp extraction error for {video_id}: {e}")
+    base_opts = {
+        'format': 'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best',
+        'quiet': True,
+        'no_warnings': True,
+        'skip_download': True,
+        'socket_timeout': 10,
+        'retries': 3,
+    }
+    attempts = [
+        dict(base_opts),
+        {**base_opts, 'extractor_args': {'youtube': {'player_client': ['android', 'ios', 'web']}}},
+    ]
+    for ydl_opts in attempts:
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(f'https://www.youtube.com/watch?v={video_id}', download=False)
+                url = info.get('url')
+                if url:
+                    exp_match = re.search(r'expire=(\d+)', url)
+                    expires_at = (int(exp_match.group(1)) - 180) if exp_match else (now + 10800)
+                    YOUTUBE_STREAM_CACHE[video_id] = {
+                        "url": url,
+                        "expires": max(now + 60, expires_at),
+                        "duration": info.get("duration", 0)
+                    }
+                    return url
+        except Exception as e:
+            logger.warning(f"yt_dlp extraction error for {video_id}: {e}")
     return None
 
 def search_itunes(query: str, limit: int = 3) -> List[Dict]:
