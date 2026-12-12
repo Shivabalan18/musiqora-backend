@@ -614,14 +614,19 @@ def format_saavn_song(item: dict) -> dict:
         "vibe_tag": vibe_tag
     }
 
-def fetch_json_safe(url: str, timeout: int = 7):
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except Exception as e:
-        print(f"fetch_json_safe error for {url}:", e)
-        return None
+def fetch_json_safe(url: str, timeout: int = 7, retries: int = 2):
+    last_err = None
+    for attempt in range(retries + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except Exception as e:
+            last_err = e
+            if attempt < retries:
+                time.sleep(0.25 * (attempt + 1))
+    print(f"fetch_json_safe error for {url}:", last_err)
+    return None
 
 # ================= YOUTUBE MUSIC UNIVERSAL ENGINE =================
 
