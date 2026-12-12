@@ -3896,28 +3896,37 @@ def _infer_source_language_from_catalog(clean_title: str, raw_artist: str, raw_a
     unambiguously point to a single language without conflicting explicit tags."""
     clean_movie = clean_album_name(raw_album)
     primary_artist = raw_artist.split(',')[0].replace('\u00a0', ' ').strip() if raw_artist else ''
+    src_artists = [a.replace('\u00a0', ' ').strip() for a in (raw_artist or '').split(',') if a.strip()]
     if not clean_title or (not clean_movie and not (primary_artist and dur_s > 0)):
         return ""
 
     q = f"{clean_title} {clean_movie}".strip() if clean_movie else f"{clean_title} {primary_artist}".strip()
     try:
-        items = online_search(q, n=5, type='songs') or []
+        items = online_search(q, n=10, type='songs') or []
+        if not clean_movie and len(src_artists) > 1:
+            q_full = f"{clean_title} {' '.join(src_artists[:3])}".strip()
+            seen = {it.get("id") for it in items if it.get("id")}
+            for it in (online_search(q_full, n=5, type='songs') or []):
+                if it.get("id") not in seen:
+                    items.append(it)
+                    if it.get("id"):
+                        seen.add(it.get("id"))
     except Exception:
         return ""
 
     t_norm = normalize_music_str(clean_title)
     alb_norm = normalize_music_str(clean_movie) if clean_movie else ""
     src_explicit_tags = set(_extract_explicit_langs_from_text(f"{clean_title} {raw_album}"))
-    untagged_langs = set()
-    tagged_langs = set()
 
+    matched_entries = []
     for item in items:
         c_title = item.get("title", "") or ""
         c_artist = item.get("artist", "") or ""
         c_album = item.get("album", "") or ""
         c_dur = item.get("duration_seconds") or 0
 
-        c_norm = normalize_music_str(c_title)
+        c_title_clean = re.sub(r'\(\s*From\s+[^)]+\)|\[\s*From\s+[^\]]+\]|-\s*From\s+.*$', '', c_title, flags=re.I).strip() or c_title
+        c_norm = normalize_music_str(c_title_clean)
         sim = difflib.SequenceMatcher(None, t_norm, c_norm).ratio() if (t_norm or c_norm) else 0.0
         if not (t_norm == c_norm or sim >= 0.80):
             continue
@@ -3938,11 +3947,18 @@ def _infer_source_language_from_catalog(clean_title: str, raw_artist: str, raw_a
         if ev.get("confidence") == "high" and lang_val not in ("", "multilingual", "not_applicable"):
             if not alb_norm and lang_val == "english":
                 continue
+            overlap = sum(1 for sa in src_artists if check_artists_match(sa, c_artist)) if (src_artists and c_artist) else 0
             c_explicit_tags = set(_extract_explicit_langs_from_text(f"{c_title} {c_album}"))
-            if c_explicit_tags and not c_explicit_tags.issubset(src_explicit_tags):
-                tagged_langs.add(lang_val)
-            else:
-                untagged_langs.add(lang_val)
+            is_extra_tagged = bool(c_explicit_tags and not c_explicit_tags.issubset(src_explicit_tags))
+            matched_entries.append((overlap, is_extra_tagged, lang_val))
+
+    if not matched_entries:
+        return ""
+
+    max_overlap = max(e[0] for e in matched_entries)
+    best_entries = [e for e in matched_entries if e[0] == max_overlap]
+    untagged_langs = {e[2] for e in best_entries if not e[1]}
+    tagged_langs = {e[2] for e in best_entries if e[1]}
 
     if len(untagged_langs) == 1:
         return next(iter(untagged_langs))
