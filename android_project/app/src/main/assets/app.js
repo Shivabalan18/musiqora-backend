@@ -11351,18 +11351,17 @@ class SpotifyApp {
     if (this.checkImportAutoDownload) this.checkImportAutoDownload.checked = false;
     this.updateImportPlatformBadges('');
 
-    const defaultName = `My Playlist #${this.customPlaylists.length + 1}`;
     if (initialTab === 'import') {
       this.tabBtnImportUrl?.click();
     } else {
       this.tabBtnCreateName?.click();
       if (this.inputNewPlaylistName) {
-        this.inputNewPlaylistName.value = defaultName;
+        this.inputNewPlaylistName.value = '';
       }
     }
 
     const clearBtn = document.getElementById('btn-clear-pl-name');
-    if (clearBtn) clearBtn.style.display = defaultName ? 'flex' : 'none';
+    if (clearBtn) clearBtn.style.display = 'none';
 
     this.openModal(this.modalCreatePlaylist);
     this.checkImportClipboardLink();
