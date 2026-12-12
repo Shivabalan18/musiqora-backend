@@ -4584,7 +4584,7 @@ class SpotifyApp {
     const seenIds = new Set();
 
     // 1. Slot 1: ALWAYS Liked Songs (Spotify's primary personal anchor)
-    const likedCount = (this.likedSongs ? this.likedSongs.size : 0);
+    const likedCount = this.getLikedCount();
     shortcuts.push({
       id: 'liked-songs',
       type: 'liked',
@@ -7711,7 +7711,7 @@ class SpotifyApp {
       this._libObserver = null;
     }
 
-    const likedCount = this.likedSongs ? (this.likedSongs.size !== undefined ? this.likedSongs.size : this.likedSongs.length || 0) : 0;
+    const likedCount = this.getLikedCount();
 
     if (this.libraryTracksList) {
       this.libraryTracksList.style.display = 'none';
@@ -8377,7 +8377,7 @@ class SpotifyApp {
 
   updateLibraryPinnedCounts() {
     try {
-      const likedCount = this.likedSongs ? this.likedSongs.length : 0;
+      const likedCount = this.getLikedCount();
       const dlCount = this.downloadedTracksMap ? this.downloadedTracksMap.size : 0;
       const likedBadge = document.getElementById('lib-pinned-liked-count');
       if (likedBadge) likedBadge.innerText = `${likedCount} songs`;
@@ -8482,19 +8482,37 @@ class SpotifyApp {
     this.openLikedSongsView();
   }
 
-  openLikedSongsView() {
+  getLikedTracksList() {
     const likedTracks = [];
+    if (!this.likedSongs) return likedTracks;
+    const findInCustomPlaylists = (id) => {
+      for (const pl of (this.customPlaylists || [])) {
+        const hit = (pl.songs || []).find(s => s && s.id === id);
+        if (hit) return hit;
+      }
+      return null;
+    };
     this.likedSongs.forEach(id => {
-      const cached = this.likedTracksCache[id];
+      const cached = this.likedTracksCache && this.likedTracksCache[id];
       if (cached) {
         likedTracks.push(cached);
       } else {
-        const t = this.downloadedTracksMap.get(id) ||
-          this.recentlyPlayed.find(s => s.id === id) ||
-          (this.currentPlaylistSongs || []).find(s => s.id === id);
+        const t = (this.downloadedTracksMap && this.downloadedTracksMap.get(id)) ||
+          (this.recentlyPlayed || []).find(s => s && s.id === id) ||
+          (this.currentPlaylistSongs || []).find(s => s && s.id === id) ||
+          findInCustomPlaylists(id);
         if (t) likedTracks.push(t);
       }
     });
+    return likedTracks;
+  }
+
+  getLikedCount() {
+    return this.getLikedTracksList().length;
+  }
+
+  openLikedSongsView() {
+    const likedTracks = this.getLikedTracksList();
 
     this.currentPlaylistName = 'Liked Songs';
     this.currentCustomPlaylistId = null;
