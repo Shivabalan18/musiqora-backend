@@ -3301,6 +3301,215 @@ def verify_direct_source_track(song: dict, platform: str = "JioSaavn") -> dict:
     }
 
 
+_SPOTIFY_TOKEN_CACHE = {"token": "", "expires": 0.0}
+_SPOTIFY_TOKEN_LOCK = threading.Lock()
+
+
+def _get_spotify_api_token() -> str:
+    """Fetches and caches a Spotify Web API Client Credentials token when env vars are configured."""
+    client_id = (os.getenv("SPOTIFY_CLIENT_ID") or "").strip()
+    client_secret = (os.getenv("SPOTIFY_CLIENT_SECRET") or "").strip()
+    if not client_id or not client_secret:
+        return ""
+    now = time.time()
+    with _SPOTIFY_TOKEN_LOCK:
+        if _SPOTIFY_TOKEN_CACHE["token"] and now < _SPOTIFY_TOKEN_CACHE["expires"]:
+            return _SPOTIFY_TOKEN_CACHE["token"]
+        try:
+            creds = base64.b64encode(f"{client_id}:{client_secret}".encode("utf-8")).decode("ascii")
+            body = urllib.parse.urlencode({"grant_type": "client_credentials"}).encode("utf-8")
+            req = urllib.request.Request(
+                "https://accounts.spotify.com/api/token",
+                data=body,
+                headers={
+                    "Authorization": f"Basic {creds}",
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            token = data.get("access_token") or ""
+            expires_in = int(data.get("expires_in") or 3600)
+            if token:
+                _SPOTIFY_TOKEN_CACHE["token"] = token
+                _SPOTIFY_TOKEN_CACHE["expires"] = now + max(60, expires_in - 60)
+                return token
+        except Exception as e:
+            logger.warning(f"Spotify API token fetch failed: {e}")
+    return ""
+
+
+def _spotify_api_get(url: str, token: str) -> Optional[dict]:
+    req = urllib.request.Request(
+        url,
+        headers={"Authorization": f"Bearer {token}", "User-Agent": "Musiqora/2.0"},
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _fetch_spotify_via_api(entity_type: str, entity_id: str) -> Optional[dict]:
+    """Reads track, album, artist, or playlist metadata (including exact album names & ISRCs)
+    from Spotify's official Web API when SPOTIFY_CLIENT_ID/SECRET are configured."""
+    token = _get_spotify_api_token()
+    if not token:
+        return None
+    try:
+        if entity_type == "track":
+            data = _spotify_api_get(f"https://api.spotify.com/v1/tracks/{entity_id}", token)
+            if not data or not data.get("name"):
+                return None
+            title = data["name"].strip()
+            artists = ", ".join(a.get("name", "").strip() for a in (data.get("artists") or []) if a.get("name"))
+            alb = data.get("album") or {}
+            album_name = (alb.get("name") or "").strip()
+            imgs = alb.get("images") or []
+            cover = imgs[0].get("url", "") if imgs else ""
+            dur_ms = int(data.get("duration_ms") or 0)
+            isrc = (data.get("external_ids") or {}).get("isrc", "")
+            t_ev = identify_language_evidence(title=title, artist=artists, album=album_name)
+            return {
+                "platform": "Spotify",
+                "name": title,
+                "description": f"Single by {artists}" if artists else "Imported from Spotify",
+                "cover_url": cover,
+                "tracks": [{
+                    "title": title,
+                    "artist": artists,
+                    "album": album_name,
+                    "duration_ms": dur_ms,
+                    "duration_seconds": int(round(dur_ms / 1000.0)) if dur_ms else 0,
+                    "preview_url": data.get("preview_url") or "",
+                    "cover_url": cover,
+                    "isrc": isrc,
+                    "language": t_ev["language"],
+                }],
+            }
+
+        if entity_type == "album":
+            data = _spotify_api_get(f"https://api.spotify.com/v1/albums/{entity_id}", token)
+            if not data or not data.get("name"):
+                return None
+            album_name = data["name"].strip()
+            imgs = data.get("images") or []
+            cover = imgs[0].get("url", "") if imgs else ""
+            tracks = []
+            page = data.get("tracks") or {}
+            while page and len(tracks) < 500:
+                for it in (page.get("items") or []):
+                    title = (it.get("name") or "").strip()
+                    if not title:
+                        continue
+                    artists = ", ".join(a.get("name", "").strip() for a in (it.get("artists") or []) if a.get("name"))
+                    dur_ms = int(it.get("duration_ms") or 0)
+                    t_ev = identify_language_evidence(title=title, artist=artists, album=album_name)
+                    tracks.append({
+                        "title": title,
+                        "artist": artists,
+                        "album": album_name,
+                        "duration_ms": dur_ms,
+                        "duration_seconds": int(round(dur_ms / 1000.0)) if dur_ms else 0,
+                        "preview_url": it.get("preview_url") or "",
+                        "cover_url": cover,
+                        "language": t_ev["language"],
+                    })
+                next_url = page.get("next")
+                page = _spotify_api_get(next_url, token) if (next_url and len(tracks) < 500) else None
+            return {
+                "platform": "Spotify",
+                "name": album_name,
+                "description": f"Album • {len(tracks)} tracks",
+                "cover_url": cover,
+                "tracks": tracks,
+            }
+
+        if entity_type == "playlist":
+            data = _spotify_api_get(f"https://api.spotify.com/v1/playlists/{entity_id}", token)
+            if not data:
+                return None
+            pl_name = (data.get("name") or "Spotify Playlist").strip()
+            pl_desc = clean_html(data.get("description") or "") or "Imported from Spotify"
+            imgs = data.get("images") or []
+            cover = imgs[0].get("url", "") if imgs else ""
+            tracks = []
+            page = data.get("tracks") or {}
+            while page and len(tracks) < 500:
+                for entry in (page.get("items") or []):
+                    tr = (entry or {}).get("track")
+                    if not tr or not tr.get("name"):
+                        continue
+                    title = tr["name"].strip()
+                    artists = ", ".join(a.get("name", "").strip() for a in (tr.get("artists") or []) if a.get("name"))
+                    alb = tr.get("album") or {}
+                    track_album = (alb.get("name") or "").strip()
+                    t_imgs = alb.get("images") or []
+                    t_cover = t_imgs[0].get("url", "") if t_imgs else cover
+                    dur_ms = int(tr.get("duration_ms") or 0)
+                    isrc = (tr.get("external_ids") or {}).get("isrc", "")
+                    t_ev = identify_language_evidence(title=title, artist=artists, album=track_album)
+                    tracks.append({
+                        "title": title,
+                        "artist": artists,
+                        "album": track_album,
+                        "duration_ms": dur_ms,
+                        "duration_seconds": int(round(dur_ms / 1000.0)) if dur_ms else 0,
+                        "preview_url": tr.get("preview_url") or "",
+                        "cover_url": t_cover,
+                        "isrc": isrc,
+                        "language": t_ev["language"],
+                    })
+                next_url = page.get("next")
+                page = _spotify_api_get(next_url, token) if (next_url and len(tracks) < 500) else None
+            return {
+                "platform": "Spotify",
+                "name": pl_name,
+                "description": pl_desc,
+                "cover_url": cover,
+                "tracks": tracks,
+            }
+
+        if entity_type == "artist":
+            artist_info = _spotify_api_get(f"https://api.spotify.com/v1/artists/{entity_id}", token) or {}
+            top_data = _spotify_api_get(f"https://api.spotify.com/v1/artists/{entity_id}/top-tracks?market=IN", token) or {}
+            artist_name = (artist_info.get("name") or "Spotify Artist").strip()
+            imgs = artist_info.get("images") or []
+            cover = imgs[0].get("url", "") if imgs else ""
+            tracks = []
+            for tr in (top_data.get("tracks") or []):
+                title = (tr.get("name") or "").strip()
+                if not title:
+                    continue
+                artists = ", ".join(a.get("name", "").strip() for a in (tr.get("artists") or []) if a.get("name")) or artist_name
+                alb = tr.get("album") or {}
+                track_album = (alb.get("name") or f"{artist_name} Hits").strip()
+                t_imgs = alb.get("images") or []
+                t_cover = t_imgs[0].get("url", "") if t_imgs else cover
+                dur_ms = int(tr.get("duration_ms") or 0)
+                t_ev = identify_language_evidence(title=title, artist=artists, album=track_album)
+                tracks.append({
+                    "title": title,
+                    "artist": artists,
+                    "album": track_album,
+                    "duration_ms": dur_ms,
+                    "duration_seconds": int(round(dur_ms / 1000.0)) if dur_ms else 0,
+                    "preview_url": tr.get("preview_url") or "",
+                    "cover_url": t_cover,
+                    "language": t_ev["language"],
+                })
+            if tracks:
+                return {
+                    "platform": "Spotify",
+                    "name": f"{artist_name} - Top Tracks",
+                    "description": f"Top hits by {artist_name}",
+                    "cover_url": cover,
+                    "tracks": tracks,
+                }
+    except Exception as e:
+        logger.warning(f"Spotify official API fallback notice ({entity_type}/{entity_id}): {e}")
+    return None
+
+
 def parse_external_playlist(url: str):
     """Extracts metadata and tracklists with multi-tier resilience for Spotify (playlists, albums, singles, artist top tracks),
     Apple Music, JioSaavn, and YouTube Music (including dynamic mixes, RD playlists, albums, and single videos)."""
@@ -3311,6 +3520,9 @@ def parse_external_playlist(url: str):
     sp_match = re.search(r'(?:spotify\.com/(?:[a-zA-Z]{2}(?:-[a-zA-Z]{2})?/|intl-[a-z]+/)?(?:embed/)?|spotify:)(playlist|album|track|artist)[:/]([a-zA-Z0-9]+)', clean_url)
     if sp_match:
         entity_type, entity_id = sp_match.group(1), sp_match.group(2)
+        api_res = _fetch_spotify_via_api(entity_type, entity_id)
+        if api_res and api_res.get("tracks"):
+            return api_res
         meta_map = {}
         album_name_global = ""
         cover_global = ""

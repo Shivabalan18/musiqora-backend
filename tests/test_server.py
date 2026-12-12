@@ -541,6 +541,49 @@ class SpotifyImportMatchingTests(unittest.TestCase):
         self.assertEqual(res_telugu["resolved_language"], "telugu")
         self.assertEqual(res_telugu["verification_status"], "VERIFIED")
 
+    def test_13_spotify_official_api_extracts_exact_album_and_language(self):
+        token_json = json.dumps({"access_token": "tok_123", "expires_in": 3600}).encode("utf-8")
+        pl_json = json.dumps({
+            "name": "My Tamil Mix",
+            "description": "Mixed",
+            "images": [{"url": "https://img/pl.jpg"}],
+            "tracks": {
+                "items": [{
+                    "track": {
+                        "name": "Srivalli",
+                        "duration_ms": 221000,
+                        "preview_url": "https://p.scdn.co/mp3-preview/abc",
+                        "external_ids": {"isrc": "INS182100001"},
+                        "artists": [{"name": "Sid Sriram"}],
+                        "album": {
+                            "name": "Pushpa - The Rise (Tamil)",
+                            "images": [{"url": "https://img/alb.jpg"}],
+                        },
+                    }
+                }],
+                "next": None,
+            },
+        }).encode("utf-8")
+
+        def make_bytes_resp(payload):
+            m = MagicMock()
+            m.read.return_value = payload
+            m.__enter__.return_value = m
+            m.__exit__.return_value = False
+            return m
+
+        with patch.dict(os.environ, {"SPOTIFY_CLIENT_ID": "cid", "SPOTIFY_CLIENT_SECRET": "csec"}), \
+             patch.dict(server._SPOTIFY_TOKEN_CACHE, {"token": "", "expires": 0.0}), \
+             patch("urllib.request.urlopen", side_effect=[make_bytes_resp(token_json), make_bytes_resp(pl_json)]):
+            parsed = server.parse_external_playlist("https://open.spotify.com/playlist/7vDVCUuL2LCMqQGuLXS8Tv")
+
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["name"], "My Tamil Mix")
+        self.assertEqual(len(parsed["tracks"]), 1)
+        self.assertEqual(parsed["tracks"][0]["album"], "Pushpa - The Rise (Tamil)")
+        self.assertEqual(parsed["tracks"][0]["language"], "tamil")
+        self.assertEqual(parsed["tracks"][0]["isrc"], "INS182100001")
+
 
 if __name__ == "__main__":
     unittest.main()
