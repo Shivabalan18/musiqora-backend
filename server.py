@@ -4367,8 +4367,12 @@ def resolve_track_to_song(t: dict, preferred_lang: str = ""):
             res['artist'] = raw_artist
         if raw_album and (not res.get('album') or res.get('album') == 'Unknown Album'):
             res['album'] = raw_album
-        if t.get('cover_url') and not t.get('cover_url').startswith('/'):
-            res['cover_url'] = t['cover_url']
+        cand_cover = (res.get('cover_url') or '').strip()
+        src_cover = (t.get('cover_url') or '').strip()
+        has_real_cand_cover = bool(cand_cover and not cand_cover.startswith('/') and 'icon.png' not in cand_cover)
+        is_playlist_mosaic = ('mosaic.scdn.co' in src_cover)
+        if not has_real_cand_cover and src_cover and not src_cover.startswith('/') and not is_playlist_mosaic:
+            res['cover_url'] = src_cover
 
         src_map = {'jiosaavn': 'Studio 320k', 'yt': 'YouTube Music HD', 'itunes': 'iTunes HD'}
         qual_map = {'jiosaavn': '320kbps', 'yt': 'HD', 'itunes': 'HD'}
