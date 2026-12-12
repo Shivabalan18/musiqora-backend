@@ -4124,7 +4124,24 @@ def _evaluate_track_candidate(target_meta: dict, orig_ev: dict, src: str, cand: 
     if dur_s and c_dur:
         diff = abs(dur_s - c_dur)
         dur_bonus = 20.0 if diff <= 12 else (8.0 if diff <= 25 else (-25.0 if diff > 60 else 0.0))
-    total_score = (5 - tier) * 100.0 + sim * 50.0 + lang_bonus + src_bonus + dur_bonus
+
+    # Prefer original movie/OST album posters over generic compilation albums ("This is Kaadhal", "Best Of...", "(From ...)")
+    c_alb_low = (c_album or "").lower()
+    c_tit_low = (c_title or "").lower()
+    comp_markers = (
+        "best of", "hits of", "top hits", "superhits", "super hits", "this is ",
+        "valentine", "special", "essentials", "non stop", "non-stop", "collection",
+        "evergreen", "jukebox", "vol.", "vol ", "playlist", "romantic hits",
+        "love diaries", "musical", "forever", "for life", "masterpiece", "big hits",
+        "blockbuster", "tunes", "club", "party", "retro"
+    )
+    is_compilation = bool(
+        re.search(r'\(\s*from\s+|\[\s*from\s+', c_tit_low)
+        or any(m in c_alb_low for m in comp_markers)
+    )
+    ost_bonus = -35.0 if is_compilation else (25.0 if c_album else 0.0)
+
+    total_score = (5 - tier) * 100.0 + sim * 50.0 + lang_bonus + src_bonus + dur_bonus + ost_bonus
     return {"accepted": True, "language_mismatch": False, "tier": tier, "score": total_score, "cand_ev": cand_ev}
 
 def _infer_source_language_from_catalog(clean_title: str, raw_artist: str, raw_album: str, dur_s: int) -> str:
