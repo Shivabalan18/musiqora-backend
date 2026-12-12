@@ -1789,6 +1789,21 @@
             <b id="import-clipboard-preview">Paste</b>
           </div>
 
+          <!-- Language Selection before placing songs into playlist -->
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; width: 100%;">
+            <label for="select-import-playlist-lang" style="font-size: 12.5px; color: var(--text-subdued); font-weight: 600; white-space: nowrap;">Song Language:</label>
+            <select id="select-import-playlist-lang" class="clean-modal-input" style="flex: 1; margin: 0; padding: 8px 10px; font-size: 13px; text-align: left;">
+              <option value="">Auto (Detect per track)</option>
+              <option value="tamil">Tamil</option>
+              <option value="telugu">Telugu</option>
+              <option value="hindi">Hindi</option>
+              <option value="malayalam">Malayalam</option>
+              <option value="kannada">Kannada</option>
+              <option value="punjabi">Punjabi</option>
+              <option value="english">English</option>
+            </select>
+          </div>
+
           <!-- Live Progress Container -->
           <div id="import-progress-wrap" class="import-progress-wrap" style="display: none;">
             <div class="import-progress-header">

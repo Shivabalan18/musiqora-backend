@@ -3932,7 +3932,7 @@ def _infer_source_language_from_catalog(clean_title: str, raw_artist: str, raw_a
         return next(iter(matched_langs))
     return ""
 
-def resolve_track_to_song(t: dict):
+def resolve_track_to_song(t: dict, preferred_lang: str = ""):
     """Resolves a raw title/artist dict to a playable track with strict per-track language verification and 5-tier matching."""
     raw_title = (t.get('title') or '').strip()
     raw_artist = (t.get('artist') or '').strip()
@@ -3974,6 +3974,17 @@ def resolve_track_to_song(t: dict):
                 "is_not_applicable": False,
                 "detected_languages": [inferred_lang],
             }
+        else:
+            pref_canon = _canonical_language(preferred_lang) if preferred_lang else ""
+            if pref_canon in LANG_KEYWORDS:
+                orig_ev = {
+                    "language": pref_canon,
+                    "confidence": "high",
+                    "evidence": "user_selected_language",
+                    "is_multilingual": False,
+                    "is_not_applicable": False,
+                    "detected_languages": [pref_canon],
+                }
 
     target_lang = "" if (orig_ev["is_multilingual"] or orig_ev["is_not_applicable"]) else orig_ev["language"]
 
@@ -4163,10 +4174,10 @@ def resolve_track_to_song(t: dict):
         'verification': verification
     }
 
-def resolve_track_to_song_safely(track: dict, position: int = 0) -> dict:
+def resolve_track_to_song_safely(track: dict, position: int = 0, preferred_lang: str = "") -> dict:
     """Isolates per-track resolver failures so one bad entry cannot abort a playlist import."""
     try:
-        result = resolve_track_to_song(track)
+        result = resolve_track_to_song(track, preferred_lang=preferred_lang)
     except Exception as exc:
         logger.exception("Playlist track resolution failed at position %s: %s", position, exc)
         result = None
@@ -4233,7 +4244,7 @@ def build_import_match_report(songs: list):
     }
 
 @app.api_route("/api/playlist/import", methods=["GET", "POST"])
-def api_import_playlist(url: str):
+def api_import_playlist(url: str, lang: str = ""):
     """Imports up to 500 source tracks, preserving order and retaining unmatched entries as placeholders."""
     if not url or not url.strip():
         raise HTTPException(status_code=400, detail="Missing playlist URL")
@@ -4242,12 +4253,13 @@ def api_import_playlist(url: str):
     if not parsed:
         raise HTTPException(status_code=400, detail="Could not recognize playlist link. Please enter a valid Spotify, Apple Music, JioSaavn, or YouTube link.")
         
+    pref_lang = _canonical_language(lang) if lang and lang.strip().lower() not in ("auto", "all") else ""
     resolved_songs = parsed.get("resolved_songs")
     if resolved_songs is None:
         raw_tracks = parsed.get("tracks", [])[:500] # Extended up to 500 tracks
         with ThreadPoolExecutor(max_workers=14) as ex:
             results = list(ex.map(
-                lambda pair: resolve_track_to_song_safely(pair[1], pair[0]),
+                lambda pair: resolve_track_to_song_safely(pair[1], pair[0], preferred_lang=pref_lang),
                 enumerate(raw_tracks, 1)
             ))
         resolved_songs = results
@@ -4267,11 +4279,12 @@ def api_import_playlist(url: str):
     }
 
 @app.get("/api/playlist/import/stream")
-async def api_import_playlist_stream(url: str):
+async def api_import_playlist_stream(url: str, lang: str = ""):
     """Server-Sent Events endpoint streaming real-time per-track resolution progress and match reports."""
     if not url or not url.strip():
         raise HTTPException(status_code=400, detail="Missing playlist URL")
         
+    pref_lang = _canonical_language(lang) if lang and lang.strip().lower() not in ("auto", "all") else ""
     parsed = parse_external_playlist(url.strip())
     if not parsed:
         async def err_gen():
@@ -4302,7 +4315,7 @@ async def api_import_playlist_stream(url: str):
             pool = ThreadPoolExecutor(max_workers=14)
 
             async def resolve_indexed(index, raw_track):
-                result = await loop.run_in_executor(pool, resolve_track_to_song_safely, raw_track, index + 1)
+                result = await loop.run_in_executor(pool, resolve_track_to_song_safely, raw_track, index + 1, pref_lang)
                 return index, result
 
             tasks = [

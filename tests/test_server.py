@@ -522,6 +522,25 @@ class SpotifyImportMatchingTests(unittest.TestCase):
             self.assertEqual(len(parsed["tracks"]), 1)
             self.assertEqual(parsed["tracks"][0]["album"], "Maari 2")
 
+    def test_12_user_selected_language_resolves_ambiguous_track_in_that_language(self):
+        track = {"title": "Srivalli", "artist": "Sid Sriram", "album": "Pushpa - The Rise", "duration_seconds": 221}
+        mixed_cands = [
+            self._cand("te_s", "Srivalli", "Sid Sriram", "Pushpa - The Rise", "telugu", 221),
+            self._cand("ta_s", "Srivalli", "Sid Sriram", "Pushpa - The Rise", "tamil", 221),
+            self._cand("kn_s", "Srivalli", "Sid Sriram", "Pushpa - The Rise", "kannada", 221),
+        ]
+        with patch.object(server, "online_search", return_value=mixed_cands), \
+             patch.object(server, "search_youtube_music", return_value=[]), \
+             patch.object(server, "search_itunes", return_value=[]):
+            res_tamil = server.resolve_track_to_song(track, preferred_lang="tamil")
+            res_telugu = server.resolve_track_to_song(track, preferred_lang="telugu")
+        self.assertEqual(res_tamil["id"], "ta_s")
+        self.assertEqual(res_tamil["resolved_language"], "tamil")
+        self.assertEqual(res_tamil["verification_status"], "VERIFIED")
+        self.assertEqual(res_telugu["id"], "te_s")
+        self.assertEqual(res_telugu["resolved_language"], "telugu")
+        self.assertEqual(res_telugu["verification_status"], "VERIFIED")
+
 
 if __name__ == "__main__":
     unittest.main()
