@@ -3087,8 +3087,13 @@ def verify_song_details(target: dict, cand: dict, matched: bool = True) -> dict:
         "UNVERIFIED": "UNVERIFIED",
     }
 
+    identity_verified = bool(
+        matched and title_verified and (art_verified or alb_verified or dur_verified)
+    )
+
     return {
-        'verified': (verification_status == "VERIFIED" and title_verified),
+        'verified': (verification_status == "VERIFIED" and identity_verified),
+        'identity_verified': identity_verified,
         'verification_status': verification_status,
         'language': effective_lang,
         'original_language': t_lang,
@@ -3238,6 +3243,75 @@ def clean_youtube_video_title(title: str):
         t = parts[1].strip()
 
     return t or title.strip(), artist
+
+
+
+def make_unmatched_import_track(track: dict, position: int = 0, reason: str = "No confident match found") -> dict:
+    """Creates a visible placeholder without dropping or substituting an original playlist entry."""
+    track = track if isinstance(track, dict) else {}
+    title = (track.get("title") or "").strip() or f"Unavailable track {position or ''}".strip()
+    artist = (track.get("artist") or "").strip()
+    album = (track.get("album") or "").strip()
+    duration_seconds = track.get("duration_seconds") or 0
+    if not duration_seconds and track.get("duration_ms"):
+        duration_seconds = int(round(track.get("duration_ms", 0) / 1000.0))
+    original_position = track.get("original_position") or position or None
+    return {
+        "id": f"unmatched_{original_position or 'x'}_{abs(hash((title, artist, album))) % 1000000}",
+        "title": title, "artist": artist or "Unknown Artist",
+        "album": album or "Imported Playlist",
+        "duration": format_duration(duration_seconds) if duration_seconds else "0:00",
+        "duration_seconds": duration_seconds, "cover_url": track.get("cover_url") or "",
+        "stream_url": "", "badge": "Unmatched", "source": "unmatched",
+        "matched": False, "match_tier": 5, "match_score": 0,
+        "audio_quality": "Unmatched", "resolution_source": "Unmatched",
+        "original_title": track.get("title") or title, "original_artist": artist,
+        "original_album": album, "original_language": track.get("language") or "",
+        "resolved_title": "", "resolved_artist": "", "resolved_language": "",
+        "language_confidence": "none", "verification_status": "UNVERIFIED",
+        "language": track.get("language") or "", "verified": False,
+        "original_position": original_position, "unmatched_reason": reason,
+        "verification": {
+            "verified": False, "verification_status": "UNVERIFIED",
+            "identity_verified": False, "language_verified": False,
+            "language": track.get("language") or "",
+            "original_language": track.get("language") or "", "resolved_language": "",
+            "language_confidence": "none", "title_verified": False,
+            "artist_verified": False, "album_verified": False,
+            "duration_verified": False, "status": "UNVERIFIED"
+        }
+    }
+
+
+def verify_direct_source_track(song: dict, platform: str = "JioSaavn") -> dict:
+    """Uses source-ID identity and catalog language evidence; never self-compares a record."""
+    language_ev = identify_language_evidence(
+        title=song.get("title", ""), artist=song.get("artist", ""),
+        album=song.get("album", ""),
+        explicit_lang=song.get("language") or song.get("explicit_language") or ""
+    )
+    if language_ev["is_not_applicable"]:
+        status = "NOT_APPLICABLE"
+    elif language_ev["is_multilingual"]:
+        status = "MULTILINGUAL"
+    elif language_ev["language"] and language_ev["confidence"] == "high":
+        status = "VERIFIED"
+    else:
+        status = "UNVERIFIED"
+    identity_verified = bool(song.get("raw_id") or song.get("id"))
+    effective_lang = language_ev["language"]
+    return {
+        "verified": bool(identity_verified and status == "VERIFIED"),
+        "identity_verified": identity_verified, "verification_status": status,
+        "language": effective_lang, "original_language": effective_lang,
+        "resolved_language": effective_lang, "language_confidence": language_ev["confidence"],
+        "language_evidence": f"{platform.lower()}_source_metadata:{language_ev['evidence']}",
+        "resolved_language_evidence": f"{platform.lower()}_source_metadata:{language_ev['evidence']}",
+        "language_verified": status in ("VERIFIED", "MULTILINGUAL", "NOT_APPLICABLE"),
+        "title_verified": identity_verified, "artist_verified": bool(song.get("artist")),
+        "album_verified": bool(song.get("album")), "duration_verified": False,
+        "status": status
+    }
 
 
 def parse_external_playlist(url: str):
@@ -3487,6 +3561,10 @@ def parse_external_playlist(url: str):
             img_match = re.search(r'<meta property="og:image" content="([^"]+)"', html)
             if img_match:
                 cover = img_match.group(1)
+            apple_path = urllib.parse.urlparse(clean_url).path.lower()
+            if '/playlist/' in apple_path or '/album/' in apple_path:
+                logger.warning("Apple Music collection tracklist extraction failed; refusing to fabricate a single-track playlist.")
+                return None
             tracks = [{'title': name, 'artist': desc, 'album': '', 'cover_url': cover, 'language': identify_language_evidence(title=name, artist=desc)["language"]}]
 
         return {
@@ -3509,9 +3587,10 @@ def parse_external_playlist(url: str):
                 title = clean_html(data.get('title', 'JioSaavn Playlist'))
                 cover = fix_cover_url(data.get('image', ''))
                 songs = []
-                for s_item in data.get('list', []):
+                for source_position, s_item in enumerate(data.get('list', []), 1):
                     s_fmt = format_saavn_song(s_item)
-                    ver = verify_song_details(s_fmt, s_fmt, matched=True)
+                    s_fmt['original_position'] = source_position
+                    ver = verify_direct_source_track(s_fmt, platform='JioSaavn')
                     s_fmt['original_title'] = s_fmt.get('title', '')
                     s_fmt['original_artist'] = s_fmt.get('artist', '')
                     s_fmt['original_album'] = s_fmt.get('album', '')
@@ -3556,9 +3635,10 @@ def parse_external_playlist(url: str):
                             title = clean_html(data.get('title') or data.get('name') or first_item.get('song') or first_item.get('title') or 'JioSaavn Playlist')
                             cover = fix_cover_url(data.get('image') or first_item.get('image', ''))
                             songs = []
-                            for s_item in raw_list:
+                            for source_position, s_item in enumerate(raw_list, 1):
                                 s_fmt = format_saavn_song(s_item)
-                                ver = verify_song_details(s_fmt, s_fmt, matched=True)
+                                s_fmt['original_position'] = source_position
+                                ver = verify_direct_source_track(s_fmt, platform='JioSaavn')
                                 s_fmt['original_title'] = s_fmt.get('title', '')
                                 s_fmt['original_artist'] = s_fmt.get('artist', '')
                                 s_fmt['original_album'] = s_fmt.get('album', '')
@@ -3609,17 +3689,23 @@ def parse_external_playlist(url: str):
                     tracks = []
                     entries = res.get('entries')
                     if entries:
-                        for e in entries:
+                        for entry_index, e in enumerate(entries, 1):
                             if e and e.get('title'):
                                 raw_t = e.get('title')
                                 c_title, c_artist = clean_youtube_video_title(raw_t)
                                 final_artist = c_artist or e.get('uploader', '') or ''
                                 tracks.append({
-                                    'title': c_title,
-                                    'artist': final_artist,
-                                    'album': '',
+                                    'title': c_title, 'artist': final_artist, 'album': '',
                                     'cover_url': '',
-                                    'language': identify_language_evidence(title=c_title, artist=final_artist)["language"]
+                                    'language': identify_language_evidence(title=c_title, artist=final_artist)["language"],
+                                    'original_position': entry_index
+                                })
+                            else:
+                                tracks.append({
+                                    'title': f'Unavailable YouTube track {entry_index}',
+                                    'artist': '', 'album': '', 'cover_url': '',
+                                    'language': '', 'unavailable': True,
+                                    'original_position': entry_index
                                 })
                     elif res.get('title'):
                         raw_t = res.get('title')
@@ -3646,7 +3732,7 @@ def parse_external_playlist(url: str):
             logger.warning(f"yt_dlp extractor notice: {yt_err}")
 
         # Fallback: YouTube oEmbed for single videos or failed mixes with a root video ID
-        if extracted_vid:
+        if extracted_vid and not is_playlist:
             try:
                 vid_url = f"https://www.youtube.com/watch?v={extracted_vid}"
                 oembed_url = f"https://www.youtube.com/oembed?url={urllib.parse.quote(vid_url)}&format=json"
@@ -3724,12 +3810,19 @@ def _evaluate_track_candidate(target_meta: dict, orig_ev: dict, src: str, cand: 
         if t_alb_norm and c_alb_norm:
             album_ok = (t_alb_norm in c_alb_norm or c_alb_norm in t_alb_norm)
 
+    duration_close = bool(dur_s and c_dur and abs(dur_s - c_dur) <= 15)
+    artist_conflict = bool(raw_artist and c_artist and not artist_ok)
+    if artist_conflict and not (album_ok and duration_close):
+        return {"accepted": False, "language_mismatch": False, "tier": 5, "score": -220.0, "cand_ev": cand_ev}
+
     # 4. Strict Language Compatibility Check
     orig_lang = orig_ev["language"]
     cand_lang = cand_ev["language"]
     if not orig_ev["is_not_applicable"] and not orig_ev["is_multilingual"] and orig_lang:
         if cand_lang and cand_lang != orig_lang:
             return {"accepted": False, "language_mismatch": True, "tier": 5, "score": -250.0, "cand_ev": cand_ev}
+        if not cand_lang:
+            return {"accepted": False, "language_mismatch": False, "tier": 5, "score": -180.0, "cand_ev": cand_ev}
         # Reject if candidate title/album explicitly mentions a different language
         explicit_c_langs = _extract_explicit_langs_from_text(f"{c_title} {c_album}")
         if any(ml != orig_lang for ml in explicit_c_langs):
@@ -3742,7 +3835,7 @@ def _evaluate_track_candidate(target_meta: dict, orig_ev: dict, src: str, cand: 
         tier = 2
     elif song_ok and album_ok:
         tier = 3
-    elif strong_song and (not raw_artist or not c_artist or exact_song):
+    elif strong_song and (not raw_artist or not c_artist) and (album_ok or duration_close):
         tier = 4
     else:
         return {"accepted": False, "language_mismatch": False, "tier": 5, "score": 0.0, "cand_ev": cand_ev}
@@ -3762,8 +3855,12 @@ def resolve_track_to_song(t: dict):
     raw_title = (t.get('title') or '').strip()
     raw_artist = (t.get('artist') or '').strip()
     raw_album = (t.get('album') or '').strip()
+    if t.get("unavailable"):
+        return make_unmatched_import_track(t, position=t.get("original_position") or 0,
+                                           reason="The source playlist entry was unavailable during extraction.")
     if not raw_title:
-        return None
+        return make_unmatched_import_track(t, position=t.get("original_position") or 0,
+                                           reason="The source entry did not contain a usable title.")
 
     orig_ev = identify_language_evidence(
         title=raw_title,
@@ -3887,7 +3984,7 @@ def resolve_track_to_song(t: dict):
             matched=True
         )
 
-        res['title'] = raw_title
+        res['title'] = resolved_title
         if raw_artist and not res.get('artist'):
             res['artist'] = raw_artist
         if raw_album and (not res.get('album') or res.get('album') == 'Unknown Album'):
@@ -3970,6 +4067,21 @@ def resolve_track_to_song(t: dict):
         'verification': verification
     }
 
+def resolve_track_to_song_safely(track: dict, position: int = 0) -> dict:
+    """Isolates per-track resolver failures so one bad entry cannot abort a playlist import."""
+    try:
+        result = resolve_track_to_song(track)
+    except Exception as exc:
+        logger.exception("Playlist track resolution failed at position %s: %s", position, exc)
+        result = None
+    if result is None:
+        result = make_unmatched_import_track(
+            track, position=position, reason="Track resolution failed or returned no result."
+        )
+    result.setdefault("original_position", position or track.get("original_position") or None)
+    return result
+
+
 def build_import_match_report(songs: list):
     """Generates an accurate breakdown of matching, language verification statuses, audio quality, and source distribution."""
     total = len(songs)
@@ -4026,7 +4138,7 @@ def build_import_match_report(songs: list):
 
 @app.api_route("/api/playlist/import", methods=["GET", "POST"])
 def api_import_playlist(url: str):
-    """Imports playlist from Spotify, Apple Music, JioSaavn, or YouTube Music and resolves 100% of songs at 320kbps (up to 500 tracks)."""
+    """Imports up to 500 source tracks, preserving order and retaining unmatched entries as placeholders."""
     if not url or not url.strip():
         raise HTTPException(status_code=400, detail="Missing playlist URL")
     
@@ -4038,8 +4150,11 @@ def api_import_playlist(url: str):
     if resolved_songs is None:
         raw_tracks = parsed.get("tracks", [])[:500] # Extended up to 500 tracks
         with ThreadPoolExecutor(max_workers=14) as ex:
-            results = list(ex.map(resolve_track_to_song, raw_tracks))
-        resolved_songs = [s for s in results if s]
+            results = list(ex.map(
+                lambda pair: resolve_track_to_song_safely(pair[1], pair[0]),
+                enumerate(raw_tracks, 1)
+            ))
+        resolved_songs = results
         
     report = build_import_match_report(resolved_songs)
     return {
@@ -4072,34 +4187,62 @@ async def api_import_playlist_stream(url: str):
     total_tracks = len(raw_tracks) if resolved_songs_static is None else len(resolved_songs_static)
 
     async def event_generator():
-        yield f"data: {json.dumps({'type': 'start', 'name': parsed.get('name') or 'Imported Playlist', 'platform': parsed.get('platform'), 'total': total_tracks, 'cover_url': parsed.get('cover_url') or ''})}\n\n"
-        
-        resolved_list = []
+        yield f"data: {json.dumps({'type': 'start', 'name': parsed.get('name') or 'Imported Playlist', 'platform': parsed.get('platform'), 'total': total_tracks, 'cover_url': parsed.get('cover_url') or ''})}\\n\\n"
+
+        # Fixed slots preserve source order even when workers finish out of order.
+        resolved_list = [None] * total_tracks
         if resolved_songs_static is not None:
-            for idx, s in enumerate(resolved_songs_static):
-                resolved_list.append(s)
+            for idx, song in enumerate(resolved_songs_static):
+                resolved_list[idx] = song if song is not None else make_unmatched_import_track(
+                    {}, position=idx + 1, reason="Source playlist returned an empty track record."
+                )
+                resolved_list[idx].setdefault("original_position", idx + 1)
                 pct = round(((idx + 1) / max(total_tracks, 1)) * 100)
-                yield f"data: {json.dumps({'type': 'progress', 'current': idx + 1, 'total': total_tracks, 'song': s.get('title'), 'language': s.get('resolved_language') or s.get('language') or s.get('verification', {}).get('language'), 'verification_status': s.get('verification_status', 'UNVERIFIED'), 'verified': s.get('verified'), 'source': s.get('resolution_source', 'Studio 320k'), 'percent': pct})}\n\n"
-        else:
+                s = resolved_list[idx]
+                yield f"data: {json.dumps({'type': 'progress', 'current': idx + 1, 'total': total_tracks, 'position': idx + 1, 'song': s.get('title'), 'language': s.get('resolved_language') or s.get('language') or s.get('verification', {}).get('language'), 'verification_status': s.get('verification_status', 'UNVERIFIED'), 'verified': s.get('verified'), 'source': s.get('resolution_source', 'Unmatched'), 'percent': pct})}\\n\\n"
+        elif raw_tracks:
             import asyncio
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
             pool = ThreadPoolExecutor(max_workers=14)
-            futures = [loop.run_in_executor(pool, resolve_track_to_song, t) for t in raw_tracks]
-            
+
+            async def resolve_indexed(index, raw_track):
+                result = await loop.run_in_executor(pool, resolve_track_to_song_safely, raw_track, index + 1)
+                return index, result
+
+            tasks = [
+                asyncio.create_task(resolve_indexed(index, raw_track))
+                for index, raw_track in enumerate(raw_tracks)
+            ]
             done_count = 0
-            for fut in asyncio.as_completed(futures):
-                song = await fut
-                if song:
-                    resolved_list.append(song)
-                done_count += 1
-                pct = round((done_count / max(total_tracks, 1)) * 100)
-                title = song.get('title') if song else 'Track'
-                source = song.get('resolution_source', 'Studio 320k') if song else 'Unknown'
-                s_lang = (song.get('resolved_language') or song.get('language') or song.get('verification', {}).get('language')) if song else ''
-                s_ver = song.get('verified') if song else False
-                s_status = song.get('verification_status', 'UNVERIFIED') if song else 'UNVERIFIED'
-                yield f"data: {json.dumps({'type': 'progress', 'current': done_count, 'total': total_tracks, 'song': title, 'language': s_lang, 'verification_status': s_status, 'verified': s_ver, 'source': source, 'percent': pct})}\n\n"
-                await asyncio.sleep(0.01)
+            try:
+                for completed in asyncio.as_completed(tasks):
+                    index, song = await completed
+                    position = index + 1
+                    if song is None:
+                        song = make_unmatched_import_track(
+                            raw_tracks[index], position=position,
+                            reason="Resolver returned no result."
+                        )
+                    song.setdefault("original_position", position)
+                    resolved_list[index] = song
+                    done_count += 1
+                    pct = round((done_count / max(total_tracks, 1)) * 100)
+                    s_lang = song.get('resolved_language') or song.get('language') or song.get('verification', {}).get('language') or ''
+                    s_ver = song.get('verified', False)
+                    s_status = song.get('verification_status', 'UNVERIFIED')
+                    yield f"data: {json.dumps({'type': 'progress', 'current': done_count, 'total': total_tracks, 'position': position, 'song': song.get('title', 'Track'), 'language': s_lang, 'verification_status': s_status, 'verified': s_ver, 'source': song.get('resolution_source', 'Unmatched'), 'percent': pct})}\\n\\n"
+                    await asyncio.sleep(0.01)
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
+
+        # Defensive finalization: no source position is silently removed.
+        for idx, song in enumerate(resolved_list):
+            if song is None:
+                raw_track = raw_tracks[idx] if idx < len(raw_tracks) else {}
+                resolved_list[idx] = make_unmatched_import_track(
+                    raw_track, position=idx + 1, reason="Track resolution did not complete."
+                )
+                resolved_list[idx].setdefault("original_position", idx + 1)
 
         report = build_import_match_report(resolved_list)
         playlist_obj = {
@@ -4114,7 +4257,7 @@ async def api_import_playlist_stream(url: str):
             "match_report": report,
             "songs": resolved_list
         }
-        yield f"data: {json.dumps({'type': 'complete', 'playlist': playlist_obj, 'match_report': report})}\n\n"
+        yield f"data: {json.dumps({'type': 'complete', 'playlist': playlist_obj, 'match_report': report})}\\n\\n"
 
     return StreamingResponse(
         event_generator(),
@@ -4216,9 +4359,12 @@ async def api_import_playlist_text(req_data: dict):
     if not raw_tracks:
         raise HTTPException(status_code=400, detail="No recognizable songs found in the pasted text. Please enter song titles (e.g. '1. Song - Artist').")
     
+    selected_tracks = raw_tracks[:500]
     with ThreadPoolExecutor(max_workers=14) as ex:
-        results = list(ex.map(resolve_track_to_song, raw_tracks[:500]))
-    resolved_songs = [s for s in results if s]
+        resolved_songs = list(ex.map(
+            lambda pair: resolve_track_to_song_safely(pair[1], pair[0]),
+            enumerate(selected_tracks, 1)
+        ))
     report = build_import_match_report(resolved_songs)
     
     final_name = name.strip() or "Imported Song List"
