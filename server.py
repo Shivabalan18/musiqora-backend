@@ -3815,18 +3815,47 @@ def _evaluate_track_candidate(target_meta: dict, orig_ev: dict, src: str, cand: 
     if artist_conflict and not (album_ok and duration_close):
         return {"accepted": False, "language_mismatch": False, "tier": 5, "score": -220.0, "cand_ev": cand_ev}
 
-    # 4. Strict Language Compatibility Check
-    orig_lang = orig_ev["language"]
-    cand_lang = cand_ev["language"]
-    if not orig_ev["is_not_applicable"] and not orig_ev["is_multilingual"] and orig_lang:
-        if cand_lang and cand_lang != orig_lang:
-            return {"accepted": False, "language_mismatch": True, "tier": 5, "score": -250.0, "cand_ev": cand_ev}
-        if not cand_lang:
-            return {"accepted": False, "language_mismatch": False, "tier": 5, "score": -180.0, "cand_ev": cand_ev}
-        # Reject if candidate title/album explicitly mentions a different language
+    # 4. STRICT per-track language gate.
+    # A title/artist/movie match is not enough: dubbed versions can share all
+    # three. Only accept a candidate when the source track language is known
+    # with high-confidence evidence AND the candidate independently reports
+    # the same language. If source language is unknown, do not guess from the
+    # playlist name, movie's original language, artist, or search ranking.
+    orig_lang = _canonical_language(orig_ev.get("language", ""))
+    cand_lang = _canonical_language(cand_ev.get("language", ""))
+    source_language_exempt = bool(
+        orig_ev.get("is_not_applicable") or orig_ev.get("is_multilingual")
+    )
+
+    if not source_language_exempt:
+        if not orig_lang or orig_ev.get("confidence") != "high":
+            return {
+                "accepted": False, "language_mismatch": False, "tier": 5,
+                "score": -300.0, "cand_ev": cand_ev,
+                "rejection_reason": "SOURCE_LANGUAGE_UNVERIFIED"
+            }
+        if not cand_lang or cand_ev.get("confidence") != "high":
+            return {
+                "accepted": False, "language_mismatch": False, "tier": 5,
+                "score": -280.0, "cand_ev": cand_ev,
+                "rejection_reason": "CANDIDATE_LANGUAGE_UNVERIFIED"
+            }
+        if cand_lang != orig_lang:
+            return {
+                "accepted": False, "language_mismatch": True, "tier": 5,
+                "score": -350.0, "cand_ev": cand_ev,
+                "rejection_reason": "LANGUAGE_MISMATCH"
+            }
+
+        # Explicit language labels anywhere in the candidate title/album
+        # must not contradict the independently supplied language metadata.
         explicit_c_langs = _extract_explicit_langs_from_text(f"{c_title} {c_album}")
-        if any(ml != orig_lang for ml in explicit_c_langs):
-            return {"accepted": False, "language_mismatch": True, "tier": 5, "score": -250.0, "cand_ev": cand_ev}
+        if any(lang != orig_lang for lang in explicit_c_langs):
+            return {
+                "accepted": False, "language_mismatch": True, "tier": 5,
+                "score": -350.0, "cand_ev": cand_ev,
+                "rejection_reason": "EXPLICIT_LANGUAGE_TAG_CONFLICT"
+            }
 
     # 5. Tier Classification (1..4, else 5=Unmatched)
     if exact_song and artist_ok:
