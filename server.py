@@ -4206,7 +4206,7 @@ def _infer_source_language_from_catalog(clean_title: str, raw_artist: str, raw_a
             explicit_lang=item.get("explicit_language") or item.get("language") or ""
         )
         lang_val = _canonical_language(ev["language"]) if ev.get("language") else ""
-        if ev.get("confidence") == "high" and lang_val not in ("", "multilingual", "not_applicable"):
+        if ev.get("confidence") == "high" and lang_val not in ("", "multilingual", "not_applicable", "notapplicable"):
             if not alb_norm and lang_val == "english":
                 continue
             overlap = sum(1 for sa in src_artists if check_artists_match(sa, c_artist)) if (src_artists and c_artist) else 0
@@ -4248,7 +4248,10 @@ def resolve_track_to_song(t: dict, preferred_lang: str = ""):
     )
 
     # Clean noise terms from search string while preserving original metadata
-    clean_search_title = re.sub(r'\(From\s+["\'][^"\']+[\"\']\)', '', raw_title, flags=re.I).strip()
+    from_match = re.search(r'(?:\(|\[|-\s*)From\s+["\']?([^"\'\)\]]+)["\']?(?:\)|\])?', raw_title, flags=re.I)
+    if not raw_album and from_match:
+        raw_album = from_match.group(1).strip()
+    clean_search_title = re.sub(r'(?:\(\s*From\s+[^)]+\)|\[\s*From\s+[^\]]+\]|-\s*From\s+.*$)', '', raw_title, flags=re.I).strip()
     clean_search_title = re.sub(r'-\s*Remaster(ed)?(\s*\d+)?', '', clean_search_title, flags=re.I).strip()
     clean_search_title = re.sub(r'\(Original Motion Picture Soundtrack\)', '', clean_search_title, flags=re.I).strip()
     clean_search_title = re.sub(r'\(Language:.*?\)', '', clean_search_title, flags=re.I).strip()
