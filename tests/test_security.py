@@ -54,6 +54,12 @@ class AuthTests(IsolatedServerTestCase):
         self.assertEqual(login.status_code, 200)
         self.assertTrue(login.json()["token"])
 
+    def test_short_password_rejected(self):
+        res = self.client.post("/api/auth/register", json={
+            "username": "bob", "email": "bob@example.com", "password": "1234567",
+        })
+        self.assertEqual(res.status_code, 400)
+
     def test_wrong_password_rejected(self):
         self.register()
         res = self.client.post("/api/auth/login", json={"identifier": "alice", "password": "nope-nope"})

@@ -3043,8 +3043,8 @@ class SpotifyApp {
     document.getElementById('btn-profile-save-pwd')?.addEventListener('click', async () => {
       const curPwd = document.getElementById('input-profile-cur-pwd')?.value || '';
       const newPwd = document.getElementById('input-profile-new-pwd')?.value || '';
-      if (newPwd.length < 4) {
-        this.showToast('New password must be at least 4 characters');
+      if (newPwd.length < 8) {
+        this.showToast('New password must be at least 8 characters');
         return;
       }
       const token = this.getAuthToken();

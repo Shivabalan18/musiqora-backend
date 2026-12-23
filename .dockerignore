@@ -1,0 +1,32 @@
+# Keep secrets, user data and build output out of Docker images.
+# User data belongs in a mounted volume (see MUSIQORA_DATA_DIR in README).
+.env
+.env.*
+**/*.jks
+**/*.keystore
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+musiqora_rooms.json
+musiqora_preferences.json
+.public_tunnel_url
+
+# Android sources and build output. The web app in
+# android_project/app/src/main/assets is still included: the server serves it.
+android_project/.gradle/
+android_project/build/
+android_project/app/build/
+android_project/gradle/
+android_project/gradlew
+android_project/gradlew.bat
+android_project/local.properties
+android_project/app/src/main/java/
+android_project/app/src/main/res/
+static/Musiqora.apk
+
+.git/
+tests/
+__pycache__/
+*.pyc
+.DS_Store

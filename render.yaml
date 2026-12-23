@@ -1,3 +1,9 @@
+# WARNING: on the free plan the filesystem is wiped on every deploy and restart,
+# and free services sleep after ~15 minutes idle. Accounts, synced libraries,
+# preferences and rooms are stored on that filesystem, so they get lost.
+#
+# To keep user data, switch to a paid plan and uncomment the disk below
+# (MUSIQORA_DATA_DIR tells the server to store its data there).
 services:
   - type: web
     name: musiqora-backend
@@ -9,3 +15,12 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.4
+      # - key: MUSIQORA_DATA_DIR
+      #   value: /var/data
+      # Optional: lets you call POST /api/cache/clear remotely with an X-Admin-Token header.
+      # - key: MUSIQORA_ADMIN_TOKEN
+      #   sync: false
+    # disk:
+    #   name: musiqora-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

@@ -4,7 +4,7 @@ import io
 import json
 import base64
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import urllib.request
 import urllib.parse
 import urllib.error
@@ -70,6 +70,12 @@ def _load_local_env():
 
 
 _load_local_env()
+
+# Where user data (accounts DB, preferences, rooms) is stored. Defaults to the code
+# folder, as before. On hosts with a wiped filesystem (e.g. Render without a disk)
+# point this at a persistent disk, e.g. MUSIQORA_DATA_DIR=/var/data
+DATA_DIR = os.environ.get("MUSIQORA_DATA_DIR") or BASE_DIR
+os.makedirs(DATA_DIR, exist_ok=True)
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 IGNORED_DIRS = {"static", "__pycache__", ".git", ".gemini", "brain", "scratch", "android_project"}
 
@@ -5019,8 +5025,8 @@ def show_apk_qr():
 # ==========================================
 # MUSIQORA AUTHENTICATION & CLOUD SYNC ENGINE
 # ==========================================
-AUTH_DB_PATH = os.path.join(BASE_DIR, "musiqora_auth.db")
-PREFERENCES_JSON_PATH = os.path.join(BASE_DIR, "musiqora_preferences.json")
+AUTH_DB_PATH = os.path.join(DATA_DIR, "musiqora_auth.db")
+PREFERENCES_JSON_PATH = os.path.join(DATA_DIR, "musiqora_preferences.json")
 PREFERENCE_LOCK = threading.Lock()
 
 def load_preference_store() -> Dict[str, Any]:
@@ -5097,9 +5103,13 @@ def verify_google_id_token(id_token_str: str) -> Optional[dict]:
         logger.warning(f"Google ID token verification notice: {e}")
     return None
 
+def utcnow_naive() -> datetime:
+    """Current UTC time without tzinfo, matching how session expiry is stored in the DB."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 def create_user_session(cursor: sqlite3.Cursor, user_id: int, days_valid: int = 30) -> str:
     token = secrets.token_hex(32)
-    expires_at = (datetime.utcnow() + timedelta(days=days_valid)).isoformat()
+    expires_at = (utcnow_naive() + timedelta(days=days_valid)).isoformat()
     cursor.execute("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)", (token, user_id, expires_at))
     return token
 
@@ -5282,6 +5292,9 @@ init_auth_db()
 
 import hmac
 
+# Applies to new accounts and password changes; existing shorter passwords still log in.
+MIN_PASSWORD_LENGTH = 8
+
 def hash_pw(password: str, salt: str = None) -> tuple:
     if not salt:
         salt = secrets.token_hex(16)
@@ -5321,7 +5334,7 @@ def get_current_user_from_request(request: Request) -> Optional[dict]:
             if expires_at_str:
                 try:
                     exp_dt = datetime.fromisoformat(expires_at_str)
-                    if datetime.utcnow() > exp_dt:
+                    if utcnow_naive() > exp_dt:
                         c.execute("DELETE FROM sessions WHERE token = ?", (token,))
                         conn.commit()
                         conn.close()
@@ -5358,8 +5371,8 @@ async def auth_register(request: Request):
     
     if len(username) < 3:
         raise HTTPException(status_code=400, detail="Username must be at least 3 characters")
-    if len(password) < 4:
-        raise HTTPException(status_code=400, detail="Password must be at least 4 characters")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
     if not email or "@" not in email:
         raise HTTPException(status_code=400, detail="Please provide a valid email address")
         
@@ -5705,8 +5718,8 @@ async def auth_change_password(request: Request):
 
     current_password = str(data.get("current_password", "")).strip()
     new_password = str(data.get("new_password", "")).strip()
-    if len(new_password) < 4:
-        raise HTTPException(status_code=400, detail="New password must be at least 4 characters")
+    if len(new_password) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400, detail=f"New password must be at least {MIN_PASSWORD_LENGTH} characters")
 
     try:
         conn = get_db_connection()
@@ -6273,7 +6286,7 @@ ROOMS: Dict[str, MusicRoom] = {}
 JAM_ROOMS = ROOMS
 JamRoom = MusicRoom
 
-ROOMS_STORE_FILE = os.path.join(BASE_DIR, "musiqora_rooms.json")
+ROOMS_STORE_FILE = os.path.join(DATA_DIR, "musiqora_rooms.json")
 
 def persist_rooms_to_disk():
     try:

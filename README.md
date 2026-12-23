@@ -232,6 +232,31 @@ cd android_project
 ```
 On Windows, run `.\gradlew.bat assembleRelease` from `android_project`. Android asset changes are bundled into the APK, so install the newly generated APK to see them in the app; editing files alone does not update an already installed copy.
 
+### 4. Configuration
+
+Settings are read from environment variables or a `.env` file next to `server.py`:
+
+| Variable | Purpose |
+|---|---|
+| `MUSIQORA_DATA_DIR` | Folder for user data (accounts DB, preferences, rooms). Defaults to the code folder. **Set this to a persistent disk in production**: on Render's free plan the filesystem is wiped on every restart, which deletes all accounts. See `render.yaml`. |
+| `MUSIQORA_ADMIN_TOKEN` | Lets you call `POST /api/cache/clear` remotely with an `X-Admin-Token` header. Without it, the endpoint only works from the server machine. |
+| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | Optional, for more accurate Spotify playlist imports. |
+
+### 5. Running the Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m unittest discover -s tests
+```
+
+GitHub Actions runs the same tests (plus a JavaScript syntax check) on every push; see `.github/workflows/tests.yml`.
+
+### Security notes
+
+- **Room permissions:** creating or joining a room returns a `member_token`. The app stores it and sends it as an `X-Room-Token` header (and as `?token=` on the room WebSocket). Every room action checks it, so knowing someone's member ID is not enough to act as them. Server and app must be updated together: older app builds cannot use rooms on a newer server.
+- **Sessions:** send `Authorization: Bearer <token>`. Tokens in the URL are not accepted.
+- **Untrusted text:** song titles, names and chat are inserted with `escapeHtml()` in the web app. Use it for any new `innerHTML` that includes data from the server or other users.
+
 ---
 
 ## 📱 Installing on Android
