@@ -17,6 +17,13 @@ function escapeHtml(value) {
   }[ch]));
 }
 
+// For values passed to inline handlers like onerror="fn(this, ...)": makes a valid JS
+// string literal (JSON.stringify) and then escapes it for the HTML attribute, so quotes
+// in a song title can neither break the attribute nor inject script.
+function jsAttrString(value) {
+  return escapeHtml(JSON.stringify(String(value ?? '')));
+}
+
 class SpotifyApp {
   escapeHtml(value) {
     return escapeHtml(value);
@@ -5005,7 +5012,7 @@ class SpotifyApp {
           <div class="eq-bar"></div>
           <div class="eq-bar"></div>
         </div>
-        <img class="song-thumb" src="${coverUrl}" alt="${(s.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(s.title || '').replace(/'/g, "\\'")}', '${(s.artist || '').replace(/'/g, "\\'")}');">
+        <img class="song-thumb" src="${coverUrl}" alt="${(s.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(s.title)}, ${jsAttrString(s.artist)});">
         <div class="song-info">
           <div class="song-title">${titleHtml}</div>
           <div class="song-artist">${artistHtml}${langBadge}${badgeHtml}</div>
@@ -5346,7 +5353,9 @@ class SpotifyApp {
         data = await this.performOfflineSearch(q);
       } else {
         const includeYt = filter === 'youtube' ? '&include_yt=true' : '';
-        const langParam = (this.activeSearchLang && this.activeSearchLang !== 'all') ? `&lang=${encodeURIComponent(this.activeSearchLang)}` : '';
+        // Always send the chip, including "all": without it the server falls back to the
+        // preferred language only, so the "All" chip never showed other languages.
+        const langParam = `&lang=${encodeURIComponent(this.activeSearchLang || 'all')}`;
         const prefLang = this.getPrimaryRecommendationLanguage();
         const prefLangParam = prefLang ? `&pref_lang=${encodeURIComponent(prefLang)}` : '';
         const res = await fetch(`/api/online/search/all?q=${encodeURIComponent(q)}&n=25&p=${page}${includeYt}${langParam}${prefLangParam}`, {
@@ -5631,7 +5640,7 @@ class SpotifyApp {
       if (did_you_mean && did_you_mean.toLowerCase() !== searchQ.toLowerCase()) {
         this.searchDidYouMean.style.display = 'flex';
         this.searchDidYouMean.innerHTML = `
-          <span>Did you mean:</span> <a id="search-dym-link">${did_you_mean}</a>?
+          <span>Did you mean:</span> <a id="search-dym-link">${escapeHtml(did_you_mean)}</a>?
         `;
         this.searchDidYouMean.querySelector('#search-dym-link')?.addEventListener('click', () => {
           this.inputSearch.value = did_you_mean;
@@ -5692,7 +5701,7 @@ class SpotifyApp {
         const topTitle = this.highlightMatch(effectiveTopResult.title, searchQ);
 
         this.searchTopResultCard.innerHTML = `
-          <img class="top-result-art ${artClass}" src="${effectiveTopResult.cover_url || 'icon.png'}" alt="${(effectiveTopResult.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(effectiveTopResult.title || '').replace(/'/g, "\\'")}', '${(effectiveTopResult.subtitle || '').replace(/'/g, "\\'")}');">
+          <img class="top-result-art ${artClass}" src="${effectiveTopResult.cover_url || 'icon.png'}" alt="${(effectiveTopResult.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(effectiveTopResult.title)}, ${jsAttrString(effectiveTopResult.subtitle)});">
           <div class="top-result-title">${topTitle}</div>
           <div class="top-result-meta">
             <span class="top-result-badge">${badgeLabel}</span>
@@ -5750,7 +5759,7 @@ class SpotifyApp {
         this.searchArtistsSection.style.display = 'block';
         this.searchArtistsGrid.innerHTML = artists.slice(0, 6).map(a => `
           <div class="artist-card" data-artist-id="${a.id}">
-            <img class="artist-card-thumb" src="${a.cover_url || 'icon.png'}" alt="${(a.name || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(a.name || '').replace(/'/g, "\\'")}', 'Artist');">
+            <img class="artist-card-thumb" src="${a.cover_url || 'icon.png'}" alt="${(a.name || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(a.name)}, 'Artist');">
             <div class="artist-card-name">${this.highlightMatch(a.name, searchQ)}</div>
             <div class="artist-card-label">Artist</div>
           </div>
@@ -5768,7 +5777,7 @@ class SpotifyApp {
         this.searchAlbumsSection.style.display = 'block';
         this.searchAlbumsGrid.innerHTML = albums.slice(0, 6).map(alb => `
           <div class="album-card" data-album-id="${alb.id}">
-            <img class="album-card-thumb" src="${alb.cover_url || 'icon.png'}" alt="${(alb.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(alb.title || '').replace(/'/g, "\\'")}', '${(alb.subtitle || alb.artist || '').replace(/'/g, "\\'")}');">
+            <img class="album-card-thumb" src="${alb.cover_url || 'icon.png'}" alt="${(alb.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(alb.title)}, ${jsAttrString(alb.subtitle || alb.artist)});">
             <div class="album-card-title">${this.highlightMatch(alb.title, searchQ)}</div>
             <div class="album-card-subtitle">${escapeHtml(alb.subtitle || alb.artist || 'Album')}</div>
           </div>
@@ -5786,7 +5795,7 @@ class SpotifyApp {
         this.searchPlaylistsSection.style.display = 'block';
         this.searchPlaylistsGrid.innerHTML = playlists.slice(0, 6).map(pl => `
           <div class="album-card" data-playlist-id="${pl.id}">
-            <img class="playlist-card-thumb" src="${pl.cover_url || 'icon.png'}" alt="${(pl.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(pl.title || '').replace(/'/g, "\\'")}', 'Playlist');">
+            <img class="playlist-card-thumb" src="${pl.cover_url || 'icon.png'}" alt="${(pl.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(pl.title)}, 'Playlist');">
             <div class="playlist-card-title">${this.highlightMatch(pl.title, searchQ)}</div>
             <div class="playlist-card-subtitle">${escapeHtml(pl.subtitle || 'Playlist')}</div>
           </div>
@@ -5943,7 +5952,7 @@ class SpotifyApp {
     try {
       const prefLang = this.getPrimaryRecommendationLanguage();
       const prefParam = prefLang ? `&pref_lang=${encodeURIComponent(prefLang)}` : '';
-      const langParam = (this.activeSearchLang && this.activeSearchLang !== 'all') ? `&lang=${encodeURIComponent(this.activeSearchLang)}` : '';
+      const langParam = `&lang=${encodeURIComponent(this.activeSearchLang || 'all')}`;
       const res = await fetch(`/api/online/search/autocomplete?q=${encodeURIComponent(q)}${langParam}${prefParam}`, {
         signal: this.autoAbortController.signal
       });
@@ -5967,7 +5976,7 @@ class SpotifyApp {
         return `
           <div class="search-autocomplete-item" data-index="${idx}" data-type="${item.type}" data-id="${item.id}" data-title="${encodeURIComponent(item.title)}">
             ${hasThumb
-            ? `<img class="search-autocomplete-thumb ${isArtist ? 'artist' : ''}" src="${item.cover_url}" alt="${(item.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(item.title || '').replace(/'/g, "\\'")}', '${(item.subtitle || '').replace(/'/g, "\\'")}');">`
+            ? `<img class="search-autocomplete-thumb ${isArtist ? 'artist' : ''}" src="${item.cover_url}" alt="${(item.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(item.title)}, ${jsAttrString(item.subtitle)});">`
             : `<div class="search-autocomplete-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></div>`}
             <div class="search-autocomplete-info">
               <div class="search-autocomplete-title">${highlightedTitle}</div>
@@ -6020,7 +6029,7 @@ class SpotifyApp {
       return `
         <div class="recent-search-row" data-idx="${idx}">
           ${hasThumb
-          ? `<img class="recent-search-thumb ${isArtist ? 'artist' : ''}" src="${item.cover_url}" alt="${(item.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(item.title || '').replace(/'/g, "\\'")}', '${(item.subtitle || '').replace(/'/g, "\\'")}');">`
+          ? `<img class="recent-search-thumb ${isArtist ? 'artist' : ''}" src="${item.cover_url}" alt="${(item.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(item.title)}, ${jsAttrString(item.subtitle)});">`
           : `<div class="search-autocomplete-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm4.2 14.2L11 13V7h1.5v5.2l4.5 2.7-.8 1.3z"/></svg></div>`}
           <div class="recent-search-info">
             <div class="recent-search-title">${escapeHtml(item.title)}</div>
@@ -10532,7 +10541,7 @@ class SpotifyApp {
           <span style="color: var(--liquid-emerald); font-weight: 700; font-size: 11px;">PLAYING</span>
         </div>
         <div class="queue-now-playing-card">
-          <img class="queue-thumb" src="${this.getTrackCover(currentTrack)}" alt="${(currentTrack.title || '').replace(/"/g, '&quot;')}" onerror="window.handleSongImageError(this, '${(currentTrack.title || '').replace(/'/g, "\\'")}', '${(currentTrack.artist || '').replace(/'/g, "\\'")}');">
+          <img class="queue-thumb" src="${this.getTrackCover(currentTrack)}" alt="${(currentTrack.title || '').replace(/"/g, '&quot;')}" onerror="window.handleSongImageError(this, ${jsAttrString(currentTrack.title)}, ${jsAttrString(currentTrack.artist)});">
           <div class="queue-meta">
             <div class="queue-title">${escapeHtml(currentTrack.title)}</div>
             <div class="queue-artist">${escapeHtml(currentTrack.artist)}</div>
@@ -10555,7 +10564,7 @@ class SpotifyApp {
           <div class="queue-drag-handle" title="Drag to reorder">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
           </div>
-          <img class="queue-thumb" src="${this.getTrackCover(s)}" alt="${(s.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(s.title || '').replace(/'/g, "\\'")}', '${(s.artist || '').replace(/'/g, "\\'")}');">
+          <img class="queue-thumb" src="${this.getTrackCover(s)}" alt="${(s.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(s.title)}, ${jsAttrString(s.artist)});">
           <div class="queue-meta" data-queue-type="user" data-play-offset="${idx}">
             <div class="queue-title">${escapeHtml(s.title)}</div>
             <div class="queue-artist">${escapeHtml(s.artist)}</div>
@@ -10581,7 +10590,7 @@ class SpotifyApp {
           <div class="queue-drag-handle" title="Drag to reorder">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
           </div>
-          <img class="queue-thumb" src="${this.getTrackCover(s)}" alt="${(s.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(s.title || '').replace(/'/g, "\\'")}', '${(s.artist || '').replace(/'/g, "\\'")}');">
+          <img class="queue-thumb" src="${this.getTrackCover(s)}" alt="${(s.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(s.title)}, ${jsAttrString(s.artist)});">
           <div class="queue-meta" data-queue-type="playlist" data-play-offset="${idx}">
             <div class="queue-title">${escapeHtml(s.title)}</div>
             <div class="queue-artist">${escapeHtml(s.artist)}</div>

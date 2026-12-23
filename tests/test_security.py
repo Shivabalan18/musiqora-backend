@@ -4,6 +4,7 @@ Every test uses a throwaway database and rooms file, so the real
 musiqora_auth.db and musiqora_rooms.json are never touched.
 """
 import os
+import urllib.parse
 import sys
 import tempfile
 import unittest
@@ -402,6 +403,97 @@ class RecommendationTests(IsolatedServerTestCase):
         self.assertIn("Arijit Singh", server.default_artists_for("Hindi"))
         self.assertNotIn("Anirudh Ravichander", server.default_artists_for("hindi"))
         self.assertEqual(server.default_artists_for("klingon"), [])
+
+
+class SearchTests(IsolatedServerTestCase):
+    """/api/online/search/all with JioSaavn replaced by a fake catalog."""
+
+    CATALOG = [
+        # Hindi original plus a near-unplayed Tamil upload with the same name.
+        {"id": "k1", "title": "Kesariya", "artist": "Pritam, Arijit Singh", "language": "hindi", "year": "2022", "play_count": 90000000},
+        {"id": "k2", "title": "Kesariya (Lofi Flip)", "artist": "VIBIE", "language": "hindi", "year": "2022", "play_count": 500000},
+        {"id": "s1", "title": "SHAPE OF YOU", "artist": "Fabi 461", "language": "tamil", "year": "2026", "play_count": 5},
+        {"id": "s2", "title": "Shape of You", "artist": "Ed Sheeran", "language": "english", "year": "2024", "play_count": 164000000},
+        {"id": "s3", "title": "Shape of You", "artist": "Ed Sheeran", "language": "english", "year": "2017", "play_count": 164000000},
+        {"id": "h1", "title": "Hukum (From \"Jailer\")", "artist": "Anirudh Ravichander", "language": "tamil", "year": "2023", "play_count": 30000000},
+        {"id": "h2", "title": "Hukum", "artist": "Dinker Kalvala", "language": "telugu", "year": "2023", "play_count": 200000},
+        {"id": "h3", "title": "Hukum Theme", "artist": "Anirudh Ravichander", "language": "tamil", "year": "2023", "play_count": 900000},
+        {"id": "h4", "title": "Hukum Mix", "artist": "Anirudh Ravichander", "language": "tamil", "year": "2023", "play_count": 900000},
+    ]
+
+    def fake_fetch(self, url, timeout=7, retries=2):
+        params = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+        if params.get("__call") != ["search.getResults"]:
+            return None  # autocomplete / albums / album details unavailable
+        words = params["q"][0].lower().rstrip("*").split()
+        langs = {"tamil", "hindi", "english", "telugu"}
+        lang = next((w for w in words if w in langs), None)
+        name = " ".join(w for w in words if w not in langs)
+        hits = [dict(x) for x in self.CATALOG if name in x["title"].lower()
+                and (lang is None or x["language"] == lang)]
+        return {"results": hits}
+
+    def fmt(self, item):
+        return {"id": "saavn_" + item["id"], "raw_id": item["id"], "title": item["title"],
+                "artist": item["artist"], "language": item["language"], "year": item["year"],
+                "play_count": item["play_count"], "album": "", "album_id": "",
+                "cover_url": "", "stream_url": "u"}
+
+    def search(self, **params):
+        server.SEARCH_LRU_CACHE.clear()
+        with patch.object(server, "fetch_json_safe", side_effect=self.fake_fetch), \
+             patch.object(server, "format_saavn_song", side_effect=self.fmt), \
+             patch.object(server, "search_youtube_music", return_value=[]):
+            res = self.client.get("/api/online/search/all", params=params)
+        self.assertEqual(res.status_code, 200, res.text)
+        return res.json()
+
+    def test_all_chip_shows_other_languages(self):
+        data = self.search(q="Kesariya", lang="all", pref_lang="tamil")
+        self.assertEqual(data["songs"][0]["id"], "saavn_k1")
+        self.assertIsNone(data["did_you_mean"])  # a correct song name is not a typo
+
+    def test_no_chip_falls_back_when_preferred_language_has_nothing(self):
+        data = self.search(q="Kesariya", pref_lang="tamil")
+        self.assertIn("saavn_k1", [s["id"] for s in data["songs"]])
+
+    def test_language_chip_stays_strict(self):
+        data = self.search(q="Kesariya", lang="tamil", pref_lang="tamil")
+        self.assertEqual(data["songs"], [])
+
+    def test_preferred_language_still_wins_when_it_has_results(self):
+        data = self.search(q="Hukum", pref_lang="tamil")
+        self.assertTrue(data["songs"])
+        self.assertTrue(all(s["language"] == "tamil" for s in data["songs"]))
+
+    def test_exact_title_beats_obscure_cover_and_original_is_kept(self):
+        data = self.search(q="Shape of You", lang="all", pref_lang="tamil")
+        ids = [s["id"] for s in data["songs"]]
+        self.assertEqual(ids[0], "saavn_s3")          # Ed Sheeran, earliest release
+        self.assertIn("saavn_s1", ids)                # cover still listed, just lower
+        self.assertNotIn("saavn_s2", ids)             # later re-listing merged away
+
+    def test_bracketed_title_counts_as_exact_match(self):
+        data = self.search(q="Hukum", lang="all", pref_lang="tamil")
+        self.assertEqual(data["songs"][0]["id"], "saavn_h1")
+
+    def test_failed_upstream_and_huge_query_do_not_crash(self):
+        with patch.object(server, "fetch_json_safe", return_value=None), \
+             patch.object(server, "search_youtube_music", return_value=[]):
+            res = self.client.get("/api/online/search/all", params={"q": "a" * 5000, "pref_lang": "tamil"})
+            auto = self.client.get("/api/online/search/autocomplete", params={"q": "b" * 5000})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(auto.status_code, 200)
+
+    def test_local_library_all_chip_is_not_filtered(self):
+        songs = [{"id": "l1", "title": "Local Love", "artist": "A", "album": "", "language": "hindi"}]
+        # With no local match the endpoint falls back to online search; keep it offline.
+        with patch.dict(server.PLAYLIST_CACHE, {"Mine": {"songs": songs}}, clear=True), \
+             patch.object(server, "online_search_all", return_value={"songs": []}):
+            all_res = self.client.get("/api/search", params={"q": "love", "lang": "all", "pref_lang": "tamil"}).json()
+            ta_res = self.client.get("/api/search", params={"q": "love", "lang": "tamil", "pref_lang": "tamil"}).json()
+        self.assertEqual(len(all_res["songs"]), 1)
+        self.assertEqual(len(ta_res["songs"]), 0)
 
 
 if __name__ == "__main__":

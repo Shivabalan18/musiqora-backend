@@ -103,7 +103,7 @@ class UtilityTests(unittest.TestCase):
             {"id": "hi1", "title": "Echo (Hindi)", "language": "unknown"},
         ]
 
-        def fake_fetch(url, timeout=7):
+        def fake_fetch(url, timeout=7, retries=2):
             if "search.getAlbumResults" in url:
                 return {"results": []}
             if "autocomplete.get" in url:
@@ -120,7 +120,9 @@ class UtilityTests(unittest.TestCase):
 
         self.assertEqual([song["id"] for song in preferred_result["songs"]], ["saavn_ta1"])
         self.assertEqual([song["id"] for song in explicit_result["songs"]], ["saavn_hi1"])
-        self.assertEqual(unmatched_result["songs"], [])
+        # Nothing in the preferred language: show every language rather than an empty page.
+        # (Both fakes are "Echo" with no artist, so they merge into one song.)
+        self.assertEqual(len(unmatched_result["songs"]), 1)
 
     def test_local_library_search_filters_to_preference(self):
         playlist_cache = {

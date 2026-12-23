@@ -403,17 +403,20 @@ async def stream_song(playlist_name: str, filename: str, request: Request):
     return StreamingResponse(iterfile_full(), status_code=200, headers=headers)
 
 @app.get("/api/search")
-def search_library(q: str = "", lang: str = "all", pref_lang: str = "tamil"):
+def search_library(q: str = "", lang: str = "", pref_lang: str = "tamil"):
     """Global search across all playlists and all local songs with rich metadata and offline badge support."""
     query = q.lower().strip()
     if not query:
         return {"top_result": None, "songs": [], "count": 0, "is_offline": True}
-    target_lang = (lang or "all").lower().strip()
+    target_lang = (lang or "").lower().strip()
     preferred_lang = (pref_lang or "tamil").split(",")[0].lower().strip()
     query_lang = _explicit_search_language(query)
-    effective_lang = _canonical_language(
-        target_lang if target_lang != "all" else query_lang or preferred_lang
-    )
+    if target_lang == "all" and not query_lang:
+        effective_lang = "all"  # the "All" chip: every song in your library
+    else:
+        effective_lang = _canonical_language(
+            target_lang if target_lang and target_lang != "all" else query_lang or preferred_lang
+        )
     matches = []
     seen_ids = set()
     for playlist_name, pl in PLAYLIST_CACHE.items():
@@ -555,6 +558,12 @@ def decrypt_saavn_url(enc: str) -> str:
     except Exception:
         return ""
 
+def _safe_int(value) -> Optional[int]:
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
 def format_saavn_song(item: dict) -> dict:
     more = item.get("more_info", {})
     enc = more.get("encrypted_media_url", "") or item.get("encrypted_media_url", "")
@@ -649,6 +658,7 @@ def format_saavn_song(item: dict) -> dict:
         "has_lyrics": more.get("has_lyrics") == "true",
         "has_320kbps": more.get("320kbps") == "true",
         "language": clean_html(item.get("language") or more.get("language") or "").lower().strip(),
+        "play_count": _safe_int(item.get("play_count")),
         "source": "jiosaavn",
         "badge": "Studio 320k",
         "energy_class": energy_class,
@@ -1133,26 +1143,43 @@ def _explicit_search_language(query: str) -> str:
                 return canonical
     return ""
 
+MAX_SEARCH_QUERY_LENGTH = 120
+SEARCH_FETCH_TIMEOUT = 5
+# Below this many preferred-language songs (i.e. none), search shows every language instead.
+MIN_STRICT_RESULTS = 1
+OBSCURE_PLAY_COUNT = 10_000
+
 @app.get("/api/online/search/all")
-def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = False, lang: str = "all", pref_lang: str = "tamil"):
-    """Full multi-category search with strict preferred-language filtering."""
-    query = q.strip()
+def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = False, lang: str = "", pref_lang: str = "tamil"):
+    """Full multi-category search.
+
+    Language rules:
+    - lang=<language> (a chip) or a language named in the query: only that language.
+    - lang=all: every language, the preferred language ranked first.
+    - lang not sent: the preferred language only, unless that finds no songs at all;
+      then every language, preferred first (so a Tamil listener searching "Kesariya"
+      still finds it).
+    """
+    # Very long input is never a real song name and only slows the upstream API down.
+    query = q.strip()[:MAX_SEARCH_QUERY_LENGTH]
     if not query:
         return {"top_result": None, "songs": [], "yt_songs": [], "artists": [], "albums": [], "playlists": [], "is_movie_query": False, "page": 1, "has_more": False, "did_you_mean": None}
 
-    target_lang = (lang or "all").lower().strip()
+    target_lang = (lang or "").lower().strip()
     preferred_lang = (pref_lang or "tamil").split(",")[0].lower().strip()
     query_lang = _explicit_search_language(query)
-    # An explicit language chip wins; otherwise allow a language named in the query
-    # to override the saved preference.
-    effective_lang = (
-        target_lang if target_lang != "all"
-        else query_lang or preferred_lang
-    )
+    # An explicit language chip wins; then a language named in the query; then the saved preference.
+    if target_lang and target_lang != "all":
+        effective_lang, strict_required = target_lang, True
+    elif query_lang:
+        effective_lang, strict_required = query_lang, True
+    else:
+        effective_lang, strict_required = preferred_lang, False
     effective_lang = _canonical_language(effective_lang)
-    is_strict_filter = effective_lang != "all"
+    # With the "All" chip the preferred language is only used for ranking.
+    is_strict_filter = strict_required or (effective_lang != "all" and target_lang != "all")
 
-    search_all_cache_key = f"search_all_{q.lower().strip()}_{n}_{p}_{include_yt}_{target_lang}_{preferred_lang}"
+    search_all_cache_key = f"search_all_{query.lower()}_{n}_{p}_{include_yt}_{target_lang}_{preferred_lang}"
     cached_all = SEARCH_LRU_CACHE.get(search_all_cache_key)
     if cached_all is not None:
         return cached_all
@@ -1166,11 +1193,13 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
     if p > 1:
         search_encoded = encoded_lang_q if (is_strict_filter and not has_lang_in_query) else encoded_q
         url_songs = f"https://www.jiosaavn.com/api.php?__call=search.getResults&q={search_encoded}&_format=json&api_version=4&ctx=android&n={n}&p={p}"
-        data_songs = fetch_json_safe(url_songs) or {}
+        data_songs = fetch_json_safe(url_songs, timeout=SEARCH_FETCH_TIMEOUT, retries=1) or {}
         raw_songs = data_songs.get("results", [])
         saavn_songs = [format_saavn_song(s) for s in raw_songs]
         if is_strict_filter:
-            saavn_songs = [s for s in saavn_songs if _song_matches_language(s, effective_lang)]
+            strict_songs = [s for s in saavn_songs if _song_matches_language(s, effective_lang)]
+            if strict_required or len(strict_songs) >= MIN_STRICT_RESULTS:
+                saavn_songs = strict_songs
         p_res = {
             "top_result": None,
             "is_movie_query": False,
@@ -1187,6 +1216,10 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
         SEARCH_LRU_CACHE.set(search_all_cache_key, p_res, ttl=600)
         return p_res
 
+    # Search should answer in a few seconds: shorter timeouts and one retry instead of
+    # the default 3 attempts x 7s, which let a single slow request stall the whole page.
+    fetch_fast = lambda url: fetch_json_safe(url, timeout=SEARCH_FETCH_TIMEOUT, retries=1)
+
     url_auto = f"https://www.jiosaavn.com/api.php?__call=autocomplete.get&query={encoded_lang_q if effective_lang != 'all' else encoded_q}&_format=json&_marker=0&ctx=android"
     url_songs = f"https://www.jiosaavn.com/api.php?__call=search.getResults&q={encoded_q}&_format=json&api_version=4&ctx=android&n={n}&p=1"
     url_wild = f"https://www.jiosaavn.com/api.php?__call=search.getResults&q={encoded_q}*&_format=json&api_version=4&ctx=android&n={n}&p=1"
@@ -1194,15 +1227,15 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
 
     futures = {}
     with ThreadPoolExecutor(max_workers=7) as executor:
-        futures["auto"] = executor.submit(fetch_json_safe, url_auto)
-        futures["songs"] = executor.submit(fetch_json_safe, url_songs)
-        futures["wild"] = executor.submit(fetch_json_safe, url_wild)
-        futures["albs"] = executor.submit(fetch_json_safe, url_albs)
+        futures["auto"] = executor.submit(fetch_fast, url_auto)
+        futures["songs"] = executor.submit(fetch_fast, url_songs)
+        futures["wild"] = executor.submit(fetch_fast, url_wild)
+        futures["albs"] = executor.submit(fetch_fast, url_albs)
         if effective_lang != "all" and not has_lang_in_query:
             url_lang_songs = f"https://www.jiosaavn.com/api.php?__call=search.getResults&q={encoded_lang_q}&_format=json&api_version=4&ctx=android&n={n}&p=1"
             url_lang_albs = f"https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&q={encoded_lang_q}&_format=json&api_version=4&ctx=android&n=8&p=1"
-            futures["lang_songs"] = executor.submit(fetch_json_safe, url_lang_songs)
-            futures["lang_albs"] = executor.submit(fetch_json_safe, url_lang_albs)
+            futures["lang_songs"] = executor.submit(fetch_fast, url_lang_songs)
+            futures["lang_albs"] = executor.submit(fetch_fast, url_lang_albs)
         if include_yt:
             futures["yt"] = executor.submit(search_youtube_music, lang_query, 12)
         
@@ -1210,9 +1243,9 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
         data_songs = futures["songs"].result() or {}
         data_wild = futures["wild"].result() or {}
         data_albums = futures["albs"].result() or {}
-        data_lang_songs = futures["lang_songs"].result() if "lang_songs" in futures else {}
-        data_lang_albums = futures["lang_albs"].result() if "lang_albs" in futures else {}
-        yt_songs = futures["yt"].result() if "yt" in futures else []
+        data_lang_songs = (futures["lang_songs"].result() or {}) if "lang_songs" in futures else {}
+        data_lang_albums = (futures["lang_albs"].result() or {}) if "lang_albs" in futures else {}
+        yt_songs = (futures["yt"].result() or []) if "yt" in futures else []
 
     # Merge JioSaavn Songs (deduplicated, prioritizing preferred language matches first)
     raw_songs = []
@@ -1234,7 +1267,9 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
     # Relevance re-ranking: Prioritize song name over artist name + give preference to recommendation primary language OVER original language
     q_lower = query.lower().strip()
     def song_relevance_score(s):
-        t = s.get("title", "").lower().strip()
+        # Compare titles without "(From ...)" / "[Remix]" parts so "Hukum (From "Jailer")"
+        # counts as an exact match for "hukum".
+        t = re.sub(r'\([^)]*\)|\[[^\]]*\]', '', s.get("title", "")).lower().strip() or s.get("title", "").lower().strip()
         a = s.get("artist", "").lower().strip()
         s_lang = (s.get("language") or "").lower().strip()
         s_alb = (s.get("album") or "").lower().strip()
@@ -1265,18 +1300,35 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
             if is_strict_filter:
                 score = score - 30 if is_pref else score + 30
             else:
-                score = score - 15 if is_pref else score + 6
+                # "All" chip: the preferred language only breaks ties, so an exact
+                # title match in any language still beats a partial match.
+                score = score - 0.5 if is_pref else score
+        # Within the same match level, an upload almost nobody plays (often a cover or a
+        # re-upload) goes behind the well-known version. Never enough to change level.
+        plays = s.get("play_count")
+        if plays is not None and plays < OBSCURE_PLAY_COUNT:
+            score += 0.75
         return score
 
     if is_strict_filter:
-        saavn_songs = [s for s in saavn_songs if _song_matches_language(s, effective_lang)]
-        yt_songs = [s for s in yt_songs if _song_matches_language(s, effective_lang)]
+        strict_songs = [s for s in saavn_songs if _song_matches_language(s, effective_lang)]
+        if strict_required or len(strict_songs) >= MIN_STRICT_RESULTS:
+            saavn_songs = strict_songs
+            yt_songs = [s for s in yt_songs if _song_matches_language(s, effective_lang)]
+        else:
+            # Hardly anything in the preferred language: show every language instead of an
+            # empty page. song_relevance_score reads is_strict_filter, so ranking softens too.
+            is_strict_filter = False
 
     saavn_songs.sort(key=song_relevance_score)
 
     # Deduplicate near-identical tracks with different JioSaavn IDs (preserving Rathinamo versions)
     deduped_saavn = []
     seen_song_keys = set()
+    kept_index_by_key = {}
+    def _year_of(song):
+        year = _safe_int(song.get("year"))
+        return year if year and year > 1900 else 9999
     for s in saavn_songs:
         t_raw = (s.get("title") or "").lower().strip()
         if "rathinamo" in t_raw:
@@ -1286,12 +1338,22 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
         t_norm = re.sub(r'\s*-\s*(tamil|telugu|hindi|malayalam|kannada|english|audio|lyric|video).*$', '', t_norm).strip()
         t_norm = re.sub(r'\s+', ' ', t_norm)
         a_norm = (s.get("artist") or "").lower().split(",")[0].strip()
-        # Deduplicate the same song across different languages, keeping the highest-ranked (recommended language) version
-        dedup_key = t_norm if t_norm else f"{t_norm}|{a_norm}"
+        # Deduplicate the same song across different languages (same title and lead artist),
+        # keeping the highest-ranked version. Title alone is not enough: a cover with the
+        # same name would hide the original.
+        dedup_key = f"{t_norm}|{a_norm}"
         if t_norm and dedup_key in seen_song_keys:
+            # Same song listed again (often inside a later compilation). Keep the ranked
+            # position but show the earliest release, which is normally the original album.
+            kept_at = kept_index_by_key[dedup_key]
+            kept = deduped_saavn[kept_at]
+            same_language = (kept.get("language") or "") == (s.get("language") or "")
+            if same_language and _year_of(s) < _year_of(kept):
+                deduped_saavn[kept_at] = s
             continue
         if t_norm:
             seen_song_keys.add(dedup_key)
+            kept_index_by_key[dedup_key] = len(deduped_saavn)
         deduped_saavn.append(s)
     saavn_songs = deduped_saavn
 
@@ -1374,7 +1436,7 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
     if movie_album and movie_album_id:
         # Fetch the entire tracklist of the movie playlist
         detail_url = f"https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&albumid={movie_album_id}&_format=json&api_version=4&ctx=android"
-        album_detail = fetch_json_safe(detail_url, timeout=6) or {}
+        album_detail = fetch_json_safe(detail_url, timeout=SEARCH_FETCH_TIMEOUT, retries=0) or {}
         raw_movie_songs = album_detail.get("list", [])
         if raw_movie_songs:
             is_movie_query = True
@@ -1474,7 +1536,7 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
             if song_album_id and song_title_match:
                 alb_detail = fetch_json_safe(
                     f"https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&albumid={song_album_id}&_format=json&api_version=4&ctx=android",
-                    timeout=5
+                    timeout=SEARCH_FETCH_TIMEOUT, retries=0
                 ) or {}
                 raw_alb_songs = alb_detail.get("list", [])
                 if raw_alb_songs:
@@ -1606,7 +1668,12 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
     # Did You Mean / Typo Suggestion Detection
     did_you_mean = None
     top_suggestions = data_auto.get("topquery", {}).get("data", [])
-    if top_suggestions:
+    # A query that exactly names a song in the results is not a typo.
+    exact_title_hit = any(
+        re.sub(r'\([^)]*\)|\[[^\]]*\]', '', (song.get("title") or "")).lower().strip() == q_lower
+        for song in combined_songs
+    )
+    if top_suggestions and not exact_title_hit:
         raw_sug = clean_html(top_suggestions[0].get("title", "")).strip()
         base_sug = re.sub(r'\(.*?\)|\[.*?\]', '', raw_sug).split('-')[0].strip()
         if base_sug and base_sug.lower() != q_lower:
@@ -1628,7 +1695,7 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
                 break
         if movie_album and movie_album_id:
             detail_url = f"https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&albumid={movie_album_id}&_format=json&api_version=4&ctx=android"
-            album_detail = fetch_json_safe(detail_url, timeout=6) or {}
+            album_detail = fetch_json_safe(detail_url, timeout=SEARCH_FETCH_TIMEOUT, retries=0) or {}
             raw_movie_songs = album_detail.get("list", [])
             if raw_movie_songs:
                 is_movie_query = True
@@ -1717,21 +1784,22 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
     return search_payload
 
 @app.get("/api/online/search/autocomplete")
-def online_search_autocomplete(q: str = "", lang: str = "all", pref_lang: str = "tamil"):
+def online_search_autocomplete(q: str = "", lang: str = "", pref_lang: str = "tamil"):
     """Instant predictive suggestions as user types, personalized to recommendation language."""
-    query = q.strip()
+    query = q.strip()[:MAX_SEARCH_QUERY_LENGTH]
     if not query:
         return []
 
-    target_lang = (lang or "all").lower().strip()
+    # Same language rules as online_search_all: "all" ranks the preference first but hides nothing.
+    target_lang = (lang or "").lower().strip()
     preferred_lang = (pref_lang or "tamil").split(",")[0].lower().strip()
     query_lang = _explicit_search_language(query)
     effective_lang = (
-        target_lang if target_lang != "all"
+        target_lang if target_lang and target_lang != "all"
         else query_lang or preferred_lang
     )
     effective_lang = _canonical_language(effective_lang)
-    is_strict_filter = effective_lang != "all"
+    is_strict_filter = effective_lang != "all" and (target_lang != "all" or bool(query_lang))
 
     auto_cache_key = f"auto_{query.lower()}_{target_lang}_{preferred_lang}"
     cached_auto = SEARCH_LRU_CACHE.get(auto_cache_key)
