@@ -5,6 +5,14 @@
  * ============================================================================
  */
 
+// Escapes text from the server or other room members before it goes into innerHTML.
+// Everything users can type (names, titles, chat) must pass through this.
+function roomEscapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
 class MusicRoomManager {
   constructor(app) {
     this._app = app || null;
@@ -49,6 +57,36 @@ class MusicRoomManager {
 
   set app(val) {
     this._app = val;
+  }
+
+  // Secret token the server issues on create/join. It proves this device owns
+  // its client ID, so other members cannot act as us (or as the host).
+  getRoomToken(roomKey) {
+    if (!roomKey) return '';
+    try {
+      const map = JSON.parse(localStorage.getItem('musiqora_room_tokens') || '{}');
+      const k = String(roomKey).toUpperCase();
+      return map[k] || map[k.replace(/^RM-/, '')] || map['RM-' + k.replace(/^RM-/, '')] || '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  setRoomToken(room, token) {
+    if (!room || !token) return;
+    try {
+      const map = JSON.parse(localStorage.getItem('musiqora_room_tokens') || '{}');
+      if (room.id) map[String(room.id).toUpperCase()] = token;
+      if (room.code) map[String(room.code).toUpperCase()] = token;
+      localStorage.setItem('musiqora_room_tokens', JSON.stringify(map));
+    } catch (_) { }
+  }
+
+  roomHeaders(roomKey) {
+    const headers = { 'Content-Type': 'application/json' };
+    const token = this.getRoomToken(roomKey || this.activeRoom?.id);
+    if (token) headers['X-Room-Token'] = token;
+    return headers;
   }
 
   getOrCreateClientId() {
@@ -521,23 +559,71 @@ class MusicRoomManager {
   }
 
   // ================= 2. ROOM DISCOVERY =================
-  loadDiscovery() {
-    // Clean mode: focused strictly on Room Creation & Code Join
+  async loadDiscovery() {
+    const listEl = document.getElementById('rooms-public-list');
+    if (!listEl) return;
+
+    const escapeHtml = roomEscapeHtml;
+
+    try {
+      const baseUrl = await this.getFastestServerUrl().catch(() => 'https://musiqora-backend.onrender.com');
+      const res = await fetch(`${baseUrl}/api/rooms/list`, { signal: AbortSignal.timeout(20000) });
+      const data = await res.json();
+      const rooms = Array.isArray(data?.rooms) ? data.rooms : [];
+      const publicRooms = rooms
+        .filter(r => r && r.privacy !== 'private')
+        .sort((a, b) => (b.member_count || 0) - (a.member_count || 0) || (b.created_at || 0) - (a.created_at || 0))
+        .slice(0, 6);
+
+      if (!publicRooms.length) {
+        listEl.innerHTML = '<div class="rooms-empty-card">No public rooms live right now — tap <strong>Start Hosting</strong> to go live!</div>';
+        return;
+      }
+
+      listEl.innerHTML = publicRooms.map((room) => {
+        const name = escapeHtml(room.name || 'Music Room');
+        const host = escapeHtml(room.host_name || 'Host');
+        const count = Number(room.member_count || 1);
+        const trackTitle = room.current_track?.title ? escapeHtml(room.current_track.title) : '';
+        const cover = room.current_track?.cover_url || room.cover_url || '';
+        const mood = escapeHtml((room.mood || 'chill').toUpperCase());
+        const code = escapeHtml(room.code || room.id || '');
+        const sub = trackTitle
+          ? `♪ ${trackTitle} · ${count} listening`
+          : `Hosted by ${host} · ${mood} · ${count} online`;
+
+        return `
+          <div class="public-room-row" onclick="window.musicRooms?.joinRoomByCode?.('${code}')">
+            <div class="public-room-thumb">
+              ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy">` : mood.slice(0, 2)}
+            </div>
+            <div class="public-room-info">
+              <div class="public-room-name">${name}</div>
+              <div class="public-room-meta">${sub}</div>
+            </div>
+            <span class="public-room-join-pill">Join</span>
+          </div>
+        `;
+      }).join('');
+    } catch (err) {
+      listEl.innerHTML = '<div class="rooms-empty-card">Could not load live rooms. Tap <strong>Refresh</strong> to retry.</div>';
+    }
   }
 
   // ================= 3. CREATE ROOM FLOW =================
-  openCreateRoomModal() {
+  openCreateRoomModal(defaultMood = 'chill') {
     if (!this.modalCreateRoom) {
       this.modalCreateRoom = document.getElementById('modal-create-room');
     }
     if (!this.modalCreateRoom) return;
     this.modalCreateRoom.classList.add('open');
-    this.selectedMood = 'chill';
+    const initialMood = (typeof defaultMood === 'string' && defaultMood) ? defaultMood : 'chill';
+    this.selectedMood = initialMood;
     this.selectedRoomType = 'collaborative';
     this.selectedPrivacy = 'public';
 
     document.querySelectorAll('.mood-select-pill').forEach(p => {
-      p.classList.toggle('selected', p.dataset.mood === 'chill');
+      p.classList.toggle('selected', p.dataset.mood === initialMood);
       p.onclick = () => {
         document.querySelectorAll('.mood-select-pill').forEach(el => el.classList.remove('selected'));
         p.classList.add('selected');
@@ -638,6 +724,7 @@ class MusicRoomManager {
       }
 
       this.activeServerUrl = baseUrl;
+      this.setRoomToken(data.room, data.member_token);
       this.closeCreateRoomModal();
       this.enterRoom(data.room);
       this.app?.showToast?.(`🎉 Room "${data.room.name}" created!`);
@@ -685,7 +772,7 @@ class MusicRoomManager {
     try { add(localStorage.getItem('musiqora_server_url')); } catch (e) { }
     try { add(this.getServerBaseUrl()); } catch (e) { }
     try { add(localStorage.getItem('musiqora_public_tunnel_url')); } catch (e) { }
-    add('https://latitude-vote-visible-urge.trycloudflare.com');
+    add('https://musiqora-backend.onrender.com');
     if (!isHttps) {
       add('http://192.168.29.78:8080');
       add('http://localhost:8080');
@@ -720,7 +807,7 @@ class MusicRoomManager {
       return await Promise.any(promises);
     } catch (allErr) {
       // Final fallback: try live public tunnel directly with generous 8s cellular timeout
-      const pubUrl = (localStorage.getItem('musiqora_public_tunnel_url') || 'https://latitude-vote-visible-urge.trycloudflare.com').replace(/\/+$/, '');
+      const pubUrl = (localStorage.getItem('musiqora_public_tunnel_url') || 'https://musiqora-backend.onrender.com').replace(/\/+$/, '');
       try {
         const ctrl = new AbortController();
         const tid = setTimeout(() => ctrl.abort(), 8000);
@@ -814,7 +901,7 @@ class MusicRoomManager {
       const jTid = setTimeout(() => jCtrl.abort(), 8000);
       const joinRes = await fetch(`${this.activeServerUrl}/api/rooms/${encodeURIComponent(cleanCode)}/join`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.roomHeaders(r.id || cleanCode),
         body: JSON.stringify({
           user_id: this.clientId,
           user_name: this.userName,
@@ -832,6 +919,7 @@ class MusicRoomManager {
       }
 
       const data = await joinRes.json();
+      this.setRoomToken(data.room, data.member_token);
       if (this.fastJoinInput) this.fastJoinInput.value = '';
       this.enterRoom(data.room);
       this.app?.showToast?.(`🎧 Joined "${data.room.name}"!`);
@@ -895,7 +983,7 @@ class MusicRoomManager {
     const baseUrl = this.activeServerUrl || this.getServerBaseUrl();
     fetch(`${baseUrl}/api/rooms/${encodeURIComponent(roomId)}/leave`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.roomHeaders(roomId),
       body: JSON.stringify({ user_id: this.clientId })
     }).catch(() => { });
 
@@ -947,13 +1035,13 @@ class MusicRoomManager {
     if (!wsHost) {
       let baseUrl = this.getServerBaseUrl();
       if (!baseUrl || baseUrl.includes('appassets.androidplatform.net')) {
-        baseUrl = 'https://latitude-vote-visible-urge.trycloudflare.com';
+        baseUrl = 'https://musiqora-backend.onrender.com';
       }
       wsProto = baseUrl.startsWith('https') ? 'wss:' : 'ws:';
       wsHost = baseUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '');
     }
 
-    const wsUrl = `${wsProto}//${wsHost}/ws/room/${encodeURIComponent(roomId)}/${encodeURIComponent(this.clientId)}`;
+    const wsUrl = `${wsProto}//${wsHost}/ws/room/${encodeURIComponent(roomId)}/${encodeURIComponent(this.clientId)}?token=${encodeURIComponent(this.getRoomToken(roomId))}`;
 
     try {
       this.ws = new WebSocket(wsUrl);
@@ -1405,7 +1493,7 @@ class MusicRoomManager {
     const baseUrl = this.activeServerUrl || this.getServerBaseUrl();
     fetch(`${baseUrl}/api/rooms/${encodeURIComponent(this.activeRoom.id)}/sync`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.roomHeaders(),
       body: JSON.stringify(payload)
     }).catch(() => { });
   }
@@ -1484,7 +1572,7 @@ class MusicRoomManager {
     const baseUrl = this.activeServerUrl || this.getServerBaseUrl();
     fetch(`${baseUrl}/api/rooms/${encodeURIComponent(this.activeRoom.id)}/queue/prev`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.roomHeaders(),
       body: JSON.stringify({ caller_id: this.clientId })
     }).then(r => r.json()).then(data => {
       if (data.current_track) {
@@ -1551,21 +1639,28 @@ class MusicRoomManager {
 
     if (this.roomMembersRow && room.participants) {
       const parts = Array.isArray(room.participants) ? room.participants : Object.values(room.participants);
-      this.roomMembersRow.innerHTML = parts.map(p => {
+      const esc = roomEscapeHtml;
+      this.roomMembersRow.innerHTML = parts.map((p, idx) => {
         const isHost = p.id === room.host_id;
         const isDj = p.id === room.current_dj_id;
         const isYou = p.id === this.clientId;
         return `
-          <div class="room-member-avatar-chip" title="${p.name}" onclick="window.musicRooms.promptMemberAction('${p.id}', '${p.name}')">
+          <div class="room-member-avatar-chip" title="${esc(p.name)}" data-member-index="${idx}">
             <div class="member-circle-wrap">
-              <span>${p.avatar || '🎧'}</span>
+              <span>${esc(p.avatar || '🎧')}</span>
               ${isHost ? '<span class="member-role-badge">👑</span>' : ''}
             </div>
-            <span>${p.name}${isYou ? ' (You)' : ''}</span>
+            <span>${esc(p.name)}${isYou ? ' (You)' : ''}</span>
             ${isDj ? '<span class="dj-active-indicator">DJ</span>' : ''}
           </div>
         `;
       }).join('');
+      // Attach click handlers in JS instead of inline onclick strings, so a
+      // member name containing quotes cannot break out into script.
+      this.roomMembersRow.querySelectorAll('[data-member-index]').forEach((el) => {
+        const p = parts[Number(el.dataset.memberIndex)];
+        if (p) el.addEventListener('click', () => this.promptMemberAction(p.id, p.name));
+      });
     }
   }
 
@@ -1585,7 +1680,7 @@ class MusicRoomManager {
     try {
       await fetch(`${baseUrl}/api/rooms/${encodeURIComponent(this.activeRoom.id)}/control/dj`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.roomHeaders(),
         body: JSON.stringify({
           caller_id: this.clientId,
           target_id: targetUserId,
@@ -1644,18 +1739,19 @@ class MusicRoomManager {
 
     const canReorder = this.canControlPlayback();
 
+    const esc = roomEscapeHtml;
     this.roomQueueList.innerHTML = queue.map((t, idx) => {
-      const addedBy = t.added_by?.name || 'Member';
+      const addedBy = esc(t.added_by?.name || 'Member');
       const isMyTrack = t.added_by?.id === this.clientId;
       const canDelete = canReorder || isMyTrack;
 
       return `
         <div class="room-queue-item" data-index="${idx}">
-          <img class="room-queue-thumb" src="${t.cover_url || 'icon.png'}" onerror="this.src='icon.png'">
+          <img class="room-queue-thumb" src="${esc(t.cover_url || 'icon.png')}" onerror="this.src='icon.png'">
           <div class="room-queue-meta">
-            <div class="room-queue-title">${t.title}</div>
+            <div class="room-queue-title">${esc(t.title)}</div>
             <div class="room-queue-sub">
-              <span>${t.artist || 'Unknown'}</span>
+              <span>${esc(t.artist || 'Unknown')}</span>
               <span>•</span>
               <span class="queue-added-by">added by ${addedBy}</span>
             </div>
@@ -1676,7 +1772,7 @@ class MusicRoomManager {
     try {
       await fetch(`${baseUrl}/api/rooms/${encodeURIComponent(this.activeRoom.id)}/queue/reorder`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.roomHeaders(),
         body: JSON.stringify({
           from_index: fromIdx,
           to_index: toIdx,
@@ -1694,7 +1790,7 @@ class MusicRoomManager {
     try {
       await fetch(`${baseUrl}/api/rooms/${encodeURIComponent(this.activeRoom.id)}/queue/remove`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.roomHeaders(),
         body: JSON.stringify({
           index: index,
           caller_id: this.clientId
@@ -1714,7 +1810,7 @@ class MusicRoomManager {
     try {
       const res = await fetch(`${baseUrl}/api/rooms/${encodeURIComponent(this.activeRoom.id)}/queue/vote-skip`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.roomHeaders(),
         body: JSON.stringify({
           user_id: this.clientId,
           is_host: isHost
@@ -1774,10 +1870,10 @@ class MusicRoomManager {
           this.cachedSearchTracks = [urlTrack];
           this.roomSongSearchResults.innerHTML = `
             <div class="room-search-item">
-              <img class="room-search-thumb" src="${urlTrack.cover_url}" onerror="this.src='icon.png'">
+              <img class="room-search-thumb" src="${roomEscapeHtml(urlTrack.cover_url)}" onerror="this.src='icon.png'">
               <div class="room-search-meta">
-                <div class="room-search-title">${urlTrack.title}</div>
-                <div class="room-search-artist">${urlTrack.artist} • Direct Stream</div>
+                <div class="room-search-title">${roomEscapeHtml(urlTrack.title)}</div>
+                <div class="room-search-artist">${roomEscapeHtml(urlTrack.artist)} • Direct Stream</div>
               </div>
               <button class="btn-room-q-add" onclick="window.musicRooms.addToRoomQueueFromSearch(0, this)">+ Queue</button>
             </div>
@@ -1817,17 +1913,17 @@ class MusicRoomManager {
         const dur = s.duration || (s.duration_seconds ? this.app?.formatTime?.(s.duration_seconds) : '') || '';
         return `
           <div class="room-search-item">
-            <img class="room-search-thumb" src="${s.cover_url || 'icon.png'}" onerror="this.src='icon.png'">
+            <img class="room-search-thumb" src="${roomEscapeHtml(s.cover_url || 'icon.png')}" onerror="this.src='icon.png'">
             <div class="room-search-meta">
-              <div class="room-search-title">${s.title}</div>
-              <div class="room-search-artist">${s.artist || 'Unknown'}${dur ? ` • ${dur}` : ''}</div>
+              <div class="room-search-title">${roomEscapeHtml(s.title)}</div>
+              <div class="room-search-artist">${roomEscapeHtml(s.artist || 'Unknown')}${dur ? ` • ${roomEscapeHtml(dur)}` : ''}</div>
             </div>
             <button class="btn-room-q-add" onclick="window.musicRooms.addToRoomQueueFromSearch(${idx}, this)">+ Queue</button>
           </div>
         `;
       }).join('');
     } catch (e) {
-      this.roomSongSearchResults.innerHTML = `<div style="text-align: center; color: #f43f5e; padding: 20px;">Search error: ${e.message}</div>`;
+      this.roomSongSearchResults.innerHTML = `<div style="text-align: center; color: #f43f5e; padding: 20px;">Search error: ${roomEscapeHtml(e.message)}</div>`;
     }
   }
 
@@ -1857,7 +1953,7 @@ class MusicRoomManager {
     try {
       await fetch(`${baseUrl}/api/rooms/${encodeURIComponent(this.activeRoom.id)}/queue/add`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.roomHeaders(),
         body: JSON.stringify({
           track: track,
           caller_id: this.clientId,
@@ -1891,34 +1987,36 @@ class MusicRoomManager {
 
     const dateStr = new Date((msg.timestamp || Date.now() / 1000) * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+    const esc = roomEscapeHtml;
     let recCard = '';
     if (msg.type === 'recommendation' && msg.song) {
-      const songJson = JSON.stringify(msg.song).replace(/'/g, "&#39;");
       recCard = `
         <div class="chat-recommendation-card">
-          <img src="${msg.song.cover_url || 'icon.png'}" style="width: 38px; height: 38px; border-radius: 8px;">
+          <img src="${esc(msg.song.cover_url || 'icon.png')}" style="width: 38px; height: 38px; border-radius: 8px;">
           <div style="flex:1; min-width: 0;">
-            <div style="font-size: 12.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${msg.song.title}</div>
-            <div style="font-size: 11px; color: rgba(255,255,255,0.6);">${msg.song.artist || ''}</div>
+            <div style="font-size: 12.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(msg.song.title)}</div>
+            <div style="font-size: 11px; color: rgba(255,255,255,0.6);">${esc(msg.song.artist || '')}</div>
           </div>
-          <button class="chat-rec-btn-add" onclick='window.musicRooms.addToRoomQueue(${songJson})'>+ Queue</button>
+          <button class="chat-rec-btn-add">+ Queue</button>
         </div>
       `;
     }
 
     bubble.innerHTML = `
-      <div class="chat-author-avatar">${msg.user_avatar || '🎧'}</div>
+      <div class="chat-author-avatar">${esc(msg.user_avatar || '🎧')}</div>
       <div class="chat-content-wrap">
         <div class="chat-header-row">
-          <span class="chat-author-name">${msg.user_name || 'Member'}</span>
-          <span class="chat-time">${dateStr}</span>
+          <span class="chat-author-name">${esc(msg.user_name || 'Member')}</span>
+          <span class="chat-time">${esc(dateStr)}</span>
         </div>
         <div class="chat-text">
-          ${msg.text}
+          ${esc(msg.text)}
           ${recCard}
         </div>
       </div>
     `;
+    const recBtn = recCard ? bubble.querySelector('.chat-rec-btn-add') : null;
+    if (recBtn) recBtn.addEventListener('click', () => this.addToRoomQueue(msg.song));
 
     this.roomChatStream.appendChild(bubble);
     if (autoScroll) {
@@ -1945,7 +2043,7 @@ class MusicRoomManager {
       const baseUrl = this.activeServerUrl || this.getServerBaseUrl();
       fetch(`${baseUrl}/api/rooms/${encodeURIComponent(this.activeRoom.id)}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.roomHeaders(),
         body: JSON.stringify(payload)
       }).catch(() => { });
     }
@@ -1977,7 +2075,7 @@ class MusicRoomManager {
       const baseUrl = this.activeServerUrl || this.getServerBaseUrl();
       fetch(`${baseUrl}/api/rooms/${encodeURIComponent(this.activeRoom.id)}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.roomHeaders(),
         body: JSON.stringify(payload)
       }).catch(() => { });
     }
@@ -2092,7 +2190,7 @@ class MusicRoomManager {
     if (inviteOrigin && !inviteOrigin.includes('localhost') && !inviteOrigin.includes('127.0.0.1') && !inviteOrigin.includes('appassets.androidplatform.net') && !inviteOrigin.includes('192.168.')) {
       // Current origin is public cloud URL
     } else {
-      inviteOrigin = localStorage.getItem('musiqora_public_tunnel_url') || 'https://latitude-vote-visible-urge.trycloudflare.com';
+      inviteOrigin = localStorage.getItem('musiqora_public_tunnel_url') || 'https://musiqora-backend.onrender.com';
     }
     const fullUrl = `${inviteOrigin}/?room=${encodeURIComponent(this.activeRoom.id)}`;
     if (codeEl) codeEl.innerText = this.activeRoom.id || this.activeRoom.code;
@@ -2194,7 +2292,7 @@ class MusicRoomManager {
       }
     }
     // 5. Fallback LAN IP or Cloud Tunnel
-    return 'https://latitude-vote-visible-urge.trycloudflare.com';
+    return 'https://musiqora-backend.onrender.com';
   }
 
   getMoodEmoji(mood) {

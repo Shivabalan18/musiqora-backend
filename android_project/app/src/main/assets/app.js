@@ -9,7 +9,19 @@ window.handleSongImageError = function (img, title, artist) {
   }
 };
 
+// Escapes text before it goes into innerHTML. Song titles come from YouTube and
+// other catalogs that anyone can upload to, so they must never be trusted as HTML.
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
 class SpotifyApp {
+  escapeHtml(value) {
+    return escapeHtml(value);
+  }
+
   // ================= PERMANENT STORAGE LAYER =================
   storageGet(key, defaultVal = null) {
     let raw = null;
@@ -3294,7 +3306,7 @@ class SpotifyApp {
             </div>
             <div style="flex: 1; min-width: 0; text-align: left;">
               <div style="font-size: 13.5px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                ${acc.name || acc.email}
+                ${escapeHtml(acc.name || acc.email)}
               </div>
               <div style="font-size: 12px; color: #94A3B8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                 ${acc.email}
@@ -4774,13 +4786,13 @@ class SpotifyApp {
         <div class="quick-card ${isPlaying ? 'is-playing-card' : ''}" data-id="${item.id}" data-type="${item.type || 'online'}" title="${(item.title || '').replace(/"/g, '&quot;')}">
           ${coverMarkup}
           <div class="quick-card-info">
-            <span class="quick-card-title">${item.title || 'Playlist'}</span>
+            <span class="quick-card-title">${escapeHtml(item.title || 'Playlist')}</span>
             <span class="quick-card-sub">
               ${isPlaying ? '<span class="quick-playing-eq"><span></span><span></span><span></span></span>' : ''}
-              ${item.subtitle || 'Playlist'}
+              ${escapeHtml(item.subtitle || 'Playlist')}
             </span>
           </div>
-          <button class="quick-card-play" title="Play ${item.title || ''}" aria-label="Play ${item.title || ''}">
+          <button class="quick-card-play" title="Play ${escapeHtml(item.title || '')}" aria-label="Play ${escapeHtml(item.title || '')}">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
           </button>
         </div>
@@ -4846,8 +4858,8 @@ class SpotifyApp {
               <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
             </button>
           </div>
-          <div class="shelf-card-name">${pl.title}</div>
-          <div class="shelf-card-desc">${pl.subtitle || (pl.track_count ? pl.track_count + ' songs' : 'Curated Playlist')}</div>
+          <div class="shelf-card-name">${escapeHtml(pl.title)}</div>
+          <div class="shelf-card-desc">${escapeHtml(pl.subtitle || (pl.track_count ? pl.track_count + ' songs' : 'Curated Playlist'))}</div>
         </div>
       `).join('');
 
@@ -4935,11 +4947,13 @@ class SpotifyApp {
   }
 
   highlightMatch(text, query) {
-    if (!text || !query) return text || '';
-    const cleanQ = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (!cleanQ) return text;
+    const safeText = escapeHtml(text || '');
+    if (!safeText || !query) return safeText;
+    // Escape the query the same way so it still matches inside the escaped text.
+    const cleanQ = escapeHtml(query.trim()).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!cleanQ) return safeText;
     const regex = new RegExp(`(${cleanQ})`, 'gi');
-    return String(text).replace(regex, '<mark class="search-highlight">$1</mark>');
+    return safeText.replace(regex, '<mark class="search-highlight">$1</mark>');
   }
 
   updateAutocompleteSelection(items) {
@@ -5667,9 +5681,9 @@ class SpotifyApp {
           <div class="top-result-title">${topTitle}</div>
           <div class="top-result-meta">
             <span class="top-result-badge">${badgeLabel}</span>
-            <span class="top-result-subtitle">${effectiveTopResult.subtitle || ''}</span>
+            <span class="top-result-subtitle">${escapeHtml(effectiveTopResult.subtitle || '')}</span>
           </div>
-          <button class="top-result-play-btn" title="Play ${effectiveTopResult.title}" aria-label="Play">
+          <button class="top-result-play-btn" title="Play ${escapeHtml(effectiveTopResult.title)}" aria-label="Play">
             <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
           </button>
         `;
@@ -5741,7 +5755,7 @@ class SpotifyApp {
           <div class="album-card" data-album-id="${alb.id}">
             <img class="album-card-thumb" src="${alb.cover_url || 'icon.png'}" alt="${(alb.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(alb.title || '').replace(/'/g, "\\'")}', '${(alb.subtitle || alb.artist || '').replace(/'/g, "\\'")}');">
             <div class="album-card-title">${this.highlightMatch(alb.title, searchQ)}</div>
-            <div class="album-card-subtitle">${alb.subtitle || alb.artist || 'Album'}</div>
+            <div class="album-card-subtitle">${escapeHtml(alb.subtitle || alb.artist || 'Album')}</div>
           </div>
         `).join('');
 
@@ -5759,7 +5773,7 @@ class SpotifyApp {
           <div class="album-card" data-playlist-id="${pl.id}">
             <img class="playlist-card-thumb" src="${pl.cover_url || 'icon.png'}" alt="${(pl.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(pl.title || '').replace(/'/g, "\\'")}', 'Playlist');">
             <div class="playlist-card-title">${this.highlightMatch(pl.title, searchQ)}</div>
-            <div class="playlist-card-subtitle">${pl.subtitle || 'Playlist'}</div>
+            <div class="playlist-card-subtitle">${escapeHtml(pl.subtitle || 'Playlist')}</div>
           </div>
         `).join('');
 
@@ -5858,7 +5872,7 @@ class SpotifyApp {
         <div class="album-card" data-album-id="${alb.id}">
           <img class="album-card-thumb" src="${alb.cover_url || 'icon.png'}" alt="${alb.title}" loading="lazy" onerror="this.onerror=null; this.src='icon.png';">
           <div class="album-card-title">${this.highlightMatch(alb.title, searchQ)}</div>
-          <div class="album-card-subtitle">${alb.subtitle || alb.artist || 'Album'}</div>
+          <div class="album-card-subtitle">${escapeHtml(alb.subtitle || alb.artist || 'Album')}</div>
         </div>
       `).join('');
 
@@ -5879,7 +5893,7 @@ class SpotifyApp {
         <div class="album-card" data-playlist-id="${pl.id}">
           <img class="playlist-card-thumb" src="${pl.cover_url || 'icon.png'}" alt="${pl.title}" loading="lazy" onerror="this.onerror=null; this.src='icon.png';">
           <div class="playlist-card-title">${this.highlightMatch(pl.title, searchQ)}</div>
-          <div class="playlist-card-subtitle">${pl.subtitle || 'Playlist'}</div>
+          <div class="playlist-card-subtitle">${escapeHtml(pl.subtitle || 'Playlist')}</div>
         </div>
       `).join('');
 
@@ -5942,7 +5956,7 @@ class SpotifyApp {
             : `<div class="search-autocomplete-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></div>`}
             <div class="search-autocomplete-info">
               <div class="search-autocomplete-title">${highlightedTitle}</div>
-              <div class="search-autocomplete-subtitle">${item.subtitle || item.type}</div>
+              <div class="search-autocomplete-subtitle">${escapeHtml(item.subtitle || item.type)}</div>
             </div>
             <div class="search-autocomplete-arrow">↗</div>
           </div>
@@ -5994,8 +6008,8 @@ class SpotifyApp {
           ? `<img class="recent-search-thumb ${isArtist ? 'artist' : ''}" src="${item.cover_url}" alt="${(item.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(item.title || '').replace(/'/g, "\\'")}', '${(item.subtitle || '').replace(/'/g, "\\'")}');">`
           : `<div class="search-autocomplete-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm4.2 14.2L11 13V7h1.5v5.2l4.5 2.7-.8 1.3z"/></svg></div>`}
           <div class="recent-search-info">
-            <div class="recent-search-title">${item.title}</div>
-            <div class="recent-search-subtitle">${item.subtitle || 'Recent Search'}</div>
+            <div class="recent-search-title">${escapeHtml(item.title)}</div>
+            <div class="recent-search-subtitle">${escapeHtml(item.subtitle || 'Recent Search')}</div>
           </div>
           <button class="recent-search-remove-btn" title="Remove" aria-label="Remove">✕</button>
         </div>
@@ -6096,7 +6110,7 @@ class SpotifyApp {
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
                 </button>
               </div>
-              <div class="shelf-card-name">${alb.title}</div>
+              <div class="shelf-card-name">${escapeHtml(alb.title)}</div>
               <div class="shelf-card-desc">${alb.year ? alb.year + ' • Album' : 'Album'}</div>
             </div>
           `).join('');
@@ -7657,7 +7671,7 @@ class SpotifyApp {
               ${this.renderPlaylistCoverMarkup(pl)}
             </div>
             <div class="lib-pl-info">
-              <div class="lib-pl-title ${isSelected ? 'is-green' : ''}">${pl.name || pl.title || 'Custom Playlist'}</div>
+              <div class="lib-pl-title ${isSelected ? 'is-green' : ''}">${escapeHtml(pl.name || pl.title || 'Custom Playlist')}</div>
               <div class="lib-pl-subtitle">
                 <span>${pl.is_shared ? `Shared by ${pl.owner_name || 'Friend'}` : 'Playlist'} • ${pl.songs ? pl.songs.length : 0} ${pl.songs && pl.songs.length === 1 ? 'song' : 'songs'}</span>
               </div>
@@ -7671,7 +7685,7 @@ class SpotifyApp {
               ${this.renderPlaylistCoverMarkup(pl)}
             </div>
             <div class="lib-pl-info">
-              <div class="lib-pl-title ${isHighlighted ? 'is-green' : ''}">${pl.name || pl.title || 'Custom Playlist'}</div>
+              <div class="lib-pl-title ${isHighlighted ? 'is-green' : ''}">${escapeHtml(pl.name || pl.title || 'Custom Playlist')}</div>
               <div class="lib-pl-subtitle">
                 ${isDownloaded ? `<svg class="lib-download-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14l-4-4 1.41-1.41L11 13.17V7h2v6.17l2.59-2.58L17 12l-5 4z"/></svg>` : ''}
                 <span>${pl.is_shared ? `Shared by ${pl.owner_name || 'Friend'}` : `Playlist • ${pl.creator || 'You'}`} • ${pl.songs ? pl.songs.length : 0} songs</span>
@@ -7686,12 +7700,12 @@ class SpotifyApp {
     } else if (item.type === 'artist') {
       const artist = item.data;
       return `
-        <div class="lib-playlist-row is-artist" data-artist-id="${artist.id}" data-artist-name="${artist.name}">
+        <div class="lib-playlist-row is-artist" data-artist-id="${escapeHtml(artist.id)}" data-artist-name="${escapeHtml(artist.name)}">
           <div class="lib-pl-thumb">
             <img src="${artist.cover_url || 'icon.png'}" alt="${artist.name}" loading="lazy">
           </div>
           <div class="lib-pl-info">
-            <div class="lib-pl-title">${artist.name}</div>
+            <div class="lib-pl-title">${escapeHtml(artist.name)}</div>
             <div class="lib-pl-subtitle">Artist</div>
           </div>
         </div>
@@ -8014,8 +8028,8 @@ class SpotifyApp {
             <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
               <img src="${t.cover_url || 'icon.png'}" style="width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex-shrink: 0;" alt="${t.title}">
               <div style="min-width: 0;">
-                <div style="color: #fff; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${t.title}</div>
-                <div style="color: var(--text-subdued); font-size: 12px;">${t.artist} • <span style="color: var(--liquid-emerald);">${t.size_mb}</span></div>
+                <div style="color: #fff; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(t.title)}</div>
+                <div style="color: var(--text-subdued); font-size: 12px;">${escapeHtml(t.artist)} • <span style="color: var(--liquid-emerald);">${t.size_mb}</span></div>
               </div>
             </div>
             <button class="icon-btn btn-del-storage-track" data-id="${t.id}" title="Delete offline file" style="color: #ff5252; background: rgba(255,82,82,0.1); width: 34px; height: 34px; flex-shrink: 0;">
@@ -8124,8 +8138,8 @@ class SpotifyApp {
         <div style="display:flex; justify-content:space-between; align-items:center; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.06);">
           <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:82%;">
             <span style="color:var(--text-subdued); margin-right:6px; font-size:11px;">${idx + 1}.</span>
-            <span style="font-weight:600; color:#fff;">${t.title}</span>
-            <span style="color:var(--text-subdued); font-size:11px;"> - ${t.artist}</span>
+            <span style="font-weight:600; color:#fff;">${escapeHtml(t.title)}</span>
+            <span style="color:var(--text-subdued); font-size:11px;"> - ${escapeHtml(t.artist)}</span>
           </div>
           <span style="color:var(--text-subdued); font-size:11px;">${t.duration || ''}</span>
         </div>
@@ -10112,7 +10126,7 @@ class SpotifyApp {
         </div>
       `;
     } else if (covers.length > 0) {
-      return `<img src="${covers[0]}" alt="${pl.name}" loading="lazy">`;
+      return `<img src="${covers[0]}" alt="${escapeHtml(pl.name)}" loading="lazy">`;
     }
     return `
       <div class="custom-pl-thumb-empty" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #282828;">
@@ -10505,8 +10519,8 @@ class SpotifyApp {
         <div class="queue-now-playing-card">
           <img class="queue-thumb" src="${this.getTrackCover(currentTrack)}" alt="${(currentTrack.title || '').replace(/"/g, '&quot;')}" onerror="window.handleSongImageError(this, '${(currentTrack.title || '').replace(/'/g, "\\'")}', '${(currentTrack.artist || '').replace(/'/g, "\\'")}');">
           <div class="queue-meta">
-            <div class="queue-title">${currentTrack.title}</div>
-            <div class="queue-artist">${currentTrack.artist}</div>
+            <div class="queue-title">${escapeHtml(currentTrack.title)}</div>
+            <div class="queue-artist">${escapeHtml(currentTrack.artist)}</div>
           </div>
           <div style="color: var(--liquid-emerald); font-size: 18px; margin-right: 6px;">▶</div>
         </div>
@@ -10528,8 +10542,8 @@ class SpotifyApp {
           </div>
           <img class="queue-thumb" src="${this.getTrackCover(s)}" alt="${(s.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(s.title || '').replace(/'/g, "\\'")}', '${(s.artist || '').replace(/'/g, "\\'")}');">
           <div class="queue-meta" data-queue-type="user" data-play-offset="${idx}">
-            <div class="queue-title">${s.title}</div>
-            <div class="queue-artist">${s.artist}</div>
+            <div class="queue-title">${escapeHtml(s.title)}</div>
+            <div class="queue-artist">${escapeHtml(s.artist)}</div>
           </div>
           <button class="btn-queue-remove" data-queue-type="user" data-remove-offset="${idx}" title="Remove from queue" aria-label="Remove">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
@@ -10554,8 +10568,8 @@ class SpotifyApp {
           </div>
           <img class="queue-thumb" src="${this.getTrackCover(s)}" alt="${(s.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, '${(s.title || '').replace(/'/g, "\\'")}', '${(s.artist || '').replace(/'/g, "\\'")}');">
           <div class="queue-meta" data-queue-type="playlist" data-play-offset="${idx}">
-            <div class="queue-title">${s.title}</div>
-            <div class="queue-artist">${s.artist}</div>
+            <div class="queue-title">${escapeHtml(s.title)}</div>
+            <div class="queue-artist">${escapeHtml(s.artist)}</div>
           </div>
           <button class="btn-queue-remove" data-queue-type="playlist" data-remove-offset="${idx}" title="Remove from queue" aria-label="Remove">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
@@ -10925,8 +10939,8 @@ class SpotifyApp {
     this.recentScrollRow.innerHTML = this.recentlyPlayed.slice(0, 10).map((t, idx) => `
       <div class="recent-card" data-recent-idx="${idx}">
         <img class="recent-card-thumb" src="${t.cover_url || 'icon.png'}" alt="${t.title}" loading="lazy">
-        <div class="recent-card-title">${t.title}</div>
-        <div class="recent-card-artist">${t.artist}</div>
+        <div class="recent-card-title">${escapeHtml(t.title)}</div>
+        <div class="recent-card-artist">${escapeHtml(t.artist)}</div>
       </div>
     `).join('');
 
@@ -11306,7 +11320,7 @@ class SpotifyApp {
             ${this.renderPlaylistCoverMarkup(pl)}
             <div class="recent-play-hover-btn" style="position: absolute; bottom: 8px; right: 8px; width: 36px; height: 36px; border-radius: 50%; background: #1ed760; display: flex; align-items: center; justify-content: center; color: #000; font-size: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.5);">▶</div>
           </div>
-          <div class="recent-card-title" style="font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff;">${pl.name}</div>
+          <div class="recent-card-title" style="font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff;">${escapeHtml(pl.name)}</div>
           <div class="recent-card-artist" style="font-size: 12px; color: var(--text-subdued);">${songCount} ${songCount === 1 ? 'song' : 'songs'}</div>
         </div>
       `;
@@ -11587,7 +11601,7 @@ class SpotifyApp {
       this.setImportProgress(0, `⚠️ Error: ${e.message || 'Import failed'}`);
       if (this.importPlaylistStatus) {
         this.importPlaylistStatus.style.display = 'flex';
-        this.importPlaylistStatus.innerHTML = `<span style="color: #ff5555;">⚠️ ${e.message || 'Import failed. Check link and try again.'}</span>`;
+        this.importPlaylistStatus.innerHTML = `<span style="color: #ff5555;">⚠️ ${escapeHtml(e.message || 'Import failed. Check link and try again.')}</span>`;
       }
       this.showToast(e.message || 'Import failed');
     } finally {
@@ -12057,7 +12071,7 @@ class SpotifyApp {
           ${this.renderPlaylistCoverMarkup(pl)}
         </div>
         <div style="flex:1;">
-          <div style="font-weight: 700; font-size: 14px; color: #fff;">${pl.name}</div>
+          <div style="font-weight: 700; font-size: 14px; color: #fff;">${escapeHtml(pl.name)}</div>
           <div style="font-size: 12px; color: var(--text-subdued);">${pl.songs ? pl.songs.length : 0} songs</div>
         </div>
       </div>
@@ -12567,8 +12581,8 @@ class SpotifyApp {
       <div class="reco-song-row" data-idx="${i}">
         <img class="reco-song-thumb" src="${song.cover_url || 'icon.png'}" alt="${song.title}" loading="lazy">
         <div class="reco-song-info">
-          <div class="reco-song-title">${song.title}</div>
-          <div class="reco-song-artist">${song.artist}</div>
+          <div class="reco-song-title">${escapeHtml(song.title)}</div>
+          <div class="reco-song-artist">${escapeHtml(song.artist)}</div>
         </div>
         <button class="reco-add-btn" data-idx="${i}" title="${isCustom ? 'Add to playlist' : 'Add to queue'}" aria-label="Add to playlist">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
@@ -12637,8 +12651,8 @@ class SpotifyApp {
       this.homeRecoScrollRow.innerHTML = recos.map((s, idx) => `
         <div class="recent-card home-reco-card" data-idx="${idx}">
           <img class="recent-card-thumb" src="${s.cover_url || 'icon.png'}" alt="${s.title}" loading="lazy">
-          <div class="recent-card-title">${s.title}</div>
-          <div class="recent-card-artist">${s.artist}</div>
+          <div class="recent-card-title">${escapeHtml(s.title)}</div>
+          <div class="recent-card-artist">${escapeHtml(s.artist)}</div>
         </div>
       `).join('');
 
@@ -13116,11 +13130,11 @@ class SpotifyApp {
             <div class="daily-mix-art-strip">
               <div class="daily-mix-art-dots"><span></span><span></span><span></span></div>
             </div>
-            <div class="daily-mix-play-btn" data-play-idx="${idx}" title="Play ${mix.title}">
+            <div class="daily-mix-play-btn" data-play-idx="${idx}" title="Play ${escapeHtml(mix.title)}">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
             </div>
           </div>
-          <div class="daily-mix-title">${mix.title}</div>
+          <div class="daily-mix-title">${escapeHtml(mix.title)}</div>
           <div class="daily-mix-artists">${summary}</div>
         </div>
       `;
@@ -13304,8 +13318,8 @@ class SpotifyApp {
             <img class="recent-card-thumb" src="${song.cover_url || 'icon.png'}" alt="${song.title}" loading="lazy" onerror="this.src='icon.png'">
             <div class="recent-play-hover-btn">▶</div>
           </div>
-          <div class="recent-card-title">${song.title}</div>
-          <div class="recent-card-artist">${song.artist}</div>
+          <div class="recent-card-title">${escapeHtml(song.title)}</div>
+          <div class="recent-card-artist">${escapeHtml(song.artist)}</div>
           <div class="reco-reason-badge">${song.recommendation_reason || 'Curated for you'}</div>
         </div>
       `).join('');
@@ -13684,13 +13698,13 @@ class SpotifyApp {
     this.tasteLanguagesGrid.innerHTML = this.tasteLanguagesList.map(l => {
       const isSelected = this.selectedTasteLanguages.has(l.name);
       return `
-        <div class="taste-lang-card ${isSelected ? 'selected' : ''}" data-name="${l.name}">
+        <div class="taste-lang-card ${isSelected ? 'selected' : ''}" data-name="${escapeHtml(l.name)}">
           <div class="taste-lang-top">
             <span class="taste-lang-script">${l.script}</span>
             <span class="taste-lang-tick">✓</span>
           </div>
           <div class="taste-lang-bottom">
-            <div class="taste-lang-name">${l.name}</div>
+            <div class="taste-lang-name">${escapeHtml(l.name)}</div>
             <div class="taste-lang-sub">${l.sub}</div>
           </div>
         </div>
@@ -13718,13 +13732,13 @@ class SpotifyApp {
     this.tasteMoodsGrid.innerHTML = this.tasteMoodsList.map(m => {
       const isSelected = this.selectedTasteMoods.has(m.title);
       return `
-        <div class="taste-mood-card ${isSelected ? 'selected' : ''}" data-title="${m.title}">
+        <div class="taste-mood-card ${isSelected ? 'selected' : ''}" data-title="${escapeHtml(m.title)}">
           <div class="taste-mood-top">
             <span class="taste-mood-emoji">${m.emoji}</span>
             <span class="taste-mood-tick">✓</span>
           </div>
           <div class="taste-mood-bottom">
-            <div class="taste-mood-title">${m.title}</div>
+            <div class="taste-mood-title">${escapeHtml(m.title)}</div>
             <div class="taste-mood-desc">${m.desc}</div>
           </div>
         </div>
@@ -13768,12 +13782,12 @@ class SpotifyApp {
     this.tasteArtistsGrid.innerHTML = filtered.map(a => {
       const isSelected = this.selectedTasteArtists.has(a.name);
       return `
-        <div class="taste-artist-card ${isSelected ? 'selected' : ''}" data-name="${a.name}">
+        <div class="taste-artist-card ${isSelected ? 'selected' : ''}" data-name="${escapeHtml(a.name)}">
           <div class="taste-artist-avatar-wrap">
-            <img class="taste-artist-img" src="${a.img || 'icon.png'}" alt="${a.name}" loading="lazy" onerror="this.src='icon.png'">
+            <img class="taste-artist-img" src="${a.img || 'icon.png'}" alt="${escapeHtml(a.name)}" loading="lazy" onerror="this.src='icon.png'">
             <span class="taste-artist-tick-badge">✓</span>
           </div>
-          <div class="taste-artist-name">${a.name}</div>
+          <div class="taste-artist-name">${escapeHtml(a.name)}</div>
           <div class="taste-artist-tag">${a.tag || ''}</div>
         </div>
       `;
@@ -13920,9 +13934,9 @@ class SpotifyApp {
         const img = found ? found.img : 'icon.png';
         const tag = found ? found.tag : 'Artist';
         return `
-          <div class="taste-artist-circle-card" data-artist="${name}">
-            <img src="${img}" alt="${name}" loading="lazy" onerror="this.src='icon.png'">
-            <div class="taste-artist-circle-name">${name}</div>
+          <div class="taste-artist-circle-card" data-artist="${escapeHtml(name)}">
+            <img src="${img}" alt="${escapeHtml(name)}" loading="lazy" onerror="this.src='icon.png'">
+            <div class="taste-artist-circle-name">${escapeHtml(name)}</div>
             <div class="taste-artist-circle-sub">${tag}</div>
           </div>
         `;
@@ -14037,8 +14051,8 @@ class SpotifyApp {
             <img class="recent-card-thumb" src="${song.cover_url || 'icon.png'}" alt="${song.title}" loading="lazy" onerror="this.src='icon.png'">
             <div class="recent-play-hover-btn">▶</div>
           </div>
-          <div class="recent-card-title">${song.title}</div>
-          <div class="recent-card-artist">${song.artist}</div>
+          <div class="recent-card-title">${escapeHtml(song.title)}</div>
+          <div class="recent-card-artist">${escapeHtml(song.artist)}</div>
         </div>
       `).join('');
 
@@ -14084,8 +14098,8 @@ class SpotifyApp {
                 <img class="recent-card-thumb" src="${song.cover_url || 'icon.png'}" alt="${song.title}" loading="lazy" onerror="this.src='icon.png'">
                 <div class="recent-play-hover-btn">▶</div>
               </div>
-              <div class="recent-card-title">${song.title}</div>
-              <div class="recent-card-artist">${song.artist}</div>
+              <div class="recent-card-title">${escapeHtml(song.title)}</div>
+              <div class="recent-card-artist">${escapeHtml(song.artist)}</div>
             </div>
           `).join('');
 
@@ -14239,7 +14253,7 @@ class SpotifyApp {
           <div class="family-profile-avatar-wrap" style="background: ${p.color}22; border: 2px solid ${p.color}66;">
             <span>${p.avatar}</span>
           </div>
-          <div class="family-profile-name">${p.name}</div>
+          <div class="family-profile-name">${escapeHtml(p.name)}</div>
           <div class="family-profile-role">${p.role}</div>
           ${p.isCleanMode ? '<span class="family-profile-clean-tag">🛡️ Clean Mode</span>' : ''}
         </div>
@@ -14344,7 +14358,7 @@ class SpotifyApp {
         <div class="family-blend-art-wrap" style="background: linear-gradient(135deg, ${b.color1}, ${b.color2});">
           <span style="font-size: 42px;">${b.icon}</span>
         </div>
-        <div class="family-blend-title">${b.title}</div>
+        <div class="family-blend-title">${escapeHtml(b.title)}</div>
         <div class="family-blend-sub">${b.sub}</div>
       </div>
     `).join('');
@@ -14421,6 +14435,7 @@ class SpotifyApp {
       roomCode: null,
       hostId: null,
       userId: null,
+      memberToken: '',
       ws: null,
       queue: [],
       participants: []
@@ -14630,7 +14645,9 @@ class SpotifyApp {
       if (data.success && data.room) {
         this.jamState.isHost = true;
         this.jamState.roomCode = data.room.code;
-        this.jamState.hostId = data.host_id;
+        this.jamState.hostId = data.host_id || data.room.host_id;
+        this.jamState.userId = this.jamState.hostId;
+        this.jamState.memberToken = data.member_token || '';
         this.jamState.joinUrl = data.join_url || this.jamState.joinUrl;
         if (this.jamHostPin) this.jamHostPin.innerText = data.room.code;
         this.setJamActiveDots(true);
@@ -14638,7 +14655,7 @@ class SpotifyApp {
         const rawUrl = data.join_url || `${window.location.origin}/?jam=${data.room.code}`;
         this.renderJamQr(rawUrl);
 
-        this.connectJamWebSocket(data.room.code, data.host_id);
+        this.connectJamWebSocket(data.room.code, this.jamState.hostId);
         this.renderJamHostState(data.room);
       }
     } catch (err) {
@@ -14663,6 +14680,7 @@ class SpotifyApp {
         this.jamState.isGuest = true;
         this.jamState.roomCode = pin;
         this.jamState.userId = data.user_id;
+        this.jamState.memberToken = data.member_token || '';
 
         if (this.jamGuestDisconnected) this.jamGuestDisconnected.style.display = 'none';
         if (this.jamGuestConnected) this.jamGuestConnected.style.display = 'block';
@@ -14689,7 +14707,7 @@ class SpotifyApp {
     const host = this.getJamServerHost();
     const isSsl = window.location.protocol === 'https:' && window.location.hostname !== 'appassets.androidplatform.net';
     const proto = isSsl ? 'wss:' : 'ws:';
-    const wsUrl = `${proto}//${host}/ws/jam/${code}/${clientId}`;
+    const wsUrl = `${proto}//${host}/ws/jam/${code}/${clientId}?token=${encodeURIComponent(this.jamState.memberToken || '')}`;
 
     try {
       const ws = new WebSocket(wsUrl);
@@ -14748,9 +14766,9 @@ class SpotifyApp {
     }
     if (this.jamParticipantsRow && room.participants) {
       this.jamParticipantsRow.innerHTML = room.participants.map(p => `
-        <div class="jam-participant-pill" title="${p.name}">
+        <div class="jam-participant-pill" title="${escapeHtml(p.name)}">
           <span>${p.avatar || '🎧'}</span>
-          <span>${p.name}</span>
+          <span>${escapeHtml(p.name)}</span>
         </div>
       `).join('');
     }
@@ -14762,10 +14780,10 @@ class SpotifyApp {
           <div class="jam-queue-item">
             <span style="font-size: 12px; color: var(--gold-primary, #00FFA3); font-weight: 700; width: 20px;">#${i + 1}</span>
             <div style="flex: 1; min-width: 0;">
-              <div style="font-size: 13px; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${song.title}</div>
-              <div style="font-size: 11px; color: rgba(255,255,255,0.6);">${song.artist}</div>
+              <div style="font-size: 13px; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(song.title)}</div>
+              <div style="font-size: 11px; color: rgba(255,255,255,0.6);">${escapeHtml(song.artist)}</div>
             </div>
-            <span style="font-size: 11px; color: rgba(255,255,255,0.4);">${song.added_by?.name || ''}</span>
+            <span style="font-size: 11px; color: rgba(255,255,255,0.4);">${escapeHtml(song.added_by?.name || '')}</span>
           </div>
         `).join('');
       }
@@ -14805,8 +14823,8 @@ class SpotifyApp {
     const apiBase = this.getJamApiBase();
     fetch(`${apiBase}/api/jam/${this.jamState.roomCode}/reaction`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ emoji, sender_name: prof.name })
+      headers: this.jamHeaders(),
+      body: JSON.stringify({ emoji, user_id: this.jamState.userId, sender_name: prof.name })
     }).catch(()=>{});
   }
 
@@ -14815,20 +14833,28 @@ class SpotifyApp {
     const apiBase = this.getJamApiBase();
     fetch(`${apiBase}/api/jam/${this.jamState.roomCode}/vote-skip`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.jamHeaders(),
       body: JSON.stringify({ user_id: this.jamState.userId })
     }).then(r => r.json()).then(data => {
       this.showToast(data.skipped ? '⏭️ Track skipped by family vote!' : 'Voted to skip ⏭️');
     }).catch(()=>{});
   }
 
+  // The server checks this token; a member ID alone is not proof of identity.
+  jamHeaders() {
+    const headers = { 'Content-Type': 'application/json' };
+    if (this.jamState.memberToken) headers['X-Room-Token'] = this.jamState.memberToken;
+    return headers;
+  }
+
   async hostSkipJam() {
     if (!this.jamState.roomCode) return;
     const apiBase = this.getJamApiBase();
+    // The server decides host rights from the verified user ID, not from a client flag.
     fetch(`${apiBase}/api/jam/${this.jamState.roomCode}/vote-skip`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ is_host: true })
+      headers: this.jamHeaders(),
+      body: JSON.stringify({ user_id: this.jamState.hostId })
     }).catch(()=>{});
   }
 

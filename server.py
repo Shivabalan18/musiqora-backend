@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timedelta
 import urllib.request
 import urllib.parse
+import urllib.error
 import mimetypes
 import sqlite3
 import hashlib
@@ -36,10 +37,13 @@ from mutagen.id3 import ID3, APIC
 
 app = FastAPI(title="Musiqora - Premium Player", version="2.0.0")
 
+# Any origin may call the API (Android WebView, LAN IPs, the hosted site), but
+# without credentials: auth uses "Authorization: Bearer" headers, not cookies,
+# so other websites cannot ride on a user's session.
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r".*",
-    allow_credentials=True,
+    allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -280,7 +284,7 @@ def get_playlist_cover(playlist_name: str):
       </defs>
       <rect width="600" height="600" fill="url(#grad)" />
       <image x="150" y="80" width="300" height="300" href="/icon.png" />
-      <text x="300" y="470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="34" font-weight="bold" fill="#ffffff" text-anchor="middle">{playlist_name}</text>
+      <text x="300" y="470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="34" font-weight="bold" fill="#ffffff" text-anchor="middle">{html.escape(playlist_name)}</text>
       <text x="300" y="515" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700" letter-spacing="3" fill="url(#gold)" text-anchor="middle">MUSIQORA</text>
     </svg>'''
     return Response(content=svg, media_type="image/svg+xml")
@@ -2653,17 +2657,29 @@ async def api_cache_stats():
         "server_time": time.time()
     }
 
+def require_admin(request: Request):
+    """Allows the call with a matching MUSIQORA_ADMIN_TOKEN header, or from the server machine itself."""
+    admin_token = os.environ.get("MUSIQORA_ADMIN_TOKEN", "")
+    presented = request.headers.get("x-admin-token", "")
+    if admin_token and presented and hmac.compare_digest(admin_token, presented):
+        return
+    client_host = request.client.host if request.client else ""
+    forwarded = request.headers.get("x-forwarded-for")
+    if not forwarded and client_host in ("127.0.0.1", "::1", "localhost"):
+        return
+    raise HTTPException(status_code=403, detail="Admin access required")
+
 @app.post("/api/cache/clear")
-async def api_cache_clear():
+async def api_cache_clear(request: Request):
     """Clears all in-memory LRU search and recommendation caches."""
-    with SEARCH_LRU_CACHE.lock:
-        SEARCH_LRU_CACHE.cache.clear()
-        SEARCH_LRU_CACHE.hits = 0
-        SEARCH_LRU_CACHE.misses = 0
-    with RECO_LRU_CACHE.lock:
-        RECO_LRU_CACHE.clear()
-        RECO_LRU_CACHE.hits = 0
-        RECO_LRU_CACHE.misses = 0
+    require_admin(request)
+    # cache.clear() takes the cache's own (non-reentrant) lock, so it must not be
+    # called while already holding it: that deadlocked this endpoint before.
+    for cache in (SEARCH_LRU_CACHE, RECO_LRU_CACHE):
+        cache.clear()
+        with cache.lock:
+            cache.hits = 0
+            cache.misses = 0
     return {"status": "ok", "message": "Server caches cleared"}
 
 @app.get("/api/online/featured")
@@ -3212,17 +3228,66 @@ def calculate_match_score(target_title: str, target_artist: str, target_dur_s: i
             
     return score
 
+SHORTENER_DOMAINS = ['spotify.link', 'spoti.fi', 'youtu.be', 'apple.co', 'linktr.ee', 't.co', 'bit.ly', 'tinyurl.com']
+
+def url_host_is(url: str, domains: List[str]) -> bool:
+    """True if url is http(s) and its host is one of domains (or a subdomain of one).
+    Checks the parsed host, not a substring, so 'http://10.0.0.1/?x=bit.ly' does not pass."""
+    try:
+        parsed = urllib.parse.urlparse(url or "")
+    except Exception:
+        return False
+    if parsed.scheme not in ("http", "https"):
+        return False
+    host = (parsed.hostname or "").lower().rstrip(".")
+    return any(host == d or host.endswith("." + d) for d in domains)
+
+def is_public_hostname(host: str) -> bool:
+    """True only if every address the host resolves to is a public internet address."""
+    import ipaddress
+    if not host:
+        return False
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except Exception:
+        return False
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        except ValueError:
+            return False
+        if not ip.is_global:
+            return False
+    return bool(infos)
+
+class _PublicOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuses redirects to private/internal addresses (e.g. a short link pointing at 127.0.0.1)."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urllib.parse.urlparse(newurl)
+        if parsed.scheme not in ("http", "https") or not is_public_hostname(parsed.hostname or ""):
+            raise urllib.error.URLError(f"Blocked redirect to non-public address: {parsed.hostname}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+_PUBLIC_URL_OPENER = urllib.request.build_opener(_PublicOnlyRedirectHandler)
+
+def safe_urlopen(req: urllib.request.Request, timeout: float = 10):
+    """urlopen for URLs that came from users: only public hosts, including after redirects."""
+    parsed = urllib.parse.urlparse(req.full_url)
+    if parsed.scheme not in ("http", "https") or not is_public_hostname(parsed.hostname or ""):
+        raise urllib.error.URLError(f"Blocked request to non-public address: {parsed.hostname}")
+    return _PUBLIC_URL_OPENER.open(req, timeout=timeout)
+
 def unshorten_url(url: str) -> str:
     """Expands short URLs (spotify.link, youtu.be, etc.) and strips tracking parameters cleanly without corrupting query strings."""
     clean = (url or "").strip()
     clean = re.sub(r'[\.\,\s;:]+$', '', clean)
-    if any(k in clean for k in ['spotify.link', 'spoti.fi', 'youtu.be', 'apple.co', 'linktr.ee', 't.co', 'bit.ly', 'tinyurl.com']):
+    if url_host_is(clean, SHORTENER_DOMAINS):
         try:
             req = urllib.request.Request(
                 clean,
                 headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15"}
             )
-            with urllib.request.urlopen(req, timeout=6) as resp:
+            with safe_urlopen(req, timeout=6) as resp:
                 resolved = resp.geturl()
                 if resolved:
                     clean = resolved
@@ -3757,9 +3822,9 @@ def parse_external_playlist(url: str):
             logger.warning(f"Spotify oEmbed fallback error: {e_oe}")
 
     # 2. Apple Music Playlist, Album, or Single Song
-    if 'music.apple.com' in clean_url:
+    if url_host_is(clean_url, ['music.apple.com']):
         req = urllib.request.Request(clean_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=12) as resp:
+        with safe_urlopen(req, timeout=12) as resp:
             html = resp.read().decode('utf-8')
         name = 'Apple Music'
         desc = 'Imported from Apple Music'
@@ -3821,7 +3886,7 @@ def parse_external_playlist(url: str):
         }
 
     # 3. JioSaavn Playlist, Album, or Single Song
-    if 'jiosaavn.com' in clean_url or 'saavn.com' in clean_url:
+    if url_host_is(clean_url, ['jiosaavn.com', 'saavn.com']):
         list_match = re.search(r'featured/[^/]+/([a-zA-Z0-9_-]+)', clean_url) or re.search(r'playlist/[^/]+/([a-zA-Z0-9_-]+)', clean_url)
         if list_match:
             list_id = list_match.group(1)
@@ -3864,7 +3929,7 @@ def parse_external_playlist(url: str):
         token = last_seg if last_seg and len(last_seg) >= 5 and not last_seg.isdigit() else None
         if token:
             for t in ['song', 'playlist', 'album']:
-                api_url = f"https://www.jiosaavn.com/api.php?__call=webapi.get&token={token}&type={t}&_format=json&ctx=android"
+                api_url = f"https://www.jiosaavn.com/api.php?__call=webapi.get&token={urllib.parse.quote(token)}&type={t}&_format=json&ctx=android"
                 try:
                     req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
                     with urllib.request.urlopen(req, timeout=10) as resp:
@@ -3911,7 +3976,8 @@ def parse_external_playlist(url: str):
                     pass
 
     # 4. YouTube & YouTube Music (Playlists, Mixes/RD, Albums, and Single Videos)
-    if 'youtube.com' in clean_url or 'youtu.be' in clean_url:
+    # Host check matters here: yt_dlp's generic extractor would fetch any URL it is given.
+    if url_host_is(clean_url, ['youtube.com', 'youtu.be']):
         is_playlist = 'list=' in clean_url
         video_id_match = re.search(r'(?:v=|youtu\.be/|shorts/)([a-zA-Z0-9_-]{11})', clean_url)
         extracted_vid = video_id_match.group(1) if video_id_match else None
@@ -5236,8 +5302,7 @@ def get_current_user_from_request(request: Request) -> Optional[dict]:
     auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
         token = auth_header.split(" ")[1].strip()
-    if not token:
-        token = request.query_params.get("token")
+    # Tokens are not accepted in the URL: URLs end up in logs and browser history.
     if not token:
         return None
         
@@ -5508,8 +5573,6 @@ def auth_logout(request: Request):
     token = None
     if auth_header and auth_header.startswith("Bearer "):
         token = auth_header.split(" ")[1].strip()
-    if not token:
-        token = request.query_params.get("token")
     if token:
         try:
             conn = get_db_connection()
@@ -6093,6 +6156,50 @@ class MusicRoom:
         self.peacekeeper_mode: bool = False
         self.veto_tokens: Dict[str, int] = {host_id: 2}
 
+        # Per-member secrets. A member ID alone is public (it's in to_dict), so every
+        # action must also present the secret token issued on create/join.
+        # Only SHA-256 hashes are kept in memory and on disk.
+        self.member_secret_hashes: Dict[str, str] = {}
+
+    @staticmethod
+    def _hash_member_token(token: str) -> str:
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def issue_member_token(self, user_id: str) -> str:
+        token = secrets.token_urlsafe(24)
+        self.member_secret_hashes[user_id] = self._hash_member_token(token)
+        return token
+
+    def has_member_secret(self, user_id: str) -> bool:
+        return bool(user_id) and user_id in self.member_secret_hashes
+
+    def verify_member(self, user_id: Optional[str], token: Optional[str]) -> bool:
+        if not user_id or not token:
+            return False
+        expected = self.member_secret_hashes.get(str(user_id))
+        if not expected:
+            return False
+        return hmac.compare_digest(expected, self._hash_member_token(str(token)))
+
+    def to_summary(self):
+        """Minimal info safe to show to non-members (discovery list, private rooms)."""
+        return {
+            "id": self.id,
+            "code": self.code,
+            "name": self.name,
+            "host_id": self.host_id,
+            "host_name": self.host_name,
+            "host_avatar": self.host_avatar,
+            "privacy": self.privacy,
+            "mood": self.mood,
+            "room_type": self.room_type,
+            "cover_url": self.cover_url,
+            "has_passcode": bool(self.passcode),
+            "member_count": len(self.participants),
+            "current_track": self.current_track if self.privacy != "private" else None,
+            "created_at": self.created_at,
+        }
+
     def to_dict(self):
         return {
             "id": self.id,
@@ -6198,6 +6305,7 @@ def persist_rooms_to_disk():
                 "queue": r.queue,
                 "history": r.history,
                 "participants": r.participants,
+                "member_secret_hashes": r.member_secret_hashes,
                 "created_at": r.created_at,
                 "updated_at": r.updated_at
             }
@@ -6238,6 +6346,7 @@ def load_rooms_from_disk():
             room.queue = d.get("queue", [])
             room.history = d.get("history", [])
             room.participants = d.get("participants", {room.host_id: {"id": room.host_id, "name": room.host_name, "avatar": room.host_avatar, "role": "host", "is_dj": True, "joined_at": time.time()}})
+            room.member_secret_hashes = d.get("member_secret_hashes") or {}
             room.created_at = d.get("created_at", time.time())
             room.updated_at = d.get("updated_at", time.time())
             ROOMS[room.id] = room
@@ -6254,6 +6363,27 @@ def generate_room_code() -> str:
         if code not in ROOMS and f"RM-{code}" not in ROOMS:
             return code
     return f"{int(time.time()) % 1000000:06d}"
+
+def get_room_token(request: Request, data: Optional[dict] = None) -> str:
+    """Reads the caller's room member token from the X-Room-Token header or the JSON body."""
+    token = request.headers.get("x-room-token") or ""
+    if not token and isinstance(data, dict):
+        token = str(data.get("member_token") or "")
+    return token.strip()
+
+def require_room_member(room: "MusicRoom", user_id: Optional[str], request: Request, data: Optional[dict] = None) -> str:
+    """Raises 403 unless user_id is a room member holding a valid token. Returns user_id."""
+    if not room.verify_member(user_id, get_room_token(request, data)):
+        raise HTTPException(status_code=403, detail="Not authorized for this room. Please rejoin the room.")
+    return str(user_id)
+
+def room_member_display(room: "MusicRoom", user_id: str) -> Tuple[str, str]:
+    """Name and avatar come from the server-side member record, never from the request."""
+    member = room.participants.get(user_id) or {}
+    return member.get("name") or "Member", member.get("avatar") or "🎧"
+
+def clip_text(value: Any, limit: int) -> str:
+    return str(value or "").strip()[:limit]
 
 def get_room_by_id_or_code(key: str, auto_revive: bool = False) -> Optional[MusicRoom]:
     if not key:
@@ -6299,9 +6429,8 @@ def list_music_rooms(user_id: Optional[str] = None):
         if r.id in seen_ids:
             continue
         seen_ids.add(r.id)
-        is_member = user_id and user_id in r.participants
-        if r.privacy == "public" or is_member:
-            public_rooms.append(r.to_dict())
+        if r.privacy == "public":
+            public_rooms.append(r.to_summary())
 
     # Generate rich sample of friends currently in rooms
     friends_listening = []
@@ -6317,8 +6446,8 @@ def list_music_rooms(user_id: Optional[str] = None):
 async def create_music_room(request: Request):
     data = await request.json()
     name = (data.get("name") or "").strip()
-    host_id = data.get("host_id") or secrets.token_hex(6)
-    host_name = (data.get("host_name") or "Host").strip()
+    host_id = clip_text(data.get("host_id"), 64) or secrets.token_hex(6)
+    host_name = clip_text(data.get("host_name") or "Host", 40)
     host_avatar = data.get("host_avatar") or "🎧"
     privacy = data.get("privacy") or "public"
     mood = data.get("mood") or "chill"
@@ -6346,6 +6475,7 @@ async def create_music_room(request: Request):
         room.is_playing = bool(data.get("is_playing", True))
         room.position_ms = int(data.get("position_ms", 0))
 
+    member_token = room.issue_member_token(host_id)
     ROOMS[room_id] = room
     ROOMS[code] = room
     persist_rooms_to_disk()
@@ -6363,15 +6493,20 @@ async def create_music_room(request: Request):
         "room": room.to_dict(),
         "room_id": room_id,
         "invite_code": code,
-        "join_url": join_url
+        "join_url": join_url,
+        "host_id": host_id,
+        "member_token": member_token
     }
 
 @app.get("/api/rooms/{room_id}")
 @app.head("/api/rooms/{room_id}")
-def get_music_room_details(room_id: str):
+def get_music_room_details(room_id: str, request: Request, user_id: str = ""):
     room = get_room_by_id_or_code(room_id)
     if not room:
         raise HTTPException(status_code=404, detail="Music Room not found or ended")
+    is_member = room.verify_member(user_id, get_room_token(request))
+    if room.privacy == "private" and not is_member:
+        return {"success": True, "room": room.to_summary()}
     return {"success": True, "room": room.to_dict()}
 
 @app.post("/api/rooms/{room_id}/join")
@@ -6380,15 +6515,23 @@ async def join_music_room(room_id: str, request: Request):
     if not room:
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
-    user_id = data.get("user_id") or secrets.token_hex(6)
-    user_name = (data.get("user_name") or "Music Lover").strip()
-    user_avatar = data.get("user_avatar") or "🎵"
+    user_id = clip_text(data.get("user_id"), 64) or secrets.token_hex(6)
+    user_name = clip_text(data.get("user_name") or "Music Lover", 40)
+    user_avatar = clip_text(data.get("user_avatar") or "🎵", 16)
     passcode = (data.get("passcode") or "").strip()
+    presented_token = get_room_token(request, data)
 
-    # Passcode validation for private rooms
-    if room.privacy == "private" and room.passcode and user_id != room.host_id:
-        if passcode != room.passcode:
-            raise HTTPException(status_code=403, detail="Incorrect room passcode. Please check your invitation.")
+    # An ID that already has a secret belongs to whoever holds that secret.
+    # Without this, anyone could join as the host by sending the host's (public) ID.
+    if room.has_member_secret(user_id):
+        if not room.verify_member(user_id, presented_token):
+            raise HTTPException(status_code=403, detail="This member ID is already in use. Rejoin from your original device.")
+        member_token = presented_token
+    else:
+        if room.privacy == "private" and room.passcode:
+            if not hmac.compare_digest(passcode.encode("utf-8"), room.passcode.encode("utf-8")):
+                raise HTTPException(status_code=403, detail="Incorrect room passcode. Please check your invitation.")
+        member_token = room.issue_member_token(user_id)
 
     room.participants[user_id] = {
         "id": user_id,
@@ -6421,7 +6564,7 @@ async def join_music_room(room_id: str, request: Request):
     })
     persist_rooms_to_disk()
 
-    return {"success": True, "room": room.to_dict(), "user_id": user_id}
+    return {"success": True, "room": room.to_dict(), "user_id": user_id, "member_token": member_token}
 
 @app.post("/api/rooms/{room_id}/leave")
 async def leave_music_room(room_id: str, request: Request):
@@ -6430,9 +6573,10 @@ async def leave_music_room(room_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
     user_id = data.get("user_id")
-    if not user_id:
+    if not user_id or not room.verify_member(user_id, get_room_token(request, data)):
         return {"success": True}
 
+    room.member_secret_hashes.pop(user_id, None)
     left_user = room.participants.pop(user_id, None)
     room.connections.pop(user_id, None)
 
@@ -6474,6 +6618,7 @@ async def sync_music_room_playback(room_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
     caller_id = data.get("caller_id") or data.get("client_id")
+    require_room_member(room, caller_id, request, data)
 
     if not room.can_control(caller_id):
         raise HTTPException(status_code=403, detail="Only the Host or Active DJ can control playback.")
@@ -6530,7 +6675,12 @@ async def add_to_room_queue(room_id: str, request: Request):
     if not track:
         raise HTTPException(status_code=400, detail="Missing track data")
 
-    added_by = data.get("added_by") or {"id": "guest", "name": "Room Member", "avatar": "🎵"}
+    if not isinstance(track, dict):
+        raise HTTPException(status_code=400, detail="Invalid track data")
+    claimed = data.get("added_by") or {}
+    adder_id = require_room_member(room, claimed.get("id") if isinstance(claimed, dict) else None, request, data)
+    adder_name, adder_avatar = room_member_display(room, adder_id)
+    added_by = {"id": adder_id, "name": adder_name, "avatar": adder_avatar}
     track["added_by"] = added_by
 
     # If nothing is currently playing, start playing this track immediately!
@@ -6574,8 +6724,8 @@ async def vote_skip_room_song(room_id: str, request: Request):
     if not room:
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
-    user_id = data.get("user_id")
-    is_host = (user_id == room.host_id) or (user_id == room.current_dj_id) or data.get("is_host", False)
+    user_id = require_room_member(room, data.get("user_id"), request, data)
+    is_host = (user_id == room.host_id) or (user_id == room.current_dj_id)
 
     should_skip = is_host
     if user_id:
@@ -6638,7 +6788,7 @@ async def reorder_room_queue(room_id: str, request: Request):
     data = await request.json()
     from_idx = int(data.get("from_index", -1))
     to_idx = int(data.get("to_index", -1))
-    caller_id = data.get("caller_id")
+    caller_id = require_room_member(room, data.get("caller_id"), request, data)
 
     if not room.can_control(caller_id):
         raise HTTPException(status_code=403, detail="Permission denied to reorder queue.")
@@ -6663,7 +6813,7 @@ async def remove_from_room_queue(room_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
     index = int(data.get("index", -1))
-    caller_id = data.get("caller_id")
+    caller_id = require_room_member(room, data.get("caller_id"), request, data)
 
     if 0 <= index < len(room.queue):
         target_item = room.queue[index]
@@ -6688,7 +6838,7 @@ async def play_prev_room_song(room_id: str, request: Request):
     if not room:
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
-    caller_id = data.get("caller_id")
+    caller_id = require_room_member(room, data.get("caller_id"), request, data)
 
     if not room.can_control(caller_id):
         raise HTTPException(status_code=403, detail="Permission denied to rewind.")
@@ -6736,7 +6886,7 @@ async def transfer_room_dj(room_id: str, request: Request):
     if not room:
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
-    caller_id = data.get("caller_id")
+    caller_id = require_room_member(room, data.get("caller_id"), request, data)
     target_id = data.get("target_id") or room.host_id
     revoke = bool(data.get("revoke", False))
 
@@ -6789,7 +6939,7 @@ async def select_mystery_dj(room_id: str, request: Request):
     if not room:
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
-    caller_id = data.get("caller_id")
+    caller_id = require_room_member(room, data.get("caller_id"), request, data)
     if caller_id != room.host_id:
         raise HTTPException(status_code=403, detail="Only the host can activate Mystery DJ.")
 
@@ -6836,6 +6986,9 @@ async def start_song_battle(room_id: str, request: Request):
     if not room:
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
+    caller_id = require_room_member(room, data.get("caller_id"), request, data)
+    if not room.can_control(caller_id):
+        raise HTTPException(status_code=403, detail="Only the Host or Active DJ can start a song battle.")
     track_a = data.get("track_a")
     track_b = data.get("track_b")
     if not track_a or not track_b:
@@ -6876,7 +7029,7 @@ async def vote_song_battle(room_id: str, request: Request):
     if not room or not room.active_battle:
         raise HTTPException(status_code=400, detail="No active song battle in this room")
     data = await request.json()
-    user_id = data.get("user_id") or secrets.token_hex(4)
+    user_id = require_room_member(room, data.get("user_id"), request, data)
     choice = (data.get("choice") or "").lower() # 'a' or 'b'
 
     # Remove previous vote from user
@@ -6910,7 +7063,12 @@ async def change_room_mood(room_id: str, request: Request):
     if not room:
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
-    new_mood = data.get("mood", "chill").lower().strip()
+    caller_id = require_room_member(room, data.get("caller_id"), request, data)
+    if not room.can_control(caller_id):
+        raise HTTPException(status_code=403, detail="Only the Host or Active DJ can change the mood.")
+    new_mood = clip_text(data.get("mood") or "chill", 20).lower()
+    if new_mood not in {"chill", "party", "romantic", "focus", "sad", "custom"}:
+        raise HTTPException(status_code=400, detail="Unknown mood")
     room.mood = new_mood
 
     mood_msg = {
@@ -6937,15 +7095,18 @@ async def send_room_chat_message(room_id: str, request: Request):
     if not room:
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
+    sender_id = require_room_member(room, data.get("user_id"), request, data)
+    sender_name, sender_avatar = room_member_display(room, sender_id)
+    msg_type = data.get("type") if data.get("type") in ("message", "recommendation") else "message"
     msg_id = secrets.token_hex(4)
     msg = {
         "id": msg_id,
-        "user_id": data.get("user_id", "anon"),
-        "user_name": data.get("user_name", "Member"),
-        "user_avatar": data.get("user_avatar", "🎧"),
-        "text": data.get("text", "").strip(),
-        "type": data.get("type", "message"), # 'message' or 'recommendation'
-        "song": data.get("song"), # optional recommended song object
+        "user_id": sender_id,
+        "user_name": sender_name,
+        "user_avatar": sender_avatar,
+        "text": clip_text(data.get("text"), 500),
+        "type": msg_type, # 'message' or 'recommendation'
+        "song": data.get("song") if isinstance(data.get("song"), dict) else None,
         "timestamp": time.time()
     }
     room.chat_messages.append(msg)
@@ -6961,8 +7122,9 @@ async def send_room_reaction(room_id: str, request: Request):
     if not room:
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
-    emoji = data.get("emoji", "❤️")
-    sender_name = data.get("sender_name", "Member")
+    sender_id = require_room_member(room, data.get("user_id"), request, data)
+    sender_name, _ = room_member_display(room, sender_id)
+    emoji = clip_text(data.get("emoji") or "❤️", 8)
     rx_id = secrets.token_hex(4)
 
     await room.broadcast({
@@ -6978,6 +7140,11 @@ async def save_room_memories_as_playlist(room_id: str, request: Request):
     room = get_room_by_id_or_code(room_id)
     if not room:
         raise HTTPException(status_code=404, detail="Music Room not found")
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    require_room_member(room, (data or {}).get("user_id"), request, data)
 
     songs_to_save = list(room.history)
     if room.current_track and (not songs_to_save or songs_to_save[-1].get("id") != room.current_track.get("id")):
@@ -7000,10 +7167,12 @@ async def save_room_memories_as_playlist(room_id: str, request: Request):
     return {"success": True, "playlist": pl_obj, "count": len(songs_to_save)}
 
 @app.get("/api/rooms/{room_id}/history")
-def get_room_listening_history(room_id: str):
+def get_room_listening_history(room_id: str, request: Request, user_id: str = ""):
     room = get_room_by_id_or_code(room_id)
     if not room:
         raise HTTPException(status_code=404, detail="Music Room not found")
+    if room.privacy == "private":
+        require_room_member(room, user_id, request)
     return {"success": True, "history": room.history, "current_track": room.current_track}
 
 # ----------------- REAL-TIME WEBSOCKET ENDPOINTS -----------------
@@ -7015,6 +7184,10 @@ async def room_websocket_endpoint(websocket: WebSocket, room_id: str, client_id:
     if not room:
         await websocket.send_json({"type": "error", "message": "Music room not found"})
         await websocket.close()
+        return
+    if not room.verify_member(client_id, websocket.query_params.get("token", "")):
+        await websocket.send_json({"type": "error", "message": "Not authorized for this room. Please rejoin."})
+        await websocket.close(code=4403)
         return
 
     room.connections[client_id] = websocket
@@ -7045,8 +7218,8 @@ async def room_websocket_endpoint(websocket: WebSocket, room_id: str, client_id:
             elif msg_type == "reaction":
                 await room.broadcast({
                     "type": "reaction",
-                    "emoji": data.get("emoji", "❤️"),
-                    "sender_name": data.get("sender_name", "Member"),
+                    "emoji": clip_text(data.get("emoji") or "❤️", 8),
+                    "sender_name": room_member_display(room, client_id)[0],
                     "id": secrets.token_hex(4)
                 })
             elif msg_type == "sync_position":
@@ -7072,14 +7245,15 @@ async def room_websocket_endpoint(websocket: WebSocket, room_id: str, client_id:
                     }, exclude_client_id=client_id)
                     persist_rooms_to_disk()
             elif msg_type == "chat":
+                ws_name, ws_avatar = room_member_display(room, client_id)
                 msg = {
                     "id": secrets.token_hex(4),
                     "user_id": client_id,
-                    "user_name": data.get("user_name", "Member"),
-                    "user_avatar": data.get("user_avatar", "🎧"),
-                    "text": data.get("text", "").strip(),
-                    "type": data.get("message_type", "message"),
-                    "song": data.get("song"),
+                    "user_name": ws_name,
+                    "user_avatar": ws_avatar,
+                    "text": clip_text(data.get("text"), 500),
+                    "type": data.get("message_type") if data.get("message_type") in ("message", "recommendation") else "message",
+                    "song": data.get("song") if isinstance(data.get("song"), dict) else None,
                     "timestamp": time.time()
                 }
                 room.chat_messages.append(msg)
@@ -7109,8 +7283,8 @@ async def legacy_jam_create(request: Request):
     return await create_music_room(request)
 
 @app.get("/api/jam/{code}")
-def legacy_jam_get(code: str):
-    return get_music_room_details(code)
+def legacy_jam_get(code: str, request: Request, user_id: str = ""):
+    return get_music_room_details(code, request, user_id)
 
 @app.post("/api/jam/{code}/join")
 async def legacy_jam_join(code: str, request: Request):

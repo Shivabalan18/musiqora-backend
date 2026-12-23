@@ -527,7 +527,12 @@ public class MainActivity extends AppCompatActivity {
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(() -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                        request.grant(request.getResources());
+                        // Only the app's own bundled page may use the mic/camera.
+                        if (isAppOrigin(request.getOrigin())) {
+                            request.grant(request.getResources());
+                        } else {
+                            request.deny();
+                        }
                     }
                 });
             }
@@ -2332,7 +2337,35 @@ public class MainActivity extends AppCompatActivity {
 
     // ================= WEBVIEW CLIENT & REQUEST INTERCEPTOR =================
 
+    private static final String APP_ORIGIN_HOST = "appassets.androidplatform.net";
+
+    /** True for the app's own bundled pages, the only pages trusted with AndroidBridge. */
+    private static boolean isAppOrigin(Uri uri) {
+        return uri != null
+                && "https".equalsIgnoreCase(uri.getScheme())
+                && APP_ORIGIN_HOST.equalsIgnoreCase(uri.getHost());
+    }
+
     private class OfflineMusicWebViewClient extends WebViewClient {
+
+        /**
+         * Keeps the WebView on the app's own pages. AndroidBridge is attached to the
+         * WebView itself, so any other site loaded here could call it; links to other
+         * sites open in the browser instead.
+         */
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            Uri uri = request.getUrl();
+            if (isAppOrigin(uri)) {
+                return false;
+            }
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            } catch (Exception e) {
+                Log.w(TAG, "No app to open external link: " + uri);
+            }
+            return true;
+        }
 
         @Override
         public void onPageFinished(WebView view, String url) {
