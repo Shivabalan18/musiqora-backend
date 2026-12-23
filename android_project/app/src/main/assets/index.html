@@ -27,7 +27,8 @@
         var sess = localStorage.getItem('musiqora_user_session');
         var isLogin = window.location.search.indexOf('login') !== -1 || window.location.hash.indexOf('login') !== -1;
         var isGuest = sess && (sess.indexOf('"id":0') !== -1 || sess.indexOf('guest@musiqora.local') !== -1);
-        if (!sess || sess === 'null' || isGuest || isLogin) {
+        var seenWelcome = localStorage.getItem('musiqora_welcome_seen') === '1';
+        if (((!sess || sess === 'null' || isGuest) && !seenWelcome) || isLogin) {
           document.documentElement.classList.add('needs-auth');
         }
       } catch (e) { }
@@ -1482,6 +1483,18 @@
             </div>
             <label class="switch">
               <input type="checkbox" id="toggle-autoplay-setting" checked>
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <!-- Auto-download liked songs (Android app only; shown by app.js) -->
+          <div class="playback-setting-item" id="setting-auto-download-likes" style="display: none;">
+            <div class="playback-setting-info">
+              <div class="playback-setting-title">Download songs you like</div>
+              <div class="playback-setting-desc">Liked songs are saved for offline listening automatically</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-auto-download-likes">
               <span class="switch-slider"></span>
             </label>
           </div>
@@ -3315,11 +3328,13 @@
   <audio id="global-audio-player" preload="metadata" crossorigin="anonymous" playsinline></audio>
   <audio id="secondary-audio-player" preload="auto" crossorigin="anonymous" playsinline></audio>
 
+  <script src="errorReporter.js?v=3.3.0"></script>
   <script src="recommendationEngine.js"></script>
+  <script src="wrapped.js?v=3.3.0"></script>
   <script src="blockedContentManager.js"></script>
   <script src="qrcode.min.js"></script>
-  <script src="rooms.js?v=3.2.0"></script>
-  <script src="app.js?v=3.2.4"></script>
+  <script src="rooms.js?v=3.3.0"></script>
+  <script src="app.js?v=3.3.0"></script>
 </body>
 
 </html>

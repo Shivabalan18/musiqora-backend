@@ -16,3 +16,6 @@ android_project/local.properties
 *.jks
 musiqora_rooms.json
 .env
+
+# Android signing secrets (see android_project/app/build.gradle)
+android_project/keystore.properties

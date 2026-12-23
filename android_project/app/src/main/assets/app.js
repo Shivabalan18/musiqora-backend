@@ -288,7 +288,8 @@ class SpotifyApp {
     // URL or session check for Auth Gateway
     const urlWantsLogin = window.location.search.includes('login') || window.location.hash.includes('login');
     const isGuestOrNew = !this.currentUser || this.currentUser.id === 0 || this.currentUser.email === 'guest@musiqora.local';
-    if (isGuestOrNew || urlWantsLogin) {
+    // Show the welcome screen once; a guest who tapped Start shouldn't see it on every launch.
+    if ((isGuestOrNew && !this.hasSeenWelcome()) || urlWantsLogin) {
       this.showAuthGateway();
     } else {
       this.hideAuthGateway();
@@ -454,6 +455,17 @@ class SpotifyApp {
 
     // Playback Settings Elements
     this.toggleAutoplaySetting = document.getElementById('toggle-autoplay-setting');
+    // "Download songs you like": real downloads exist only in the Android app.
+    const autoDlRow = document.getElementById('setting-auto-download-likes');
+    const autoDlToggle = document.getElementById('toggle-auto-download-likes');
+    if (autoDlRow && autoDlToggle && window.AndroidBridge && typeof window.AndroidBridge.downloadTrack === 'function') {
+      autoDlRow.style.display = '';
+      autoDlToggle.checked = localStorage.getItem('musiqora_auto_download_likes') === '1';
+      autoDlToggle.addEventListener('change', () => {
+        localStorage.setItem('musiqora_auto_download_likes', autoDlToggle.checked ? '1' : '0');
+        this.showToast(autoDlToggle.checked ? '📥 Songs you like will be downloaded' : 'Auto-download turned off');
+      });
+    }
     this.sliderCrossfade = document.getElementById('slider-crossfade');
     this.valCrossfade = document.getElementById('val-crossfade');
     this.togglePrebufferSetting = document.getElementById('toggle-prebuffer-setting');
@@ -466,13 +478,15 @@ class SpotifyApp {
     this.searchFilterBtns = document.querySelectorAll('.search-filter-chips .chip');
     this.searchLangChips = document.getElementById('search-lang-chips');
     this.searchLangBtns = document.querySelectorAll('.search-lang-chips .lang-chip');
-    const savedSearchLang = localStorage.getItem('musiqora_search_lang');
-    this.activeSearchLang = !savedSearchLang || savedSearchLang === 'all'
-      ? this.getPrimaryRecommendationLanguage()
-      : savedSearchLang;
-    if (this.activeSearchLang !== savedSearchLang) {
-      localStorage.setItem('musiqora_search_lang', this.activeSearchLang);
+    // Default to "All": the user's language still ranks first, but other songs can be found.
+    // A chip the user picked (including "All") is kept across launches.
+    // Older versions saved the profile language here automatically; reset that once.
+    if (localStorage.getItem('musiqora_search_lang_v2') !== '1') {
+      localStorage.setItem('musiqora_search_lang', 'all');
+      localStorage.setItem('musiqora_search_lang_v2', '1');
     }
+    const savedSearchLang = localStorage.getItem('musiqora_search_lang');
+    this.activeSearchLang = savedSearchLang || 'all';
     this.searchAutocompletePanel = document.getElementById('search-autocomplete-panel');
     this.recentSearchesSection = document.getElementById('recent-searches-section');
     this.recentSearchesList = document.getElementById('recent-searches-list');
@@ -1444,7 +1458,7 @@ class SpotifyApp {
       const code = this.shareCodeDisplay?.innerText?.trim();
       const plName = this.sharePlName?.innerText?.trim() || 'My Playlist';
       if (!code || code.includes('...')) return;
-      const shareUrl = `${this.getServerBaseUrl()}/?share=${code}`;
+      const shareUrl = `${this.getPublicShareBase()}/?share=${code}`;
       const shareText = `🎵 Check out my playlist "${plName}" on Musiqora!\nListen here: ${shareUrl}\nOr enter Share Code: ${code} in Musiqora`;
 
       if (navigator.share) {
@@ -1461,8 +1475,8 @@ class SpotifyApp {
         }
       }
 
-      if (window.AndroidBridge && typeof window.AndroidBridge.shareTrack === 'function') {
-        window.AndroidBridge.shareTrack(`Musiqora Playlist: ${plName}`, shareText, shareUrl);
+      if (window.AndroidBridge && typeof window.AndroidBridge.shareText === 'function') {
+        window.AndroidBridge.shareText(`Musiqora Playlist: ${plName}`, shareText);
         return;
       }
 
@@ -2207,7 +2221,7 @@ class SpotifyApp {
             this.sheetArtworkContainer.classList.add('swipe-left');
             setTimeout(() => this.sheetArtworkContainer.classList.remove('swipe-left'), 350);
             this.triggerHaptic(25);
-            this.playNext();
+            this.playNext(true);
           } else {
             this.sheetArtworkContainer.classList.add('swipe-right');
             setTimeout(() => this.sheetArtworkContainer.classList.remove('swipe-right'), 350);
@@ -2614,11 +2628,24 @@ class SpotifyApp {
         this.timeCurrent.innerText = this.formatTime(cur);
       }
 
+      // Get the next song ready ~25 seconds before this one ends, so it starts at once.
+      if (dur > 30 && dur - cur < 25 && this.currentTrack && this.preparedNextFor !== this.currentTrack.id) {
+        this.preparedNextFor = this.currentTrack.id;
+        this.prepareNextTrack();
+      }
+
       // Smart Reco: reward artist affinity after 30s of uninterrupted playback
       if (cur >= 30 && !this.trackPlaybackLogged && this.currentTrack) {
         this.trackPlaybackLogged = true;
         this.recordTrackPlaySuccessFeedback(this.currentTrack);
+        window.MusiqoraStats?.recordPlay(this.currentTrack); // Wrapped
       }
+
+      // Wrapped: listening time, from small forward steps only (not seeks).
+      if (!audioEl.paused && this._statsLastPos != null && cur > this._statsLastPos) {
+        window.MusiqoraStats?.addListenSeconds(cur - this._statsLastPos);
+      }
+      this._statsLastPos = cur;
 
       // Update active synced lyric
       if (this.hasSyncedLyrics) {
@@ -2696,6 +2723,7 @@ class SpotifyApp {
         audioEl.currentTime = 0;
         this.playAudio();
       } else {
+        this.trackEndedNaturally = true; // read by playNext for taste feedback
         this.playNext();
       }
     });
@@ -3183,7 +3211,7 @@ class SpotifyApp {
 
     // FIRST LAUNCH / URL LOGIN CHECK:
     const urlWantsLogin = window.location.search.includes('login') || window.location.hash.includes('login');
-    if (!this.isUserLoggedIn() || urlWantsLogin) {
+    if ((!this.isUserLoggedIn() && !this.hasSeenWelcome()) || urlWantsLogin) {
       this.showAuthGateway();
     } else {
       this.hideAuthGateway();
@@ -3215,6 +3243,9 @@ class SpotifyApp {
         setTimeout(() => {
           this.promptImportSharedPlaylist(sharedCode);
         }, 900);
+      }
+      if (urlParams.get('song') || urlParams.get('q')) {
+        setTimeout(() => this.openSharedSongFromUrl(urlParams), 900);
       }
     } catch (_) { }
 
@@ -3550,7 +3581,13 @@ class SpotifyApp {
     }
   }
 
+  hasSeenWelcome() {
+    try { return localStorage.getItem('musiqora_welcome_seen') === '1'; } catch (_) { return false; }
+  }
+
   hideAuthGateway() {
+    // Any way past the welcome screen (Start, skip, login) counts as having seen it.
+    try { localStorage.setItem('musiqora_welcome_seen', '1'); } catch (_) { }
     document.documentElement.classList.remove('needs-auth');
     const gateway = document.getElementById('view-auth-onboarding');
     if (gateway) {
@@ -4556,10 +4593,21 @@ class SpotifyApp {
   // ================= ONLINE STREAMING & SEARCH =================
 
   async loadOnlineFeatured(languages = 'tamil,hindi,english,telugu') {
+    // Instant home screen: show the last copy first, replace it when the fresh one arrives.
+    const cacheKey = `musiqora_featured_cache_${languages}`;
+    if (!this.onlineFeaturedPlaylists || this.onlineFeaturedPlaylists.length === 0) {
+      const cached = this.storageGetJson(cacheKey);
+      if (Array.isArray(cached) && cached.length) {
+        this.onlineFeaturedPlaylists = cached;
+        this.renderHomeFeatured(cached);
+      }
+    }
     try {
       const res = await fetch(`/api/online/featured?languages=${encodeURIComponent(languages)}`);
       if (!res.ok) return;
       const playlists = await res.json();
+      if (!Array.isArray(playlists) || playlists.length === 0) return; // keep the cached copy
+      try { localStorage.setItem(cacheKey, JSON.stringify(playlists)); } catch (_) { }
       this.onlineFeaturedPlaylists = playlists;
       this.renderHomeFeatured(playlists);
     } catch (e) {
@@ -7004,7 +7052,11 @@ class SpotifyApp {
       if (elapsedSec < 15) {
         this.recordTrackSkipFeedback(this.currentTrack);
       }
+    } else if (!isUserInitiated && this.trackEndedNaturally && this.currentTrack) {
+      // Played to the end without skipping: a stronger signal than 30 seconds of listening.
+      this.recordArtistAffinityFeedback(this.currentTrack, 1);
     }
+    this.trackEndedNaturally = false;
 
     // Cancel in-flight crossfade if user clicked Next
     if (this.crossfadeTimer) {
@@ -7236,6 +7288,10 @@ class SpotifyApp {
       this.storageSet('musiqora_liked_tracks_cache', this.likedTracksCache);
       this.recordArtistAffinityFeedback(track, 3);
       this.showToast('Added to Liked Songs');
+      if (localStorage.getItem('musiqora_auto_download_likes') === '1' && window.AndroidBridge
+        && !this.downloadedTracksMap?.has(track.id)) {
+        this.triggerDownload(track);
+      }
       this.triggerHaptic(35);
       this.sendDeltaMutation('LIKE_SONG', { track });
     }
@@ -9523,6 +9579,17 @@ class SpotifyApp {
       this.showToast('🎙️ Voice search not supported on this browser');
       return;
     }
+    // Android app: ask for the microphone the first time voice search is used.
+    const bridge = window.AndroidBridge;
+    if (bridge && typeof bridge.hasMicPermission === 'function' && !bridge.hasMicPermission()) {
+      window.onMicPermissionResult = (granted) => {
+        window.onMicPermissionResult = null;
+        if (granted) this.startVoiceSearch();
+        else this.showToast('🎤 Allow microphone access in Settings to use voice search');
+      };
+      bridge.requestMicPermission();
+      return;
+    }
 
     try {
       if (this.voiceRecognizer) {
@@ -11261,31 +11328,77 @@ class SpotifyApp {
     this.activePreviewTrack = null;
   }
 
+  /**
+   * Address friends can open. The phone may be connected to a home-PC server
+   * (192.168.x.x) or, inside the Android app, have an internal page address; neither
+   * works for someone else, so those fall back to the cloud server.
+   */
+  getPublicShareBase() {
+    const cloud = 'https://musiqora-backend.onrender.com';
+    const base = (this.getServerBaseUrl && this.getServerBaseUrl()) || '';
+    try {
+      const host = new URL(base).hostname;
+      const isPrivate = host.endsWith('.local') || host === 'localhost' || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)
+        || host === 'appassets.androidplatform.net';
+      return isPrivate ? cloud : base.replace(/\/+$/, '');
+    } catch (_) {
+      return cloud;
+    }
+  }
+
+  /** A link that opens this song: by id for JioSaavn songs, otherwise as a search. */
+  getSongShareUrl(track) {
+    const base = this.getPublicShareBase();
+    const raw = String(track.raw_id || (String(track.id || '').startsWith('saavn_') ? String(track.id).slice(6) : '') || '');
+    if (raw && /^[A-Za-z0-9_-]{1,40}$/.test(raw)) return `${base}/?song=${encodeURIComponent(raw)}`;
+    return `${base}/?q=${encodeURIComponent(`${track.title || ''} ${String(track.artist || '').split(',')[0]}`.trim())}`;
+  }
+
   shareSong(track) {
     if (!track) return;
+    const url = this.getSongShareUrl(track);
+    const text = `Listen to "${track.title}" by ${track.artist} on Musiqora!`;
     if (window.AndroidBridge && typeof window.AndroidBridge.shareTrack === 'function') {
       try {
-        window.AndroidBridge.shareTrack(track.title, track.artist, window.location.origin);
+        window.AndroidBridge.shareTrack(track.title, track.artist, url); // native adds "Listen to ..."
         return;
       } catch (err) {
         console.warn('AndroidBridge shareTrack failed', err);
       }
     }
 
-    const shareData = {
-      title: `${track.title} - Musiqora`,
-      text: `Listen to "${track.title}" by ${track.artist} on Musiqora!`,
-      url: window.location.origin
-    };
-
     if (navigator.share) {
-      navigator.share(shareData).catch(() => { });
+      navigator.share({ title: `${track.title} - Musiqora`, text, url }).catch(() => { });
     } else if (navigator.clipboard) {
-      navigator.clipboard.writeText(`${track.title} - ${track.artist} (Musiqora)`)
-        .then(() => this.showToast('Song copied to clipboard! ✓'))
-        .catch(() => this.showToast(track.title));
+      navigator.clipboard.writeText(`${text}\n${url}`)
+        .then(() => this.showToast('Song link copied! ✓'))
+        .catch(() => this.showToast(url));
     } else {
-      this.showToast(`Musiqora: ${track.title}`);
+      this.showToast(url);
+    }
+  }
+
+  /** Opens a shared song link (?song=<id>) or search link (?q=...). */
+  async openSharedSongFromUrl(params) {
+    const songId = params.get('song');
+    const q = params.get('q');
+    try {
+      if (songId) {
+        const res = await fetch(`${this.getServerBaseUrl() || ''}/api/online/song/${encodeURIComponent(songId)}`);
+        if (res.ok) {
+          const song = await res.json();
+          this.showToast(`🎵 Shared with you: "${song.title}"`);
+          this.playSingleSong(song);
+          return;
+        }
+        this.showToast('That shared song is no longer available');
+      } else if (q) {
+        this.switchTab('search');
+        if (this.inputSearch) this.inputSearch.value = q;
+        this.performSearch(q);
+      }
+    } catch (e) {
+      console.warn('Shared song link failed', e);
     }
   }
 
@@ -12392,6 +12505,43 @@ class SpotifyApp {
     return true;
   }
 
+  /** The song playNext() would pick, when it is predictable (not shuffle). */
+  peekNextTrack() {
+    if (this.upNextQueue && this.upNextQueue.length > 0) return this.upNextQueue[0];
+    const songs = this.currentPlaylistSongs || [];
+    if (this.isShuffle || songs.length <= 1 || this.repeatMode === 2) return null;
+    if (this.currentIndex < songs.length - 1) return songs[this.currentIndex + 1];
+    return this.repeatMode === 1 ? songs[0] : null;
+  }
+
+  /**
+   * Runs near the end of a song. Looks up the next song's stream now (YouTube and
+   * re-resolved songs otherwise wait on the server when they start) or, at the end of
+   * a playlist, warms the autoplay recommendations so the radio starts without a gap.
+   */
+  async prepareNextTrack() {
+    if (!navigator.onLine || (window.musicRooms && window.musicRooms.activeRoom)) return;
+    try {
+      const next = this.peekNextTrack();
+      if (next) {
+        if (!next.stream_url && !this.downloadedTracksMap?.has(next.id)) {
+          await this.resolveTrackAudio(next);
+        }
+        return;
+      }
+      const track = this.currentTrack;
+      const atPlaylistEnd = !this.isShuffle && this.repeatMode === 0 && this.isAutoplay && track;
+      if (atPlaylistEnd) {
+        // Same request triggerAutoplayRadio makes; the server caches the answer.
+        const prefLang = this.getPrimaryRecommendationLanguage ? (this.getPrimaryRecommendationLanguage() || '') : '';
+        const songId = track.raw_id || track.id || '';
+        fetch(`/api/online/recommendations?song_id=${encodeURIComponent(songId)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&pref_lang=${encodeURIComponent(prefLang)}&limit=20`).catch(() => { });
+      }
+    } catch (e) {
+      console.warn('Preparing next track failed', e);
+    }
+  }
+
   async triggerAutoplayRadio(track) {
     if (!track) return;
     const curVibe = this.inferTrackVibe(track);
@@ -12663,6 +12813,12 @@ class SpotifyApp {
     const seedTitle = seedTrack ? (seedTrack.title || '') : 'Top Hits';
     const seedArtist = seedTrack ? (seedTrack.artist || '') : '';
 
+    // Show the last list straight away (instant home screen), then refresh it.
+    const cached = this.storageGetJson('musiqora_home_recos_cache');
+    if (cached && Array.isArray(cached.recos) && !this.homeRecoScrollRow.children.length) {
+      this.renderHomeRecommendations(cached.recos.filter(s => this.isTrackAllowed(s)));
+    }
+
     try {
       const prefLang = this.getPrimaryRecommendationLanguage ? (this.getPrimaryRecommendationLanguage() || '') : '';
       const res = await fetch(`/api/online/recommendations?song_id=${encodeURIComponent(seedId)}&title=${encodeURIComponent(seedTitle)}&artist=${encodeURIComponent(seedArtist)}&pref_lang=${encodeURIComponent(prefLang)}&limit=10`);
@@ -12670,11 +12826,30 @@ class SpotifyApp {
       const data = await res.json();
       const recos = (data.recommendations || []).filter(s => this.isTrackAllowed(s));
       if (recos.length === 0) return;
+      try {
+        localStorage.setItem('musiqora_home_recos_cache', JSON.stringify({ seedId, saved_at: Date.now(), recos }));
+      } catch (_) { }
+      this.renderHomeRecommendations(recos);
+    } catch (e) {
+      console.warn('Home recommendations load notice:', e);
+    }
+  }
 
+  storageGetJson(key) {
+    try {
+      return JSON.parse(localStorage.getItem(key) || 'null');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  renderHomeRecommendations(recos) {
+    if (!recos || recos.length === 0) return;
+    try {
       this.homeRecommendationsSection.style.display = 'block';
       this.homeRecoScrollRow.innerHTML = recos.map((s, idx) => `
         <div class="recent-card home-reco-card" data-idx="${idx}">
-          <img class="recent-card-thumb" src="${s.cover_url || 'icon.png'}" alt="${s.title}" loading="lazy">
+          <img class="recent-card-thumb" src="${escapeHtml(s.cover_url || 'icon.png')}" alt="${escapeHtml(s.title || '')}" loading="lazy">
           <div class="recent-card-title">${escapeHtml(s.title)}</div>
           <div class="recent-card-artist">${escapeHtml(s.artist)}</div>
         </div>
@@ -12695,7 +12870,7 @@ class SpotifyApp {
         });
       });
     } catch (e) {
-      console.warn('Home recommendations load notice:', e);
+      console.warn('Home recommendations render notice:', e);
     }
   }
 
@@ -12710,6 +12885,21 @@ class SpotifyApp {
   }
 
   // ================= SPOTIFY SUITE: SMART RECOMMENDATIONS & DAILY MIXES =================
+
+  /**
+   * Per-artist taste scores sent with every mix request, so the server can drop artists
+   * the listener keeps skipping and favour the ones they play through or like.
+   * Only the 40 strongest signals are sent.
+   */
+  getArtistAffinities() {
+    const scores = this.tasteAffinities || {};
+    return Object.fromEntries(
+      Object.entries(scores)
+        .filter(([name, score]) => name && Number.isFinite(score) && score !== 0)
+        .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+        .slice(0, 40)
+    );
+  }
 
   recordTrackSkipFeedback(track) {
     if (!track || !track.artist) return;
@@ -12830,6 +13020,7 @@ class SpotifyApp {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               favorite_artists: allArtists,
+              artist_affinities: this.getArtistAffinities(),
               played_song_ids: playedIds,
               blocked_artists: Array.from(this.blacklistedArtists || []),
               preferred_languages: (profile && profile.languages) || ['Tamil', 'Hindi', 'English'],
@@ -12905,6 +13096,7 @@ class SpotifyApp {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               favorite_artists: allArtists,
+              artist_affinities: this.getArtistAffinities(),
               blocked_artists: Array.from(this.blacklistedArtists || []),
               preferred_languages: (profile && profile.languages) || ['Tamil', 'Hindi', 'English'],
               limit: 25
@@ -13013,6 +13205,7 @@ class SpotifyApp {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           favorite_artists: artists,
+          artist_affinities: this.getArtistAffinities(),
           blocked_artists: Array.from(this.blacklistedArtists || []),
           cluster: 'all_day',
           context: 'general',
@@ -13194,6 +13387,7 @@ class SpotifyApp {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               favorite_artists: mix.artists || [mix.seedArtist],
+              artist_affinities: this.getArtistAffinities(),
               blocked_artists: Array.from(new Set([...(this.sessionSkippedArtists || []), ...(this.blacklistedArtists || [])])),
               cluster: mix.cluster || '',
               context: mix.context || 'general',
@@ -13312,6 +13506,7 @@ class SpotifyApp {
           body: JSON.stringify({
             context: contextName,
             favorite_artists: chosenArtists,
+            artist_affinities: this.getArtistAffinities(),
             blocked_artists: Array.from(new Set([...(this.sessionSkippedArtists || []), ...(this.blacklistedArtists || [])])),
             language: primaryLang,
             limit: 14

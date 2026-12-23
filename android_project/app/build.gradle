@@ -10,26 +10,48 @@ android {
         applicationId "com.musiqora.music"
         minSdk 24
         targetSdk 34
-        versionCode 3
-        versionName "1.0.2"
+        versionCode 4
+        versionName "1.1.0"
     }
+
+    // Signing secrets live in android_project/keystore.properties (not in git):
+    //   storeFile=musiqora-release.jks
+    //   storePassword=...
+    //   keyAlias=musiqora
+    //   keyPassword=...
+    // Environment variables MUSIQORA_STORE_PASSWORD / MUSIQORA_KEY_PASSWORD override them (for CI).
+    def keystoreProps = new Properties()
+    def keystorePropsFile = rootProject.file("keystore.properties")
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.withInputStream { keystoreProps.load(it) }
+    }
+    def signingValue = { String key, String envName ->
+        System.getenv(envName) ?: keystoreProps.getProperty(key)
+    }
+    def hasSigning = signingValue("storePassword", "MUSIQORA_STORE_PASSWORD") != null
 
     signingConfigs {
         release {
-            storeFile file("../musiqora-release.jks")
-            storePassword "musiqorapassword"
-            keyAlias "musiqora"
-            keyPassword "musiqorapassword"
+            if (hasSigning) {
+                storeFile rootProject.file(keystoreProps.getProperty("storeFile", "musiqora-release.jks"))
+                storePassword signingValue("storePassword", "MUSIQORA_STORE_PASSWORD")
+                keyAlias keystoreProps.getProperty("keyAlias", "musiqora")
+                keyPassword signingValue("keyPassword", "MUSIQORA_KEY_PASSWORD")
+            }
             v1SigningEnabled true
             v2SigningEnabled true
         }
-        debug {
-            storeFile file("../musiqora-release.jks")
-            storePassword "musiqorapassword"
-            keyAlias "musiqora"
-            keyPassword "musiqorapassword"
-            v1SigningEnabled true
-            v2SigningEnabled true
+        // Debug builds use the release key too, so they install over the released app.
+        // Without keystore.properties they fall back to Android's normal debug key.
+        if (hasSigning) {
+            debug {
+                storeFile rootProject.file(keystoreProps.getProperty("storeFile", "musiqora-release.jks"))
+                storePassword signingValue("storePassword", "MUSIQORA_STORE_PASSWORD")
+                keyAlias keystoreProps.getProperty("keyAlias", "musiqora")
+                keyPassword signingValue("keyPassword", "MUSIQORA_KEY_PASSWORD")
+                v1SigningEnabled true
+                v2SigningEnabled true
+            }
         }
     }
 

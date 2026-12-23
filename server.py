@@ -1,6 +1,7 @@
 import os
 import re
 import io
+import copy
 import json
 import base64
 import time
@@ -97,6 +98,22 @@ def _load_local_env():
 
 
 _load_local_env()
+
+# Optional crash reporting: set SENTRY_DSN (free plan at sentry.io) to get server errors
+# and app crash reports there. Without it, reports only go to the server log.
+SENTRY_ENABLED = False
+if os.environ.get("SENTRY_DSN"):
+    try:
+        import sentry_sdk
+        sentry_sdk.init(
+            dsn=os.environ["SENTRY_DSN"],
+            environment=os.environ.get("MUSIQORA_ENV", "production"),
+            traces_sample_rate=0.0,   # errors only, no performance tracing
+            send_default_pii=False,   # no IPs, cookies or auth headers
+        )
+        SENTRY_ENABLED = True
+    except Exception as e:  # missing package or bad DSN must never stop the server
+        logger.warning(f"Sentry not enabled: {e}")
 
 # Where user data (accounts DB, preferences, rooms) is stored. Defaults to the code
 # folder, as before. On hosts with a wiped filesystem (e.g. Render without a disk)
@@ -1981,6 +1998,30 @@ def resolve_stream_redirect(id: str = ""):
             pass
     raise HTTPException(status_code=404, detail="Stream not found")
 
+@app.get("/api/online/song/{song_id}")
+def online_song_details(song_id: str):
+    """One JioSaavn song by id (with or without the "saavn_" prefix). Used by shared
+    song links: https://<server>/?song=<id>."""
+    raw = song_id.strip()
+    if raw.startswith("saavn_"):
+        raw = raw[6:]
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", raw or ""):
+        raise HTTPException(status_code=400, detail="Invalid song id")
+    cache_key = f"song_{raw}"
+    cached = SEARCH_LRU_CACHE.get(cache_key)
+    if cached is not None:
+        return dict(cached)
+    url = f"https://www.jiosaavn.com/api.php?__call=song.getDetails&pids={urllib.parse.quote(raw)}&_format=json&api_version=4&ctx=android"
+    data = fetch_json_safe(url, timeout=6) or {}
+    songs = data.get("songs") or ([data[raw]] if isinstance(data.get(raw), dict) else [])
+    if not songs:
+        raise HTTPException(status_code=404, detail="Song not found")
+    song = format_saavn_song(songs[0])
+    if not song.get("stream_url"):
+        raise HTTPException(status_code=404, detail="Song not playable")
+    SEARCH_LRU_CACHE.set(cache_key, dict(song), ttl=3600)
+    return song
+
 @app.post("/api/playlist/share")
 async def share_playlist(request: Request):
     """Stores a shared playlist snapshot and returns a share_code."""
@@ -2206,6 +2247,13 @@ def online_recommendations(song_id: str = "", title: str = "", artist: str = "",
     Strips saavn_ prefix, resolves missing/local IDs with language preference, and deduplicates versions.
     """
     target_lang = (pref_lang or "").split(",")[0].strip().lower()
+    limit = _clamp_limit(limit, 20, 50)
+    # Cached so the app can warm it ~25s before a playlist ends and autoplay starts at once.
+    cache_key = f"reco_{song_id}_{title.lower()}_{artist.lower()}_{target_lang}_{limit}"
+    cached = RECO_LRU_CACHE.get(cache_key)
+    if cached is not None:
+        return copy.deepcopy(cached)  # callers add fields to songs; keep the cache clean
+
     resolved_id = _resolve_raw_saavn_id(song_id, title, artist, target_lang)
 
     formatted_recos = []
@@ -2268,13 +2316,16 @@ def online_recommendations(song_id: str = "", title: str = "", artist: str = "",
         except Exception as e:
             print("Recommendation fallback error:", e)
 
-    return {
+    payload = {
         "seed_id": song_id,
         "seed_title": title,
         "seed_artist": artist,
         "count": len(formatted_recos),
         "recommendations": formatted_recos
     }
+    if formatted_recos:  # don't cache a failed upstream call
+        RECO_LRU_CACHE.set(cache_key, copy.deepcopy(payload), ttl=1800)
+    return payload
 
 def fetch_saavn_recos_for_seed(song_id: str, title: str = "", artist: str = "", pref_lang: str = "") -> List[dict]:
     """Fetches recommendations for a single seed song from JioSaavn with clean raw ID resolution."""
@@ -2320,6 +2371,7 @@ async def api_smart_recommendations(request: Request):
     cluster = ""
     limit = 25
     language = "tamil"
+    affinities: Dict[str, float] = {}
 
     if request.method == "POST":
         try:
@@ -2333,6 +2385,7 @@ async def api_smart_recommendations(request: Request):
                 cluster = body.get("cluster") or ""
                 limit = _clamp_limit(body.get("limit"), 25, 100)
                 language = (parse_language_list(body.get("preferred_languages")) or parse_language_list(body.get("language")) or ["tamil"])[0]
+                affinities = parse_artist_affinities(body.get("artist_affinities"))
         except Exception:
             pass
     else:
@@ -2384,6 +2437,8 @@ async def api_smart_recommendations(request: Request):
             logger.warning(f"Could not apply user preferences: {e}")
 
     target_lang = (language or "tamil").split(",")[0].strip().lower()
+    # Artists the listener actually plays a lot count as favourites even if never followed.
+    favorite_artists = merge_liked_artists([str(a) for a in favorite_artists if str(a).strip()], affinities)
     if not favorite_artists and not seed_ids:
         favorite_artists = default_artists_for(target_lang)
     blocked_set = {b.lower().strip() for b in blocked_artists if b.strip()}
@@ -2393,7 +2448,7 @@ async def api_smart_recommendations(request: Request):
     fav_k = ",".join(sorted(favorite_artists[:5]))
     blk_k = ",".join(sorted(blocked_artists))
     seeds_k = ",".join(sorted(seed_ids[:4])) or ",".join(sorted(seed_titles[:4]))
-    reco_cache_key = f"smart_{cluster}_{context}_{target_lang}_{limit}_{fav_k}_{blk_k}_{seeds_k}"
+    reco_cache_key = f"smart_{cluster}_{context}_{target_lang}_{limit}_{fav_k}_{blk_k}_{seeds_k}_{affinity_cache_key(affinities)}"
     cached_reco = RECO_LRU_CACHE.get(reco_cache_key)
     if cached_reco is not None:
         return cached_reco
@@ -2563,6 +2618,17 @@ async def api_smart_recommendations(request: Request):
                 score += 15.0
                 break
 
+        # Listening behaviour: artists skipped early sink to the bottom; artists played
+        # through or liked rise (capped, so variety still wins over one favourite).
+        affinity = song_affinity(song, affinities)
+        if affinity <= DISLIKED_AFFINITY:
+            # Even a followed artist sinks if the listener skips them every time.
+            score -= 40.0
+        else:
+            score += max(-10.0, min(20.0, affinity * 2))
+            if affinity >= 6 and not has_fav:
+                song["recommendation_reason"] = f"Because you keep playing {song.get('artist', '').split(',')[0]}"
+
         score += random.uniform(1.0, 6.0)
         song["_score"] = score
         scored_candidates.append(song)
@@ -2572,8 +2638,12 @@ async def api_smart_recommendations(request: Request):
     # 5. Anti-Monopoly Guardrail: Maximum 2 songs per primary artist
     final_recommendations = []
     overflow_bucket = []
+    disliked_bucket = []  # used only if nothing else is left
 
     for s in scored_candidates:
+        if song_affinity(s, affinities) <= DISLIKED_AFFINITY:
+            disliked_bucket.append(s)
+            continue
         primary_artist = (s.get("artist") or "").lower().split(",")[0].strip()
         count = artist_counts.get(primary_artist, 0)
         if count < 2:
@@ -2585,11 +2655,11 @@ async def api_smart_recommendations(request: Request):
         if len(final_recommendations) >= limit:
             break
 
-    if len(final_recommendations) < limit and overflow_bucket:
-        for s in overflow_bucket:
-            final_recommendations.append(s)
+    for bucket in (overflow_bucket, disliked_bucket):
+        for s in bucket:
             if len(final_recommendations) >= limit:
                 break
+            final_recommendations.append(s)
 
     for r in final_recommendations:
         r.pop("_score", None)
@@ -2631,6 +2701,61 @@ def online_search(q: str = "", n: int = 25, type: str = "songs"):
         print("Online search error:", e)
         return []
 
+# ---- Listening-behaviour signals ("taste affinities") ----
+# The app keeps a score per artist: -2 for a skip in the first 15 seconds, +1 after 30
+# seconds of listening, +3 for a like, -2 for an unlike, -10 for a block (range -10..30).
+DISLIKED_AFFINITY = -4      # e.g. skipped twice early: stop recommending
+LIKED_AFFINITY = 3          # e.g. liked once, or listened to several times
+MAX_AFFINITY_ARTISTS = 40
+
+def parse_artist_affinities(raw: Any) -> Dict[str, float]:
+    """Cleans {"Artist": score} from the client; keeps the strongest signals only."""
+    if not isinstance(raw, dict):
+        return {}
+    cleaned: Dict[str, float] = {}
+    for name, value in list(raw.items())[:300]:
+        key = str(name).strip().lower()
+        try:
+            score = float(value)
+        except (TypeError, ValueError):
+            continue
+        if len(key) >= 2 and score == score:  # skip NaN
+            cleaned[key] = max(-10.0, min(30.0, score))
+    strongest = sorted(cleaned.items(), key=lambda kv: -abs(kv[1]))[:MAX_AFFINITY_ARTISTS]
+    return dict(strongest)
+
+def song_affinity(song: dict, affinities: Dict[str, float]) -> float:
+    if not affinities:
+        return 0.0
+    primary = (song.get("artist") or "").lower().split(",")[0].strip()
+    return affinities.get(primary, 0.0)
+
+def liked_artists_from(affinities: Dict[str, float], count: int) -> List[str]:
+    liked = [name for name, score in sorted(affinities.items(), key=lambda kv: -kv[1]) if score >= LIKED_AFFINITY]
+    return [name.title() for name in liked[:count]]
+
+def drop_disliked(songs: List[dict], affinities: Dict[str, float], min_keep: int) -> List[dict]:
+    """Removes artists the listener keeps skipping, unless that would leave too few songs."""
+    if not affinities:
+        return songs
+    kept = [s for s in songs if song_affinity(s, affinities) > DISLIKED_AFFINITY]
+    if len(kept) < min_keep:
+        kept_ids = {id(s) for s in kept}
+        kept += [s for s in songs if id(s) not in kept_ids][:min_keep - len(kept)]
+    return kept
+
+def merge_liked_artists(favorites: List[str], affinities: Dict[str, float], extra: int = 2) -> List[str]:
+    """Followed artists first, then up to `extra` artists the listener actually plays a lot."""
+    seen = {f.lower() for f in favorites}
+    liked = [a for a in liked_artists_from(affinities, extra + len(seen)) if a.lower() not in seen][:extra]
+    return favorites[:3] + liked + favorites[3:]
+
+def affinity_cache_key(affinities: Dict[str, float]) -> str:
+    if not affinities:
+        return "-"
+    raw = ",".join(f"{k}:{round(v)}" for k, v in sorted(affinities.items()))
+    return hashlib.md5(raw.encode()).hexdigest()[:10]
+
 async def _read_mix_request(request: Request) -> Dict[str, Any]:
     """Shared request parsing for Discover Weekly and Release Radar (POST body or GET query)."""
     if request.method == "POST":
@@ -2646,6 +2771,7 @@ async def _read_mix_request(request: Request) -> Dict[str, Any]:
             "played_ids": [str(x) for x in (body.get("played_song_ids") or body.get("played_ids") or [])],
             "languages": languages or ["tamil"],
             "limit": body.get("limit"),
+            "affinities": parse_artist_affinities(body.get("artist_affinities")),
         }
     q = request.query_params
     split = lambda v: [x.strip() for x in (v or "").split(",") if x.strip()]
@@ -2655,6 +2781,7 @@ async def _read_mix_request(request: Request) -> Dict[str, Any]:
         "played_ids": split(q.get("played_ids") or q.get("played_song_ids")),
         "languages": parse_language_list(q.get("language")) or ["tamil"],
         "limit": q.get("limit"),
+        "affinities": {},
     }
 
 def _clamp_limit(value: Any, default: int, maximum: int = 50) -> int:
@@ -2696,7 +2823,8 @@ async def api_discover_weekly(request: Request):
     language = languages[0]
     lang_title = language.title()
     limit = _clamp_limit(req["limit"], 30)
-    favorite_artists = req["favorite_artists"] or default_artists_for(language)
+    affinities = req["affinities"]
+    favorite_artists = merge_liked_artists(req["favorite_artists"], affinities) or default_artists_for(language)
     blocked_set = {b.lower() for b in req["blocked_artists"]}
     played_set = set(req["played_ids"])
 
@@ -2704,7 +2832,7 @@ async def api_discover_weekly(request: Request):
     week_key = f"{iso_year}-W{iso_week:02d}"
     played_hash = hashlib.md5(",".join(sorted(played_set)).encode()).hexdigest()[:10]
     fav_key = ",".join(sorted(favorite_artists[:5]))
-    dw_cache_key = f"dw_{week_key}_{','.join(languages)}_{limit}_{fav_key}_{','.join(sorted(blocked_set))}_{played_hash}"
+    dw_cache_key = f"dw_{week_key}_{','.join(languages)}_{limit}_{fav_key}_{','.join(sorted(blocked_set))}_{played_hash}_{affinity_cache_key(affinities)}"
     cached_dw = RECO_LRU_CACHE.get(dw_cache_key)
     if cached_dw is not None:
         return cached_dw
@@ -2724,6 +2852,7 @@ async def api_discover_weekly(request: Request):
 
     candidate_pool = dedupe_song_versions(candidate_pool)
     candidate_pool = prefer_languages(candidate_pool, languages, min_keep=min(limit, 15))
+    candidate_pool = drop_disliked(candidate_pool, affinities, min_keep=5)
 
     # Same shuffle all week for the same listener; a new week gives a new mix.
     import random
@@ -2761,11 +2890,12 @@ async def api_release_radar(request: Request):
     language = languages[0]
     lang_title = language.title()
     limit = _clamp_limit(req["limit"], 25)
-    favorite_artists = req["favorite_artists"] or default_artists_for(language)
+    affinities = req["affinities"]
+    favorite_artists = merge_liked_artists(req["favorite_artists"], affinities) or default_artists_for(language)
     blocked_set = {b.lower() for b in req["blocked_artists"]}
     year = datetime.now().year
 
-    rr_cache_key = f"rr_{year}_{','.join(languages)}_{limit}_{','.join(sorted(favorite_artists[:5]))}_{','.join(sorted(blocked_set))}"
+    rr_cache_key = f"rr_{year}_{','.join(languages)}_{limit}_{','.join(sorted(favorite_artists[:5]))}_{','.join(sorted(blocked_set))}_{affinity_cache_key(affinities)}"
     cached_rr = RECO_LRU_CACHE.get(rr_cache_key)
     if cached_rr is not None:
         return cached_rr
@@ -2779,6 +2909,7 @@ async def api_release_radar(request: Request):
     candidate_pool = [x for x in candidate_pool if not re.fullmatch(r"\d{4}", _normalize_reco_title(x.get("title", "")))]
     candidate_pool = dedupe_song_versions(candidate_pool)
     candidate_pool = prefer_languages(candidate_pool, languages, min_keep=min(limit, 10))
+    candidate_pool = drop_disliked(candidate_pool, affinities, min_keep=5)
 
     def _year_of(song: dict) -> int:
         try:
@@ -6201,6 +6332,57 @@ def start_zeroconf_broadcast():
         print(f"[Zeroconf] Broadcast notice: {e}")
 
 threading.Thread(target=start_zeroconf_broadcast, daemon=True).start()
+
+# ---- Crash reports from the web app and the Android app ----
+CLIENT_ERROR_LIMITS: Dict[str, List[float]] = {}
+CLIENT_ERROR_LOCK = threading.Lock()
+CLIENT_ERROR_MAX_PER_MINUTE = 20
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+@app.post("/api/client-errors")
+async def report_client_error(request: Request):
+    """Receives crash reports from the apps. Logged (and sent to Sentry when enabled).
+    Size-capped and rate-limited per device; never stores personal data on purpose."""
+    ip = _client_ip(request)
+    now = time.time()
+    with CLIENT_ERROR_LOCK:
+        recent = [t for t in CLIENT_ERROR_LIMITS.get(ip, []) if now - t < 60]
+        if len(recent) >= CLIENT_ERROR_MAX_PER_MINUTE:
+            CLIENT_ERROR_LIMITS[ip] = recent
+            return JSONResponse({"success": False, "error": "rate_limited"}, status_code=429)
+        recent.append(now)
+        CLIENT_ERROR_LIMITS[ip] = recent
+        if len(CLIENT_ERROR_LIMITS) > 5000:  # don't grow forever
+            CLIENT_ERROR_LIMITS.clear()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    report = {
+        key: clip_text(str(body.get(key) or ""), limit)
+        for key, limit in (("platform", 20), ("kind", 40), ("message", 500), ("source", 300),
+                           ("stack", 4000), ("app_version", 40), ("page", 200))
+    }
+    report["line"] = _safe_int(body.get("line"))
+    logger.error("[client-error] %s %s: %s @ %s:%s\n%s", report["platform"] or "web", report["kind"],
+                 report["message"], report["source"], report["line"], report["stack"])
+    if SENTRY_ENABLED:
+        try:
+            with sentry_sdk.new_scope() as scope:
+                for key, value in report.items():
+                    scope.set_extra(key, value)
+                scope.set_tag("platform", report["platform"] or "web")
+                sentry_sdk.capture_message(f"[{report['platform'] or 'web'}] {report['message'][:200]}", level="error")
+        except Exception:
+            pass
+    return {"success": True}
 
 @app.api_route("/api/ping", methods=["GET", "HEAD"])
 def ping_server():

@@ -10,3 +10,4 @@ qrcode>=7.4.2
 pillow>=10.3.0
 psycopg[binary]>=3.1
 psycopg-pool>=3.2
+sentry-sdk>=2.0  # optional crash reporting; only active when SENTRY_DSN is set

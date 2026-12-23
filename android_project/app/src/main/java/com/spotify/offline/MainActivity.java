@@ -385,6 +385,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         instance = this;
+        installCrashRecorder();
+        sendPendingCrashReport();
 
         // 1. Extend UI into display cutout / notch area (left and right of front
         // camera)
@@ -535,7 +537,20 @@ public class MainActivity extends AppCompatActivity {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                         // Only the app's own bundled page may use the mic/camera.
                         if (isAppOrigin(request.getOrigin())) {
-                            request.grant(request.getResources());
+                            // Ask Android for the microphone only now, when voice search is
+                            // actually used, instead of on first launch.
+                            boolean wantsMic = false;
+                            for (String r : request.getResources()) {
+                                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) wantsMic = true;
+                            }
+                            if (wantsMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                                    && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                if (pendingMicRequest != null) pendingMicRequest.deny();
+                                pendingMicRequest = request;
+                                requestPermissions(new String[] { android.Manifest.permission.RECORD_AUDIO }, 1002);
+                            } else {
+                                request.grant(request.getResources());
+                            }
                         } else {
                             request.deny();
                         }
@@ -551,12 +566,8 @@ public class MainActivity extends AppCompatActivity {
 
         handlePlaybackIntent(getIntent());
 
-        // Request Audio Recording permission for Voice Search if not yet granted
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[] { android.Manifest.permission.RECORD_AUDIO }, 1002);
-            }
-        }
+        // The microphone permission is requested the first time voice search is used
+        // (see onPermissionRequest), not on launch.
 
         // Clear stale WebView cache across APK updates and load the Spotify Liquid UI
         webView.clearCache(true);
@@ -658,9 +669,28 @@ public class MainActivity extends AppCompatActivity {
         if (requestCode == 1001 && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             executeLocalAudioScan();
         }
+        if (requestCode == 1002) {
+            notifyMicPermission(grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+        }
+        if (requestCode == 1002 && pendingMicRequest != null) {
+            PermissionRequest pending = pendingMicRequest;
+            pendingMicRequest = null;
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                pending.grant(pending.getResources());
+            } else {
+                pending.deny();
+            }
+        }
+    }
+
+    private void notifyMicPermission(boolean granted) {
+        if (webView == null) return;
+        webView.evaluateJavascript("window.onMicPermissionResult && window.onMicPermissionResult(" + granted + ")", null);
     }
 
     private static final int REQUEST_CODE_PICK_ACCOUNT = 2002;
+    /** Voice-search mic request from the page, waiting for the Android permission answer. */
+    private PermissionRequest pendingMicRequest;
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -807,6 +837,72 @@ public class MainActivity extends AppCompatActivity {
                 webView.evaluateJavascript("window.setDynamicIslandMode(" + isInPictureInPictureMode + ");", null);
             }
         });
+    }
+
+    // ================= CRASH REPORTING =================
+    // A crash can't be sent while the app is dying, so its stack trace is saved to a file
+    // and sent to the server (POST /api/client-errors) on the next launch.
+
+    private static final String CRASH_FILE = "last_crash.txt";
+
+    private void installCrashRecorder() {
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        final File crashFile = new File(getFilesDir(), CRASH_FILE);
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            try (FileOutputStream out = new FileOutputStream(crashFile)) {
+                java.io.StringWriter trace = new java.io.StringWriter();
+                error.printStackTrace(new java.io.PrintWriter(trace));
+                String text = "thread=" + thread.getName() + "\n" + trace;
+                out.write(text.substring(0, Math.min(text.length(), 6000)).getBytes(StandardCharsets.UTF_8));
+            } catch (Exception ignored) {
+            }
+            if (previous != null)
+                previous.uncaughtException(thread, error); // let Android show its normal crash handling
+        });
+    }
+
+    private void sendPendingCrashReport() {
+        final File crashFile = new File(getFilesDir(), CRASH_FILE);
+        if (!crashFile.exists())
+            return;
+        new Thread(() -> {
+            try {
+                byte[] raw = new byte[(int) Math.min(crashFile.length(), 8000)];
+                try (FileInputStream in = new FileInputStream(crashFile)) {
+                    int read = in.read(raw);
+                    if (read < 0)
+                        read = 0;
+                    raw = java.util.Arrays.copyOf(raw, read);
+                }
+                String trace = new String(raw, StandardCharsets.UTF_8);
+                String firstLine = trace.split("\n", 3).length > 1 ? trace.split("\n", 3)[1] : trace;
+                JSONObject body = new JSONObject();
+                body.put("platform", "android");
+                body.put("kind", "native-crash");
+                body.put("message", firstLine.length() > 500 ? firstLine.substring(0, 500) : firstLine);
+                body.put("stack", trace);
+                try {
+                    body.put("app_version", getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
+                } catch (Exception ignored) {
+                }
+
+                HttpURLConnection conn = (HttpURLConnection) new URL(getServerUrl() + "/api/client-errors").openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(CLOUD_CONNECT_TIMEOUT_MS);
+                conn.setReadTimeout(CLOUD_READ_TIMEOUT_MS); // the server may be waking up
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
+                int code = conn.getResponseCode();
+                conn.disconnect();
+                if (code < 500)
+                    crashFile.delete(); // delivered (or rejected for good); otherwise retry next launch
+            } catch (Exception e) {
+                Log.w(TAG, "Crash report not sent yet: " + e.getMessage());
+            }
+        }, "Musiqora-Crash-Report").start();
     }
 
     // ================= SERVER CONFIGURATION & AUTO-DISCOVERY =================
@@ -1672,6 +1768,40 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception e) {
                 Log.e(TAG, "Error saving backup json", e);
             }
+        }
+
+        @JavascriptInterface
+        public boolean hasMicPermission() {
+            return Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                    || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        }
+
+        /** Asks for the microphone; the answer goes to window.onMicPermissionResult(granted). */
+        @JavascriptInterface
+        public void requestMicPermission() {
+            runOnUiThread(() -> {
+                if (hasMicPermission()) {
+                    notifyMicPermission(true);
+                } else {
+                    requestPermissions(new String[] { android.Manifest.permission.RECORD_AUDIO }, 1002);
+                }
+            });
+        }
+
+        /** Shares ready-made text (playlist links, Wrapped) through the Android share sheet. */
+        @JavascriptInterface
+        public void shareText(String subject, String text) {
+            runOnUiThread(() -> {
+                try {
+                    Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                    sendIntent.putExtra(Intent.EXTRA_SUBJECT, subject);
+                    sendIntent.putExtra(Intent.EXTRA_TEXT, text);
+                    sendIntent.setType("text/plain");
+                    startActivity(Intent.createChooser(sendIntent, "Share via Musiqora"));
+                } catch (Exception e) {
+                    Log.e(TAG, "Share error", e);
+                }
+            });
         }
 
         @JavascriptInterface

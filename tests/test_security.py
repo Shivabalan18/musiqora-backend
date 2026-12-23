@@ -399,6 +399,37 @@ class RecommendationTests(IsolatedServerTestCase):
             again = server.online_search("cache probe")
         self.assertNotIn("recommendation_reason", again[0])
 
+    def test_discover_weekly_drops_artists_the_listener_keeps_skipping(self):
+        catalog = [self.song(f"sk{i}", f"Skipped {i}", "Skipped Artist", "hindi") for i in range(10)]
+        catalog += [self.song(f"o{i}", f"Other {i}", f"Artist {i}", "hindi") for i in range(25)]
+        with patch.object(server, "online_search", side_effect=self.fake_search(catalog)):
+            res = self.client.post("/api/online/discover-weekly", json={
+                "favorite_artists": ["Skipped Artist"], "preferred_languages": ["Hindi"],
+                "artist_affinities": {"Skipped Artist": -6, "Artist 3": 2}})
+        artists = [t["artist"] for t in res.json()["tracks"]]
+        self.assertTrue(artists)
+        self.assertNotIn("Skipped Artist", artists)
+
+    def test_smart_recommendations_follow_listening_behaviour(self):
+        catalog = [self.song(f"lv{i}", f"Loved {i}", "Loved Artist", "hindi") for i in range(5)]
+        catalog += [self.song(f"sk{i}", f"Skipped {i}", "Skipped Artist", "hindi") for i in range(5)]
+        catalog += [self.song(f"o{i}", f"Other {i}", f"Artist {i}", "hindi") for i in range(20)]
+        body = {"favorite_artists": ["Skipped Artist"], "preferred_languages": ["Hindi"], "limit": 10,
+                "artist_affinities": {"Loved Artist": 12, "Skipped Artist": -6}}
+        with patch.object(server, "online_search", side_effect=self.fake_search(catalog)):
+            recos = self.client.post("/api/online/smart-recommendations", json=body).json()["recommendations"]
+        artists = [r["artist"] for r in recos]
+        self.assertEqual(artists[0], "Loved Artist")   # played a lot, never followed
+        # Followed but always skipped: only used after every other song.
+        skipped_at = [i for i, a in enumerate(artists) if a == "Skipped Artist"]
+        others_at = [i for i, a in enumerate(artists) if a != "Skipped Artist"]
+        self.assertTrue(not skipped_at or min(skipped_at) > max(others_at), artists)
+
+    def test_affinity_input_is_sanitised(self):
+        parsed = server.parse_artist_affinities({"Anirudh": "5", "": 3, "Bad": "x", "Huge": 1e9, "Nan": float("nan"), "X": 4})
+        self.assertEqual(parsed, {"anirudh": 5.0, "huge": 30.0})
+        self.assertEqual(server.parse_artist_affinities(["not", "a", "dict"]), {})
+
     def test_defaults_follow_language(self):
         self.assertIn("Arijit Singh", server.default_artists_for("Hindi"))
         self.assertNotIn("Anirudh Ravichander", server.default_artists_for("hindi"))
@@ -517,6 +548,70 @@ class CompressionTests(IsolatedServerTestCase):
         res = self.client.get("/api/ping", headers={"Accept-Encoding": "gzip"})
         self.assertEqual(res.status_code, 200)
         self.assertIn("musiqora", res.text.lower())
+
+
+class ClientErrorReportTests(IsolatedServerTestCase):
+    def setUp(self):
+        super().setUp()
+        server.CLIENT_ERROR_LIMITS.clear()
+
+    def test_report_is_accepted_and_clipped(self):
+        with self.assertLogs("musiqora", level="ERROR") as logs:
+            res = self.client.post("/api/client-errors", json={
+                "platform": "web", "kind": "error", "message": "x" * 5000, "stack": "s" * 20000, "line": "12"})
+        self.assertEqual(res.status_code, 200)
+        logged = "\n".join(logs.output)
+        self.assertIn("x" * 500, logged)
+        self.assertNotIn("x" * 501, logged)
+
+    def test_bad_body_does_not_crash(self):
+        with self.assertLogs("musiqora", level="ERROR"):
+            res = self.client.post("/api/client-errors", content=b"not json", headers={"Content-Type": "application/json"})
+        self.assertEqual(res.status_code, 200)
+
+    def test_rate_limited_per_device(self):
+        with self.assertLogs("musiqora", level="ERROR"):
+            codes = [self.client.post("/api/client-errors", json={"message": f"m{i}"}).status_code
+                     for i in range(server.CLIENT_ERROR_MAX_PER_MINUTE + 3)]
+        self.assertEqual(codes.count(429), 3)
+
+
+class SongLinkAndCacheTests(IsolatedServerTestCase):
+    def setUp(self):
+        super().setUp()
+        server.SEARCH_LRU_CACHE.clear()
+        server.RECO_LRU_CACHE.clear()
+
+    def fmt(self, item):
+        return {"id": "saavn_" + item["id"], "raw_id": item["id"], "title": item["title"], "artist": "A", "stream_url": "u"}
+
+    def test_song_link_lookup(self):
+        payload = {"songs": [{"id": "AbC_12", "title": "Shared Song"}]}
+        with patch.object(server, "fetch_json_safe", return_value=payload) as fetch, \
+             patch.object(server, "format_saavn_song", side_effect=self.fmt):
+            first = self.client.get("/api/online/song/saavn_AbC_12")
+            again = self.client.get("/api/online/song/AbC_12")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["title"], "Shared Song")
+        self.assertEqual(again.json()["id"], "saavn_AbC_12")
+        self.assertEqual(fetch.call_count, 1)  # second call served from cache
+
+    def test_song_link_rejects_bad_ids_and_missing_songs(self):
+        with patch.object(server, "fetch_json_safe", return_value={}):
+            self.assertEqual(self.client.get("/api/online/song/bad%20id%3B").status_code, 400)
+            self.assertEqual(self.client.get("/api/online/song/Nope123").status_code, 404)
+
+    def test_recommendations_are_cached_and_not_shared_by_reference(self):
+        raw = {"list": [{"id": str(i), "title": f"Reco {i}"} for i in range(6)]}
+        with patch.object(server, "_resolve_raw_saavn_id", return_value="seed1"), \
+             patch.object(server, "fetch_json_safe", return_value=raw) as fetch, \
+             patch.object(server, "format_saavn_song", side_effect=self.fmt):
+            first = server.online_recommendations(song_id="seed1", title="Seed", artist="A")
+            first["recommendations"][0]["recommendation_reason"] = "changed by a caller"
+            second = server.online_recommendations(song_id="seed1", title="Seed", artist="A")
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(len(second["recommendations"]), 6)
+        self.assertNotIn("recommendation_reason", second["recommendations"][0])
 
 
 if __name__ == "__main__":
