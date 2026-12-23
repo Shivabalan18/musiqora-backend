@@ -58,6 +58,10 @@
 - **Karaoke-Style Scrolling**: Displays synchronized LRC lyrics that highlight line-by-line in real time as the song plays.
 - **Offline Lyrics Caching**: Lyrics are cached locally for downloaded tracks.
 
+### 🔎 Language-Aware Search
+- The search language chip defaults to the first language in the user's taste preferences; changing preferences or switching family profiles updates the chip.
+- Online and offline song results use the selected language, while autocomplete song suggestions respect the same preference.
+
 ### 🧠 Smart Recommendations & Spotify Daily Mixes
 - **📅 "Discover Weekly" & "Release Radar" Shelves**:
   - **Discover Weekly**: 30 fresh tracks refreshed every Monday, filtering out previously listened tracks while matching user taste profile and language preferences.
@@ -178,7 +182,9 @@ spotify/
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/search?q={query}&type={all\|songs\|artists\|albums}` | Search with top-result query validation and ranking. |
+| `GET` | `/api/search?q={query}&lang={language}&pref_lang={language}` | Search local songs using the selected or preferred language, with online fallback. |
+| `GET` | `/api/online/search/all?q={query}&pref_lang={language}&lang={language}&p={page}` | Search online catalogs; song results are filtered to the preference unless a language is explicitly selected or queried. |
+| `GET` | `/api/online/search/autocomplete?q={query}&pref_lang={language}&lang={language}` | Language-aware autocomplete suggestions. |
 | `GET` | `/api/online/featured?languages={langs}` | Curated trending playlists and hit charts. |
 | `GET` | `/api/online/playlist/{id}` | Fetches tracks, metadata, and artwork for a playlist. |
 | `GET` | `/api/online/album/{id}` | Fetches tracklist and metadata for an album. |
@@ -224,6 +230,7 @@ cd android_project
 # The resulting APK will be generated at:
 # app/build/outputs/apk/release/app-release.apk
 ```
+On Windows, run `.\gradlew.bat assembleRelease` from `android_project`. Android asset changes are bundled into the APK, so install the newly generated APK to see them in the app; editing files alone does not update an already installed copy.
 
 ---
 
