@@ -862,66 +862,14 @@ class SpotifyApp {
       });
     });
 
-    // Home Notifications
-    document.getElementById('btn-home-notifications')?.addEventListener('click', () => {
-      this.showToast('No new notifications 🔔');
-      this.triggerHaptic(10);
-    });
-
-    // Top Trending Play Button
-    document.getElementById('btn-trending-play')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.openOnlinePlaylist('1080335349', true);
-    });
-
-    // Top Trending Featured Card Click
-    document.getElementById('trending-featured-card')?.addEventListener('click', (e) => {
-      if (e.target.closest('#btn-trending-heart') || e.target.closest('#btn-trending-play')) return;
-      this.openOnlinePlaylist('1080335349', false);
-    });
-
-    // Top Trending Heart Toggle
-    const trendingHeart = document.getElementById('btn-trending-heart');
-    trendingHeart?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.triggerHaptic(15);
-      const isLiked = trendingHeart.classList.toggle('active');
-      this.showToast(isLiked ? 'Added Fock fest 2025 to Favorites ❤️' : 'Removed from Favorites');
-    });
-
-    // Top Playlists Items
-    document.querySelectorAll('.top-playlist-item').forEach(item => {
-      item.addEventListener('click', (e) => {
-        const id = item.dataset.id;
-        const isPlayBtn = !!e.target.closest('.top-pl-play-btn');
-        if (id) {
-          this.openOnlinePlaylist(id, isPlayBtn);
-        } else {
-          this.showToast('Playing ' + (item.dataset.title || 'Playlist') + ' ♫');
-        }
-      });
-    });
-
-    // Category Filter Pills
-    document.querySelectorAll('.cat-pill').forEach(pill => {
-      pill.addEventListener('click', () => {
-        document.querySelectorAll('.cat-pill').forEach(p => p.classList.remove('active'));
-        pill.classList.add('active');
-        this.triggerHaptic(10);
-        const filter = pill.dataset.filter;
-        if (filter === 'popular') {
-          this.openOnlinePlaylist('903166403', false);
-        } else if (filter === 'trending') {
-          this.openOnlinePlaylist('1080335349', false);
-        } else if (filter === 'new_release') {
-          this.openOnlinePlaylist('902306817', false);
-        }
-      });
-    });
+    // Top chart card, top playlists, filter pills and the bell are driven by home.js
+    // with real content in the user's languages.
   }
 
   initEventListeners() {
     this.initLuxHomeAndDiscover();
+    // The theme picker was defined but never started, so it couldn't be opened or used.
+    this.initThemeSystem();
     // Auto-sync playlists when returning to the app
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && this.isUserLoggedIn()) {
@@ -2817,6 +2765,8 @@ class SpotifyApp {
 
   initThemeSystem() {
     this.btnOpenThemeModal?.addEventListener('click', () => {
+      // The account sheet sits above the theme sheet, so close it first.
+      document.querySelectorAll('.popup-sheet-overlay.active').forEach(m => this.closeModal(m));
       this.openModal(this.modalThemeSwitcher);
     });
     this.btnCloseThemeModal?.addEventListener('click', () => {
@@ -2831,7 +2781,13 @@ class SpotifyApp {
       });
     });
 
-    const savedTheme = localStorage.getItem('musiqora_ui_theme') || 'aurora';
+    // "aurora" used to be saved on every launch, so it doesn't mean the user chose it.
+    // Move everyone once to the new default, which matches the home screen design.
+    if (!localStorage.getItem('musiqora_theme_v2')) {
+      if ((localStorage.getItem('musiqora_ui_theme') || 'aurora') === 'aurora') localStorage.removeItem('musiqora_ui_theme');
+      localStorage.setItem('musiqora_theme_v2', '1');
+    }
+    const savedTheme = localStorage.getItem('musiqora_ui_theme') || 'musiqora';
     this.applyTheme(savedTheme, false);
   }
 
@@ -3365,7 +3321,7 @@ class SpotifyApp {
                 ${acc.email}
               </div>
             </div>
-            <span style="font-size: 13px; color: #1ed760; font-weight: 700; padding: 4px 10px; border-radius: 500px; background: rgba(30, 215, 96, 0.12); border: 1px solid rgba(30, 215, 96, 0.25);">Use Account</span>
+            <span style="font-size: 13px; color: var(--accent-green); font-weight: 700; padding: 4px 10px; border-radius: 500px; background: rgba(var(--accent-rgb), 0.12); border: 1px solid rgba(var(--accent-rgb), 0.25);">Use Account</span>
           </div>
         `;
       }).join('');
@@ -3548,6 +3504,7 @@ class SpotifyApp {
       if (!profile || !Array.isArray(profile.languages)) return null;
       localStorage.setItem('musiqora_taste_profile', JSON.stringify(profile));
       this.tasteProfile = profile;
+      window.MusiqoraHome?.refresh();
       this.setSearchActiveLang(this.getPrimaryRecommendationLanguage());
       if (this.selectedTasteLanguages) this.selectedTasteLanguages = new Set(profile.languages || []);
       if (this.selectedTasteMoods) this.selectedTasteMoods = new Set(profile.moods || []);
@@ -3934,20 +3891,18 @@ class SpotifyApp {
 
   updateHeaderProfileBadge() {
     const greetingEl = document.getElementById('home-greeting-text');
-    if (this.currentUser) {
-      const name = this.currentUser.display_name || this.currentUser.username || 'Alexander';
-      if (this.headerUsername) this.headerUsername.textContent = name;
-      if (greetingEl) greetingEl.textContent = 'Hi, ' + name;
-      if (this.headerInitial) {
-        this.headerInitial.textContent = name.charAt(0).toUpperCase();
-      }
-    } else {
-      if (this.headerUsername) this.headerUsername.textContent = 'Alexander';
-      if (greetingEl) greetingEl.textContent = 'Hi, Alexander';
-      if (this.headerInitial) {
-        this.headerInitial.textContent = 'A';
-      }
-    }
+    const helloEl = document.getElementById('home-greeting-hello');
+    const hour = new Date().getHours();
+    const hello = hour < 5 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+    if (helloEl) helloEl.textContent = hello;
+    const rawName = this.currentUser ? (this.currentUser.display_name || this.currentUser.username || '') : '';
+    const name = rawName ? rawName.charAt(0).toUpperCase() + rawName.slice(1) : '';
+    if (this.headerUsername) this.headerUsername.textContent = name;
+    if (greetingEl) greetingEl.textContent = name || 'Musiqora';
+    if (this.headerInitial) this.headerInitial.textContent = name ? name.charAt(0).toUpperCase() : '♪';
+    document.querySelectorAll('.library-avatar-initial').forEach(el => {
+      el.textContent = name ? name.charAt(0).toUpperCase() : '♪';
+    });
   }
 
   refreshAuthModalView() {
@@ -3968,7 +3923,7 @@ class SpotifyApp {
       if (emailEl) emailEl.textContent = this.currentUser.email || 'user@musiqora.local';
       if (tierEl) tierEl.textContent = this.currentUser.tier || 'VIP Hi-Fi';
       if (avatarEl) avatarEl.textContent = name.charAt(0).toUpperCase();
-      if (likedCountEl) likedCountEl.textContent = this.likedSongs?.length || 0;
+      if (likedCountEl) likedCountEl.textContent = (this.likedSongs instanceof Set ? this.likedSongs.size : this.likedSongs?.length) || 0;
       if (plCountEl) plCountEl.textContent = this.customPlaylists?.length || 0;
     } else {
       this.authViewGuest.style.display = 'flex';
@@ -3983,7 +3938,7 @@ class SpotifyApp {
     if (tab === 'signin') {
       this.authTabSignIn.style.background = 'var(--rgb-gradient)';
       this.authTabSignIn.style.color = '#03070E';
-      this.authTabSignIn.style.boxShadow = '0 2px 8px rgba(0,255,163,0.3)';
+      this.authTabSignIn.style.boxShadow = '0 2px 8px rgba(var(--accent-rgb), 0.3)';
       this.authTabSignUp.style.background = 'transparent';
       this.authTabSignUp.style.color = '#94A3B8';
       this.authTabSignUp.style.boxShadow = 'none';
@@ -3992,7 +3947,7 @@ class SpotifyApp {
     } else {
       this.authTabSignUp.style.background = 'var(--rgb-gradient)';
       this.authTabSignUp.style.color = '#03070E';
-      this.authTabSignUp.style.boxShadow = '0 2px 8px rgba(0,255,163,0.3)';
+      this.authTabSignUp.style.boxShadow = '0 2px 8px rgba(var(--accent-rgb), 0.3)';
       this.authTabSignIn.style.background = 'transparent';
       this.authTabSignIn.style.color = '#94A3B8';
       this.authTabSignIn.style.boxShadow = 'none';
@@ -4300,6 +4255,16 @@ class SpotifyApp {
 
   applyTheme(themeKey, showToast = true) {
     const themes = {
+      musiqora: {
+        name: 'Musiqora Red',
+        primary: '#FF5A62',
+        light: '#FF3D7F',
+        dark: '#C7303E',
+        amber: '#7A1E33',
+        rgb: [255, 90, 98],
+        gradient: 'linear-gradient(135deg, #FF5A62 0%, #FF3D7F 55%, #FFB3B8 100%)',
+        rim: '0 0 25px rgba(255, 90, 98, 0.45), 0 0 45px rgba(255, 61, 127, 0.35)',
+      },
       aurora: {
         name: 'Aurora: Green, Blue & White',
         primary: '#00FFA3',
@@ -4382,7 +4347,8 @@ class SpotifyApp {
       }
     };
 
-    const t = themes[themeKey] || themes.aurora;
+    if (!themes[themeKey]) themeKey = 'musiqora';
+    const t = themes[themeKey];
     this.currentThemeKey = themeKey;
     localStorage.setItem('musiqora_ui_theme', themeKey);
 
@@ -4404,6 +4370,13 @@ class SpotifyApp {
     root.style.setProperty('--glass-border', `rgba(${t.rgb[0]}, ${t.rgb[1]}, ${t.rgb[2]}, 0.22)`);
     root.style.setProperty('--glass-border-light', `rgba(${t.rgb[0]}, ${t.rgb[1]}, ${t.rgb[2]}, 0.45)`);
     root.style.setProperty('--liquid-rim', t.rim);
+    // Plain "r, g, b" lists so stylesheets can use rgba(var(--accent-rgb), alpha).
+    const hexToRgb = hex => {
+      const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+      return m ? `${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}` : t.rgb.join(', ');
+    };
+    root.style.setProperty('--accent-rgb', t.rgb.join(', '));
+    root.style.setProperty('--accent-light-rgb', hexToRgb(t.light));
 
     this.setAmbientTheme(t.rgb[0], t.rgb[1], t.rgb[2]);
 
@@ -4780,7 +4753,7 @@ class SpotifyApp {
 
     if (item.type === 'taste_mix') {
       return `
-        <div class="quick-card-art" style="background: linear-gradient(135deg, #00FFA3 0%, #00D2FF 50%, #7928CA 100%); display: flex; align-items: center; justify-content: center; font-size: 22px; box-shadow: inset 0 0 10px rgba(0,0,0,0.3);">
+        <div class="quick-card-art" style="background: linear-gradient(135deg, var(--accent-green) 0%, var(--gold-light) 50%, #7928CA 100%); display: flex; align-items: center; justify-content: center; font-size: 22px; box-shadow: inset 0 0 10px rgba(0,0,0,0.3);">
           ✨
         </div>
       `;
@@ -5053,7 +5026,7 @@ class SpotifyApp {
     const coverUrl = this.getTrackCover(s);
     const titleHtml = highlightQuery ? this.highlightMatch(s.title, highlightQuery) : (s.title || '');
     const artistHtml = highlightQuery ? this.highlightMatch(s.artist, highlightQuery) : (s.artist || '');
-    const langBadge = (s.language && s.language !== 'unknown') ? `<span class="track-source-badge" style="background: rgba(0, 210, 255, 0.12); color: #00D2FF; border: 1px solid rgba(0, 210, 255, 0.3); text-transform: capitalize; margin-left: 6px;">${s.language}</span>` : '';
+    const langBadge = (s.language && s.language !== 'unknown') ? `<span class="track-source-badge" style="background: rgba(var(--accent-light-rgb), 0.12); color: var(--gold-light); border: 1px solid rgba(var(--accent-light-rgb), 0.3); text-transform: capitalize; margin-left: 6px;">${s.language}</span>` : '';
     const badgeHtml = s.badge ? `<span class="track-source-badge">${s.badge}</span>` : '';
 
     return `
@@ -7788,7 +7761,7 @@ class SpotifyApp {
       return `
         <div class="lib-playlist-row is-artist" data-artist-id="${escapeHtml(artist.id)}" data-artist-name="${escapeHtml(artist.name)}">
           <div class="lib-pl-thumb">
-            <img src="${artist.cover_url || 'icon.png'}" alt="${artist.name}" loading="lazy">
+            <img src="${escapeHtml(artist.cover_url || 'icon.png')}" alt="${escapeHtml(artist.name)}" data-artist="${escapeHtml(artist.name)}" loading="lazy" onerror="window.musiqoraArtistImageFallback ? window.musiqoraArtistImageFallback(this) : (this.src='icon.png')">
           </div>
           <div class="lib-pl-info">
             <div class="lib-pl-title">${escapeHtml(artist.name)}</div>
@@ -8229,7 +8202,7 @@ class SpotifyApp {
           </div>
           <span style="color:var(--text-subdued); font-size:11px;">${t.duration || ''}</span>
         </div>
-      `).join('') + (remaining > 0 ? `<div style="text-align:center; padding-top:8px; font-size:11.5px; color:var(--theme-primary, #00FFA3); font-weight:700;">+ ${remaining} more songs in playlist</div>` : '');
+      `).join('') + (remaining > 0 ? `<div style="text-align:center; padding-top:8px; font-size:11.5px; color:var(--theme-primary, var(--accent-green)); font-weight:700;">+ ${remaining} more songs in playlist</div>` : '');
     }
 
     this.openModal(this.modalSharedReceived);
@@ -8783,7 +8756,7 @@ class SpotifyApp {
 
     // Dynamic Ambient Glow from Track dominant color
     if (this.lyricsAmbientBackdrop) {
-      const color1 = this.currentDominantColor || 'rgba(0, 255, 163, 0.35)';
+      const color1 = this.currentDominantColor || 'rgba(var(--accent-rgb), 0.35)';
       const color2 = this.accentColor || 'rgba(168, 85, 247, 0.28)';
       this.lyricsAmbientBackdrop.style.setProperty('--lyrics-glow-1', color1);
       this.lyricsAmbientBackdrop.style.setProperty('--lyrics-glow-2', color2);
@@ -9706,7 +9679,8 @@ class SpotifyApp {
 
     // 2. Musiqora Top Header Badge
     ctx.save();
-    ctx.fillStyle = '#00FFA3';
+    // Canvas can't read CSS variables directly: use the current theme accent.
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent-green').trim() || '#FF5A62';
     ctx.font = 'bold 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('🎵 MUSIQORA  •  LYRICS', W / 2, 100);
@@ -11461,7 +11435,7 @@ class SpotifyApp {
         <div class="recent-card user-playlist-card" data-pl-id="${pl.id}" style="cursor: pointer; min-width: 130px; max-width: 140px;">
           <div style="position: relative; width: 100%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #282828; margin-bottom: 8px;">
             ${this.renderPlaylistCoverMarkup(pl)}
-            <div class="recent-play-hover-btn" style="position: absolute; bottom: 8px; right: 8px; width: 36px; height: 36px; border-radius: 50%; background: #1ed760; display: flex; align-items: center; justify-content: center; color: #000; font-size: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.5);">▶</div>
+            <div class="recent-play-hover-btn" style="position: absolute; bottom: 8px; right: 8px; width: 36px; height: 36px; border-radius: 50%; background: var(--accent-green, var(--accent-green)); display: flex; align-items: center; justify-content: center; color: #0b0b0b; font-size: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.5);">▶</div>
           </div>
           <div class="recent-card-title" style="font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff;">${escapeHtml(pl.name)}</div>
           <div class="recent-card-artist" style="font-size: 12px; color: var(--text-subdued);">${songCount} ${songCount === 1 ? 'song' : 'songs'}</div>
@@ -14013,7 +13987,7 @@ class SpotifyApp {
       return `
         <div class="taste-artist-card ${isSelected ? 'selected' : ''}" data-name="${escapeHtml(a.name)}">
           <div class="taste-artist-avatar-wrap">
-            <img class="taste-artist-img" src="${a.img || 'icon.png'}" alt="${escapeHtml(a.name)}" loading="lazy" onerror="this.src='icon.png'">
+            <img class="taste-artist-img" src="${a.img || 'icon.png'}" alt="${escapeHtml(a.name)}" data-artist="${escapeHtml(a.name)}" loading="lazy" onerror="window.musiqoraArtistImageFallback ? window.musiqoraArtistImageFallback(this) : (this.src='icon.png')">
             <span class="taste-artist-tick-badge">✓</span>
           </div>
           <div class="taste-artist-name">${escapeHtml(a.name)}</div>
@@ -14086,6 +14060,7 @@ class SpotifyApp {
 
     localStorage.setItem('musiqora_taste_profile', JSON.stringify(profile));
     this.tasteProfile = profile;
+    window.MusiqoraHome?.refresh();
 
     // Automatically sync chosen artists into followed artists in Library
     if (!this.followedArtists) this.followedArtists = [];
@@ -15032,7 +15007,7 @@ class SpotifyApp {
       } else {
         this.jamSharedQueueList.innerHTML = room.queue.map((song, i) => `
           <div class="jam-queue-item">
-            <span style="font-size: 12px; color: var(--gold-primary, #00FFA3); font-weight: 700; width: 20px;">#${i + 1}</span>
+            <span style="font-size: 12px; color: var(--gold-primary, var(--accent-green)); font-weight: 700; width: 20px;">#${i + 1}</span>
             <div style="flex: 1; min-width: 0;">
               <div style="font-size: 13px; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(song.title)}</div>
               <div style="font-size: 11px; color: rgba(255,255,255,0.6);">${escapeHtml(song.artist)}</div>

@@ -3,6 +3,7 @@
 Every test uses a throwaway database and rooms file, so the real
 musiqora_auth.db and musiqora_rooms.json are never touched.
 """
+import json
 import os
 import urllib.parse
 import sys
@@ -755,6 +756,60 @@ class ResponseCacheTests(IsolatedServerTestCase):
             r = self.client.get("/api/online/playlist/bad%20id%3B")
         self.assertEqual(r.json()["songs"], [])
         fetch.assert_not_called()
+
+
+class HomeBrowseTests(IsolatedServerTestCase):
+    def setUp(self):
+        super().setUp()
+        server.SEARCH_LRU_CACHE.clear()
+        server._LAST_GOOD_RESPONSES.clear()
+
+    def test_browse_formats_items_and_uses_language_cookie(self):
+        raw = [
+            {"id": "11", "type": "playlist", "title": "Tamil: India Superhits Top 50", "image": "https://c.saavncdn.com/a-150x150.jpg"},
+            {"id": "22", "type": "album", "title": "KING", "subtitle": "", "year": "2026", "more_info": {"song_count": "9"}},
+            {"id": "ab_C", "type": "song", "title": "Aachi &quot;Aachi&quot;", "subtitle": "A.R. Rahman"},
+            {"id": "33", "type": "radio_station", "title": "Not shown"},
+        ]
+        captured = {}
+
+        class FakeResp:
+            def __init__(self, body): self.body = body
+            def read(self): return self.body
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def fake_urlopen(req, timeout=0):
+            captured["cookie"] = req.get_header("Cookie")
+            return FakeResp(json.dumps({"data": raw}).encode())
+
+        with patch.object(server.urllib.request, "urlopen", side_effect=fake_urlopen):
+            r = self.client.get("/api/online/browse?section=new_releases&languages=tamil,english,klingon")
+        items = r.json()
+        self.assertEqual(captured["cookie"], "L=tamil%2Cenglish")
+        self.assertEqual([i["type"] for i in items], ["playlist", "album", "song"])
+        self.assertEqual(items[0]["cover_url"], "https://c.saavncdn.com/a-500x500.jpg")
+        self.assertEqual(items[1]["subtitle"], "Album · 2026")
+        self.assertEqual(items[1]["track_count"], 9)
+        self.assertEqual(items[2]["title"], 'Aachi "Aachi"')
+
+    def test_browse_rejects_unknown_section(self):
+        self.assertEqual(self.client.get("/api/online/browse?section=secrets").status_code, 400)
+
+    def test_artist_image_needs_exact_name(self):
+        results = {"results": [
+            {"name": "Rehman", "image": "https://c.saavncdn.com/rehman-50x50.jpg"},
+            {"name": "A.R. Rahman", "image": "https://c.saavncdn.com/artists/AR_Rahman-50x50.jpg"},
+        ]}
+        with patch.object(server, "fetch_json_safe", return_value=results) as fetch:
+            first = self.client.get("/api/online/artist-image?name=A.R.%20Rahman").json()
+            again = self.client.get("/api/online/artist-image?name=A.R.%20Rahman").json()
+        self.assertEqual(first["image"], "https://c.saavncdn.com/artists/AR_Rahman-500x500.jpg")
+        self.assertEqual(again, first)
+        self.assertEqual(fetch.call_count, 1)
+        with patch.object(server, "fetch_json_safe", return_value=results):
+            miss = self.client.get("/api/online/artist-image?name=Unknown%20Singer").json()
+        self.assertEqual(miss["image"], "")
 
 
 if __name__ == "__main__":

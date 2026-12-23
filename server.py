@@ -3021,6 +3021,100 @@ def _fetch_online_featured(languages: str = "tamil,hindi,english,telugu"):
         print("Featured playlists error:", e)
         return []
 
+BROWSE_SECTIONS = {"charts": "content.getCharts", "new_releases": "content.getAlbums"}
+SUPPORTED_BROWSE_LANGUAGES = {"tamil", "hindi", "english", "telugu", "malayalam", "kannada", "punjabi",
+                              "bengali", "marathi", "gujarati", "bhojpuri", "haryanvi", "rajasthani", "odia", "assamese"}
+
+
+def _browse_languages(languages: str) -> str:
+    langs = [l.strip().lower() for l in (languages or "").split(",")]
+    langs = [l for l in langs if l in SUPPORTED_BROWSE_LANGUAGES][:4]
+    return ",".join(langs) or "tamil,hindi,english"
+
+
+def _format_browse_item(item: dict) -> Optional[dict]:
+    if not isinstance(item, dict) or not item.get("id"):
+        return None
+    kind = (item.get("type") or "").lower()
+    if kind not in ("playlist", "album", "song"):
+        return None
+    more = item.get("more_info") or {}
+    count = _safe_int(more.get("song_count") or item.get("list_count") or 0)
+    subtitle = clean_html(item.get("subtitle") or "")
+    if not subtitle:
+        subtitle = {"album": "Album", "playlist": "Playlist", "song": "Single"}[kind]
+        if item.get("year"):
+            subtitle += f" · {item['year']}"
+    return {
+        "id": str(item["id"]),
+        "type": kind,
+        "title": clean_html(item.get("title") or ""),
+        "subtitle": subtitle,
+        "cover_url": fix_cover_url(item.get("image") or ""),
+        "track_count": count,
+        "language": item.get("language") or more.get("language") or "",
+    }
+
+
+def _fetch_browse_section(section: str, languages: str) -> list:
+    call = BROWSE_SECTIONS[section]
+    url = f"https://www.jiosaavn.com/api.php?__call={call}&_format=json&api_version=4&ctx=web6dot0&n=20&p=1"
+    # JioSaavn picks the chart/new-release languages from the "L" cookie.
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Cookie": f"L={urllib.parse.quote(languages)}"})
+    try:
+        with urllib.request.urlopen(req, timeout=7) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        logger.warning(f"Browse section {section} failed: {exc}")
+        return []
+    items = data if isinstance(data, list) else (data.get("data") or [])
+    out, seen = [], set()
+    for raw in items:
+        item = _format_browse_item(raw)
+        if item and item["title"] and item["id"] not in seen:
+            seen.add(item["id"])
+            out.append(item)
+    return out
+
+
+@app.get("/api/online/browse")
+def online_browse(section: str = "charts", languages: str = "tamil,hindi,english"):
+    """Real home-screen content in the user's languages: charts (playlists) or
+    new_releases (albums and singles). Cached for 30 minutes."""
+    if section not in BROWSE_SECTIONS:
+        raise HTTPException(status_code=400, detail="Unknown section")
+    langs = _browse_languages(languages)
+    return _cached_call(f"browse_{section}_{langs}", 1800,
+                        lambda: _fetch_browse_section(section, langs), lambda r: bool(r))
+
+
+def _norm_artist_name(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (name or "").lower())
+
+
+def _fetch_artist_image(name: str) -> dict:
+    url = (f"https://www.jiosaavn.com/api.php?__call=search.getArtistResults&q={urllib.parse.quote(name)}"
+           f"&_format=json&api_version=4&ctx=web6dot0&n=5&p=1")
+    data = fetch_json_safe(url, timeout=6) or {}
+    want = _norm_artist_name(name)
+    for r in data.get("results") or []:
+        got = _norm_artist_name(r.get("name") or r.get("title") or "")
+        image = r.get("image") or ""
+        if got and got == want and image and "default" not in image.lower():
+            return {"name": r.get("name") or name, "image": fix_cover_url(image)}
+    return {"name": name, "image": ""}
+
+
+@app.get("/api/online/artist-image")
+def online_artist_image(name: str = ""):
+    """Current photo of an artist (exact name match only), cached for a week."""
+    name = (name or "").strip()[:80]
+    if len(_norm_artist_name(name)) < 2:
+        return {"name": name, "image": ""}
+    return _cached_call(f"artist_img_{_norm_artist_name(name)}", 7 * 86400,
+                        lambda: _fetch_artist_image(name), lambda r: bool(r and r.get("image")))
+
+
 @app.get("/api/online/playlist/{list_id}")
 def online_playlist_detail(list_id: str):
     """Songs of an online playlist, cached for 30 minutes."""

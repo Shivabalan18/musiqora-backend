@@ -356,7 +356,7 @@
     const statsYear = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
     const sum = Stats.summary(statsYear);
     if (sum.plays < 10 || document.getElementById('wrapped-home-card')) return;
-    const anchor = document.getElementById('featured-playlists-shelf');
+    const anchor = document.getElementById('recently-played-section');
     if (!anchor || !anchor.parentNode) return;
     injectStyles();
     const card = document.createElement('div');

@@ -145,7 +145,7 @@
   padding: 20px 18px;
   border-radius: 22px;
   background: rgba(35, 16, 22, 0.75);
-  border: 1px solid rgba(255, 90, 98, 0.28);
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 16px 34px -14px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(22px);
   cursor: pointer;
@@ -185,11 +185,11 @@
   gap: 6px;
   padding: 9px 16px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #FF5A62 0%, #E53935 100%);
+  background: linear-gradient(135deg, var(--accent-green) 0%, #E53935 100%);
   color: #ffffff;
   font-size: 13px;
   font-weight: 700;
-  box-shadow: 0 4px 16px rgba(255, 90, 98, 0.42);
+  box-shadow: 0 4px 16px rgba(var(--accent-rgb), 0.42);
 }
 
 /* Section Blocks & Labels */
@@ -216,7 +216,7 @@
 .btn-rooms-refresh {
   background: none;
   border: none;
-  color: #FF5A62;
+  color: var(--accent-green);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -236,7 +236,7 @@
 }
 
 .room-join-bar:focus-within {
-  border-color: rgba(255, 90, 98, 0.65);
+  border-color: rgba(var(--accent-rgb), 0.65);
   background: rgba(45, 20, 28, 0.85);
 }
 
@@ -269,7 +269,7 @@
 }
 
 .fast-join-btn {
-  background: linear-gradient(135deg, #FF5A62 0%, #E53935 100%);
+  background: linear-gradient(135deg, var(--accent-green) 0%, #E53935 100%);
   border: none;
   border-radius: 11px;
   padding: 10px 18px;
@@ -277,7 +277,7 @@
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(255, 90, 98, 0.4);
+  box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.4);
   transition: transform 0.15s ease, opacity 0.2s ease;
   white-space: nowrap;
 }
@@ -350,7 +350,7 @@
 .public-room-row:active {
   transform: scale(0.985);
   background: rgba(50, 22, 30, 0.85);
-  border-color: rgba(255, 90, 98, 0.45);
+  border-color: rgba(var(--accent-rgb), 0.45);
 }
 
 .public-room-thumb {
@@ -401,9 +401,9 @@
 .public-room-join-pill {
   padding: 6px 13px;
   border-radius: 999px;
-  background: rgba(255, 90, 98, 0.16);
-  border: 1px solid rgba(255, 90, 98, 0.42);
-  color: #FF5A62;
+  background: rgba(var(--accent-rgb), 0.16);
+  border: 1px solid rgba(var(--accent-rgb), 0.42);
+  color: var(--accent-green);
   font-size: 12px;
   font-weight: 700;
   flex-shrink: 0;
@@ -856,7 +856,7 @@
 }
 
 .room-code-tag:hover {
-  background: rgba(255, 90, 98, 0.25);
+  background: rgba(var(--accent-rgb), 0.25);
 }
 
 .room-header-meta {
@@ -893,14 +893,14 @@
 }
 
 .btn-room-pill:hover {
-  background: rgba(255, 90, 98, 0.25);
-  border-color: #FF5A62;
+  background: rgba(var(--accent-rgb), 0.25);
+  border-color: var(--accent-green);
 }
 
 .btn-room-pill.accent-btn {
-  background: linear-gradient(135deg, #FF5A62 0%, #E53935 100%);
+  background: linear-gradient(135deg, var(--accent-green) 0%, #E53935 100%);
   border: none;
-  box-shadow: 0 4px 15px rgba(255, 90, 98, 0.42);
+  box-shadow: 0 4px 15px rgba(var(--accent-rgb), 0.42);
 }
 
 /* Members Row */
@@ -1112,7 +1112,7 @@
 .room-progress-fill {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #FF5A62, #E53935);
+  background: linear-gradient(90deg, var(--accent-green), #E53935);
   border-radius: 500px;
   pointer-events: none;
 }
@@ -1156,9 +1156,9 @@
 .btn-room-ctrl.btn-room-play {
   width: 52px;
   height: 52px;
-  background: linear-gradient(135deg, #FF5A62 0%, #E53935 100%);
+  background: linear-gradient(135deg, var(--accent-green) 0%, #E53935 100%);
   border: none;
-  box-shadow: 0 6px 20px rgba(255, 90, 98, 0.45);
+  box-shadow: 0 6px 20px rgba(var(--accent-rgb), 0.45);
 }
 
 .btn-room-ctrl.btn-room-play:hover {
@@ -1342,8 +1342,8 @@
 .room-tab-btn.active {
   color: #fff;
   border-bottom: none;
-  background: rgba(255, 90, 98, 0.22);
-  box-shadow: inset 0 0 0 1px rgba(255, 90, 98, 0.38);
+  background: rgba(var(--accent-rgb), 0.22);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.38);
 }
 
 .room-tab-content-area {
@@ -1681,8 +1681,8 @@
 }
 
 .room-type-btn.selected {
-  background: rgba(255, 90, 98, 0.16);
-  border-color: rgba(255, 90, 98, 0.72);
+  background: rgba(var(--accent-rgb), 0.16);
+  border-color: rgba(var(--accent-rgb), 0.72);
   color: #fff;
 }
 
@@ -1699,8 +1699,8 @@
 }
 
 .room-type-btn.selected .room-type-icon {
-  background: rgba(255, 90, 98, 0.24);
-  color: #FF5A62;
+  background: rgba(var(--accent-rgb), 0.24);
+  color: var(--accent-green);
 }
 
 .room-type-name {
@@ -1727,7 +1727,7 @@
   max-width: 520px;
   margin: 0 auto;
   background: #16080c;
-  border: 1px solid rgba(255, 90, 98, 0.2);
+  border: 1px solid rgba(var(--accent-rgb), 0.2);
   border-bottom: none;
   border-radius: 26px 26px 0 0;
   padding: 12px 20px calc(max(env(safe-area-inset-bottom, 0px), 20px) + 10px) 20px;
@@ -1816,7 +1816,7 @@
 }
 
 .create-room-input:focus {
-  border-color: #FF5A62;
+  border-color: var(--accent-green);
   background: rgba(255, 255, 255, 0.07);
 }
 
@@ -1883,7 +1883,7 @@
 }
 
 .create-switch input:checked+.create-switch-slider {
-  background: #FF5A62;
+  background: var(--accent-green);
 }
 
 .create-switch input:checked+.create-switch-slider::before {
@@ -1895,11 +1895,11 @@
   padding: 15px;
   border: none;
   border-radius: 16px;
-  background: linear-gradient(135deg, #FF5A62 0%, #E53935 100%);
+  background: linear-gradient(135deg, var(--accent-green) 0%, #E53935 100%);
   color: #ffffff;
   font-size: 15px;
   font-weight: 800;
-  box-shadow: 0 6px 20px rgba(255, 90, 98, 0.42);
+  box-shadow: 0 6px 20px rgba(var(--accent-rgb), 0.42);
   cursor: pointer;
   margin-top: 4px;
   transition: transform 0.15s ease, opacity 0.2s ease;
@@ -2043,3 +2043,5 @@
   color: #fff;
   transform: scale(1.04);
 }
+/* Fill the whole screen (the view was shorter than the display, leaving a black band). */
+.rooms-view.page-view { min-height: 100vh; min-height: 100dvh; }
