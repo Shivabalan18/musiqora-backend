@@ -241,7 +241,7 @@ Settings are read from environment variables or a `.env` file next to `server.py
 | `DATABASE_URL` | PostgreSQL connection string. **Use this in production.** When set, accounts, libraries, preferences and rooms are stored in PostgreSQL. A free database from [Neon](https://neon.tech) or [Supabase](https://supabase.com) works. When unset, a local SQLite file is used. |
 | `MUSIQORA_DATA_DIR` | Folder for the SQLite file when `DATABASE_URL` is not set. Defaults to the code folder. On Render's free plan this folder is wiped on every restart, so don't rely on SQLite there. |
 | `DATABASE_POOL_SIZE` | Maximum PostgreSQL connections (default 10). Free database tiers often allow only a few dozen. |
-| `MUSIQORA_ADMIN_TOKEN` | Lets you call `POST /api/cache/clear` remotely with an `X-Admin-Token` header. Without it, the endpoint only works from the server machine. |
+| `MUSIQORA_ADMIN_TOKEN` | Lets you call `POST /api/cache/clear` and `POST /api/admin/password-reset-code` remotely with an `X-Admin-Token` header. Without it, they only work from the server machine. |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | Optional, for more accurate Spotify playlist imports. |
 
 ### Moving to PostgreSQL
@@ -286,3 +286,14 @@ GitHub Actions runs the same tests (plus a JavaScript syntax check) on every pus
 
 ## 📄 License
 This project is for educational and personal use only. Audio streams and metadata are fetched through publicly available media providers.
+
+## Forgotten passwords
+
+There's no email service, so a forgotten password is reset with a one-time code that the server owner makes:
+
+```bash
+python scripts/password_reset_code.py someone@gmail.com              # reads the database directly (local SQLite, or DATABASE_URL in .env)
+python scripts/password_reset_code.py someone@gmail.com --server https://musiqora-backend.onrender.com   # needs MUSIQORA_ADMIN_TOKEN in .env and on the server
+```
+
+In the app: Sign in → **Forgot password?** → enter the email, the code and a new password. A code works once, for about an hour, and signs the account out everywhere else.

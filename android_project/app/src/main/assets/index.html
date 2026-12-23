@@ -2612,6 +2612,21 @@
             <button type="submit" id="btn-modal-do-login"
               style="width: 100%; height: 46px; border-radius: 500px; background: var(--accent-green); color: #000; font-size: 14.5px; font-weight: 800; border: none; cursor: pointer; margin-top: 4px; box-shadow: 0 4px 14px rgba(var(--accent-rgb),0.35);">Sign
               In / Instant Connect</button>
+            <button type="button" id="btn-forgot-password"
+              style="align-self: center; background: none; border: none; color: var(--text-muted, #94A3B8); font-size: 12.5px; text-decoration: underline; cursor: pointer; padding: 4px;">Forgot
+              password?</button>
+            <div id="forgot-password-box"
+              style="display: none; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1);">
+              <p style="margin: 0; font-size: 12px; color: #94A3B8; line-height: 1.45; text-align: left;">Ask whoever runs
+                your Musiqora server for a reset code. Put your email or username in the box above, then:</p>
+              <input type="text" id="input-reset-code" placeholder="Reset code, e.g. ABCDE-FGH23" autocapitalize="characters"
+                autocomplete="one-time-code" style="height: 40px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 0 12px; font-size: 13px; box-sizing: border-box; width: 100%;">
+              <input type="password" id="input-reset-new-pwd" placeholder="New password (at least 8 characters)"
+                autocomplete="new-password" style="height: 40px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 0 12px; font-size: 13px; box-sizing: border-box; width: 100%;">
+              <button type="button" id="btn-reset-password"
+                style="height: 40px; border-radius: 500px; background: var(--gold-light); border: none; color: #03070E; font-size: 13px; font-weight: 800; cursor: pointer;">Reset
+                password</button>
+            </div>
           </form>
 
           <!-- SIGN UP / REGISTRATION FORM -->
@@ -2645,7 +2660,7 @@
             </div>
             <button type="submit" id="btn-modal-do-reg"
               style="width: 100%; height: 46px; border-radius: 500px; background: var(--rgb-gradient); color: #03070E; font-size: 14.5px; font-weight: 800; border: none; cursor: pointer; margin-top: 4px; box-shadow: 0 4px 14px rgba(var(--accent-rgb),0.35);">Create
-              VIP Account</button>
+              Account</button>
           </form>
 
           <p
@@ -2693,8 +2708,7 @@
                   style="font-size: 16px; font-weight: 800; color: #fff; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                   Audiophile</h4>
                 <span id="profile-modal-tier"
-                  style="font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 10px; background: rgba(var(--accent-rgb),0.15); border: 1px solid var(--accent-green); color: var(--accent-green);">VIP
-                  Hi-Fi</span>
+                  style="font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 10px; background: rgba(var(--accent-rgb),0.15); border: 1px solid var(--accent-green); color: var(--accent-green); display: none;"></span>
               </div>
               <p id="profile-modal-email"
                 style="font-size: 12px; color: var(--text-muted); margin: 3px 0 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
@@ -2723,6 +2737,10 @@
 
           <!-- Profile Actions & Account Management -->
           <div style="display: flex; flex-direction: column; gap: 8px;">
+            <div id="profile-no-password-note"
+              style="display: none; padding: 10px 12px; border-radius: 10px; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); color: #FCD34D; font-size: 12.5px; line-height: 1.45;">
+              ⚠️ This account has no password yet. Set one with "Set password" below, or you can't get back in after
+              reinstalling the app or on another phone.</div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
               <button type="button" id="btn-profile-edit-name"
                 style="height: 40px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer;">
@@ -3311,7 +3329,7 @@
   <script src="blockedContentManager.js"></script>
   <script src="qrcode.min.js"></script>
   <script src="rooms.js?v=3.3.0"></script>
-  <script src="app.js?v=3.4.0"></script>
+  <script src="app.js?v=3.4.1"></script>
 </body>
 
 </html>

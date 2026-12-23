@@ -3038,6 +3038,53 @@ class SpotifyApp {
       }
     });
 
+    // Forgot password: reset with a code from the server owner (scripts/password_reset_code.py)
+    document.getElementById('btn-forgot-password')?.addEventListener('click', () => {
+      const box = document.getElementById('forgot-password-box');
+      if (!box) return;
+      const show = box.style.display === 'none';
+      box.style.display = show ? 'flex' : 'none';
+      if (show) document.getElementById('input-reset-code')?.focus();
+    });
+
+    document.getElementById('btn-reset-password')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      const identifier = (document.getElementById('modal-login-id')?.value || '').trim();
+      const code = (document.getElementById('input-reset-code')?.value || '').trim();
+      const newPwd = document.getElementById('input-reset-new-pwd')?.value || '';
+      this.hideAuthModalAlert();
+      if (!identifier) return this.showAuthModalAlert('Enter your email or username in the box above first.', true);
+      if (!code) return this.showAuthModalAlert('Enter the reset code.', true);
+      if (newPwd.length < 8) return this.showAuthModalAlert('New password must be at least 8 characters.', true);
+      const orig = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = 'Resetting…';
+      try {
+        const res = await this.authFetch(`${this.getServerBaseUrl()}/api/auth/reset-password`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identifier, code, new_password: newPwd })
+        }, btn);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(data.detail || 'Reset failed');
+        document.getElementById('input-reset-code').value = '';
+        document.getElementById('input-reset-new-pwd').value = '';
+        document.getElementById('forgot-password-box').style.display = 'none';
+        // Sign straight in with the new password.
+        const pwdInput = document.getElementById('modal-login-pwd');
+        if (pwdInput) pwdInput.value = newPwd;
+        this.showAuthModalAlert('Password reset. Signing you in…', false);
+        await this.handleModalAuthSubmit(null, 'signin');
+        if (pwdInput) pwdInput.value = '';
+      } catch (err) {
+        const msg = err instanceof TypeError ? "Can't reach the server. Check your internet connection and try again." : err.message;
+        this.showAuthModalAlert(msg || 'Reset failed', true);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = orig;
+      }
+    });
+
     // Change / Set Password toggle & save
     document.getElementById('btn-profile-change-pwd')?.addEventListener('click', () => {
       const box = document.getElementById('profile-change-pwd-box');
@@ -3066,7 +3113,9 @@ class SpotifyApp {
         document.getElementById('input-profile-cur-pwd').value = '';
         document.getElementById('input-profile-new-pwd').value = '';
         document.getElementById('profile-change-pwd-box').style.display = 'none';
-        this.showToast('🔒 Password updated');
+        const wasSet = this.currentUser && this.currentUser.has_password === false;
+        this.markPasswordSet();
+        this.showToast(wasSet ? '🔒 Password set. You can now sign in on any phone.' : '🔒 Password updated');
       } catch (err) {
         this.showToast(`⚠️ ${err.message}`);
       }
@@ -3339,6 +3388,70 @@ class SpotifyApp {
     renderTo('modal-accounts-list', 'modal-accounts-list-container', 'modal');
   }
 
+  // Accounts made with "Continue with Google / Gmail" are tied to a key stored only in
+  // this copy of the app. Without a password they're lost if the app is reinstalled.
+  promptSetPassword() {
+    const tryOpen = (attempt = 0) => {
+      if (!this.currentUser || this.currentUser.has_password !== false) return;
+      // Wait for the first-time taste picker or any other sheet to be closed first.
+      const tasteOpen = this.modalTasteOnboarding && this.modalTasteOnboarding.style.display === 'flex';
+      const otherSheet = [...document.querySelectorAll('.popup-sheet-overlay.active')].some(m => m !== this.modalAuth);
+      if (tasteOpen || otherSheet) {
+        if (attempt < 400) setTimeout(() => tryOpen(attempt + 1), 1500);
+        return;
+      }
+      this.openModal(this.modalAuth);
+      const box = document.getElementById('profile-change-pwd-box');
+      if (box) box.style.display = 'flex';
+      this.showToast('🔒 Set a password so you never lose this account');
+      setTimeout(() => document.getElementById('input-profile-new-pwd')?.focus(), 300);
+    };
+    setTimeout(() => tryOpen(), 2500);
+  }
+
+  markPasswordSet() {
+    if (!this.currentUser) return;
+    this.currentUser.has_password = true;
+    this.storageSet('musiqora_user_session', this.currentUser);
+    try { localStorage.setItem('musiqora_user_session', JSON.stringify(this.currentUser)); } catch (_) { }
+    this.refreshAuthModalView();
+  }
+
+  // Sign-in requests. The free server can take up to a minute to wake up, so wait that
+  // long and say so, instead of giving up after a few seconds.
+  async authFetch(url, options, btn) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 75000);
+    const wakeId = setTimeout(() => {
+      if (btn) btn.innerHTML = '<span>Waking up the server… (up to a minute)</span>';
+    }, 5000);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        const e = new Error("The server didn't answer. Check your internet connection and try again.");
+        e.isAuthError = true;
+        throw e;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+      clearTimeout(wakeId);
+    }
+  }
+
+  // Errors from the welcome screen: its own alert area is hidden, so show them in the
+  // sign-in sheet, with the email filled in and the password box ready.
+  showSignInProblem(message, email = '') {
+    this.hideAuthGateway();
+    this.openModal(this.modalAuth);
+    this.authTabSignIn?.click();
+    const idInput = document.getElementById('modal-login-id');
+    if (idInput && email) idInput.value = email;
+    this.showAuthModalAlert(message, true);
+    setTimeout(() => document.getElementById('modal-login-pwd')?.focus(), 300);
+  }
+
   async loginWithEmail(email, target = 'gate', password = '') {
     if (!email || !email.includes('@')) {
       const alertMsg = 'Please enter a valid Gmail / Google email address.';
@@ -3361,8 +3474,6 @@ class SpotifyApp {
     }
 
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
       const devCreds = this.getDeviceCredentials();
       const payload = {
         email: cleanEmail,
@@ -3372,13 +3483,11 @@ class SpotifyApp {
       };
       if (password && password.trim()) payload.password = password.trim();
 
-      const res = await fetch(`${this.getServerBaseUrl()}/api/auth/gmail`, {
+      const res = await this.authFetch(`${this.getServerBaseUrl()}/api/auth/gmail`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
+        body: JSON.stringify(payload)
+      }, btn);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
         const err = new Error(data.detail || data.message || 'Login failed');
@@ -3391,22 +3500,16 @@ class SpotifyApp {
       this.hideAuthGateway();
       this.closeModal(this.modalAuth);
       this.renderAccountsLists();
+      if (data.user && data.user.has_password === false) this.promptSetPassword();
     } catch (err) {
-      if (err.isAuthError && !err.name?.includes('Abort')) {
-        if (target === 'gate') {
-          this.showGateAlert(err.message, true);
-          const box = document.getElementById('gate-gmail-manual-box');
-          if (box) box.style.display = 'flex';
-          const emailInput = document.getElementById('gate-modal-gmail-input');
-          if (emailInput) emailInput.value = cleanEmail;
-          const pwdInput = document.getElementById('gate-modal-pwd-input');
-          if (pwdInput) pwdInput.focus();
-        } else {
-          this.showAuthModalAlert(err.message, true);
-        }
+      if (err.isAuthError) {
+        if (target === 'gate') this.showSignInProblem(err.message, cleanEmail);
+        else this.showAuthModalAlert(err.message, true);
         return;
       }
-      console.warn('Network auth notice, saving local VIP session:', err);
+      // No connection at all: let the app be used offline. The real sign-in happens
+      // when the server is reachable again (recoverNetworkSession).
+      console.warn('No connection, signing in offline for now:', err);
       const namePart = cleanEmail.split('@')[0];
       const displayName = namePart.charAt(0).toUpperCase() + namePart.slice(1);
       const localUser = {
@@ -3602,6 +3705,14 @@ class SpotifyApp {
           }
           console.log('[Network Recovery] Session refreshed successfully.');
           return data.token;
+        }
+      } else if (res.status === 401) {
+        // The server knows this account but won't renew the sign-in silently (it has a
+        // password now, or this phone's device key changed). Say so, once per run,
+        // instead of leaving the library silently out of sync.
+        if (!this._signInExpiredShown) {
+          this._signInExpiredShown = true;
+          this.showSignInProblem('Your sign-in has expired. Sign in again to keep your library in sync.', this.currentUser.email);
         }
       }
     } catch (err) {
@@ -3921,7 +4032,14 @@ class SpotifyApp {
       const name = this.currentUser.display_name || this.currentUser.username || 'Audiophile';
       if (nameEl) nameEl.textContent = name;
       if (emailEl) emailEl.textContent = this.currentUser.email || 'user@musiqora.local';
-      if (tierEl) tierEl.textContent = this.currentUser.tier || 'VIP Hi-Fi';
+      if (tierEl) tierEl.style.display = 'none';
+      const noPassword = this.currentUser.has_password === false;
+      const noPwdNote = document.getElementById('profile-no-password-note');
+      if (noPwdNote) noPwdNote.style.display = noPassword ? 'block' : 'none';
+      const curPwdInput = document.getElementById('input-profile-cur-pwd');
+      if (curPwdInput) curPwdInput.style.display = noPassword ? 'none' : '';
+      const pwdBtn = document.getElementById('btn-profile-change-pwd');
+      if (pwdBtn) pwdBtn.textContent = noPassword ? '🔒 Set password' : '🔒 Password';
       if (avatarEl) avatarEl.textContent = name.charAt(0).toUpperCase();
       if (likedCountEl) likedCountEl.textContent = (this.likedSongs instanceof Set ? this.likedSongs.size : this.likedSongs?.length) || 0;
       if (plCountEl) plCountEl.textContent = this.customPlaylists?.length || 0;
@@ -4021,34 +4139,19 @@ class SpotifyApp {
       let endpoint = mode === 'signin' ? `${baseUrl}/api/auth/login` : `${baseUrl}/api/auth/register`;
       let res;
       try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
-        res = await fetch(endpoint, {
+        res = await this.authFetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
+          body: JSON.stringify(payload)
+        }, submitBtn);
       } catch (err) {
-        // Local offline fallback
-        res = {
-          ok: true,
-          json: async () => ({
-            success: true,
-            token: 'offline_token_' + Date.now(),
-            user: {
-              id: 1,
-              username: payload.identifier || payload.username || 'audiophile',
-              display_name: payload.display_name || payload.identifier || 'Audiophile',
-              email: payload.email || `${payload.identifier || 'user'}@musiqora.local`,
-              tier: 'Hi-Fi Pro'
-            }
-          })
-        };
+        // Before, any network problem here signed you in as a made-up user, whatever
+        // password was typed. A password can only be checked by the server.
+        if (err.isAuthError) throw err;
+        throw new Error("Can't reach the server. Check your internet connection and try again.");
       }
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
         throw new Error(data.detail || data.message || 'Authentication failed');
       }

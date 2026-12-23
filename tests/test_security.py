@@ -5,6 +5,7 @@ musiqora_auth.db and musiqora_rooms.json are never touched.
 """
 import json
 import os
+import time
 import urllib.parse
 import sys
 import tempfile
@@ -810,6 +811,99 @@ class HomeBrowseTests(IsolatedServerTestCase):
         with patch.object(server, "fetch_json_safe", return_value=results):
             miss = self.client.get("/api/online/artist-image?name=Unknown%20Singer").json()
         self.assertEqual(miss["image"], "")
+
+
+class AccountManagementTests(IsolatedServerTestCase):
+    def gmail(self, email="dev@example.com", **extra):
+        body = {"email": email, "device_secret": "device-key-123", **extra}
+        return self.client.post("/api/auth/gmail", json=body)
+
+    def auth(self, token):
+        return {"Authorization": f"Bearer {token}"}
+
+    def test_device_account_reports_no_password_until_one_is_set(self):
+        r = self.gmail()
+        self.assertFalse(r.json()["user"]["has_password"])
+        token = r.json()["token"]
+        self.assertFalse(self.client.get("/api/auth/me", headers=self.auth(token)).json()["user"]["has_password"])
+        r = self.client.post("/api/auth/password", headers=self.auth(token), json={"new_password": "new-long-pass"})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(self.client.get("/api/auth/me", headers=self.auth(token)).json()["user"]["has_password"])
+        # And the password now signs in, on any phone.
+        r = self.client.post("/api/auth/login", json={"identifier": "dev@example.com", "password": "new-long-pass"})
+        self.assertEqual(r.status_code, 200)
+
+    def test_new_gmail_account_with_password_is_password_protected(self):
+        r = self.gmail("pw@example.com", password="typed-password")
+        self.assertTrue(r.json()["user"]["has_password"])
+        r = self.client.post("/api/auth/login", json={"identifier": "pw@example.com", "password": "typed-password"})
+        self.assertEqual(r.status_code, 200)
+
+    def test_login_does_not_reveal_which_accounts_exist(self):
+        self.client.post("/api/auth/register", json={"username": "erin", "email": "erin@example.com", "password": "long-enough"})
+        missing = self.client.post("/api/auth/login", json={"identifier": "nobody@example.com", "password": "whatever1"})
+        wrong = self.client.post("/api/auth/login", json={"identifier": "erin@example.com", "password": "wrong-pass"})
+        self.assertEqual(missing.status_code, 401)
+        self.assertEqual(missing.json()["detail"], wrong.json()["detail"])
+
+    def test_session_in_use_is_extended(self):
+        token = self.gmail().json()["token"]
+        soon = (server.utcnow_naive() + server.timedelta(days=2)).isoformat()
+        conn = server.get_db_connection()
+        conn.execute("UPDATE sessions SET expires_at = ? WHERE token = ?", (soon, token))
+        conn.commit()
+        self.assertTrue(self.client.get("/api/auth/me", headers=self.auth(token)).json()["authenticated"])
+        row = conn.execute("SELECT expires_at FROM sessions WHERE token = ?", (token,)).fetchone()
+        conn.close()
+        left = server.datetime.fromisoformat(str(row[0])) - server.utcnow_naive()
+        self.assertGreater(left.days, 25)
+
+    def test_delete_removes_preferences_and_shared_playlists(self):
+        r = self.gmail()
+        token, uid = r.json()["token"], r.json()["user"]["id"]
+        self.client.put("/api/auth/preferences", headers=self.auth(token), json={"languages": ["tamil"], "moods": [], "artists": []})
+        conn = server.get_db_connection()
+        conn.execute("INSERT INTO shared_playlists (share_code, name, owner_id) VALUES (?, ?, ?)", ("SHARE1", "Mine", uid))
+        conn.commit()
+        self.assertEqual(self.client.post("/api/auth/delete", headers=self.auth(token)).status_code, 200)
+        self.assertIsNone(conn.execute("SELECT 1 FROM user_preferences WHERE user_id = ?", (str(uid),)).fetchone())
+        self.assertIsNone(conn.execute("SELECT 1 FROM shared_playlists WHERE owner_id = ?", (uid,)).fetchone())
+        self.assertIsNone(conn.execute("SELECT 1 FROM users WHERE id = ?", (uid,)).fetchone())
+        conn.close()
+
+    def test_password_reset_code(self):
+        self.client.post("/api/auth/register", json={"username": "fay", "email": "fay@example.com", "password": "old-password"})
+        old_token = self.client.post("/api/auth/login", json={"identifier": "fay", "password": "old-password"}).json()["token"]
+        code = server.make_password_reset_code("FAY@example.com")["code"]
+
+        bad = self.client.post("/api/auth/reset-password", json={"identifier": "fay", "code": "AAAAA-BBBBB", "new_password": "brand-new-pw"})
+        self.assertEqual(bad.status_code, 400)
+        ok = self.client.post("/api/auth/reset-password", json={"identifier": "fay", "code": code.lower().replace("-", ""), "new_password": "brand-new-pw"})
+        self.assertEqual(ok.status_code, 200, ok.text)
+        # Old sign-ins are gone, the new password works, the old one and the code don't.
+        self.assertFalse(self.client.get("/api/auth/me", headers=self.auth(old_token)).json()["authenticated"])
+        self.assertEqual(self.client.post("/api/auth/login", json={"identifier": "fay", "password": "brand-new-pw"}).status_code, 200)
+        self.assertEqual(self.client.post("/api/auth/login", json={"identifier": "fay", "password": "old-password"}).status_code, 401)
+        again = self.client.post("/api/auth/reset-password", json={"identifier": "fay", "code": code, "new_password": "another-pw1"})
+        self.assertEqual(again.status_code, 400)
+
+    def test_reset_code_expires(self):
+        self.client.post("/api/auth/register", json={"username": "gus", "email": "gus@example.com", "password": "old-password"})
+        now = time.time()
+        with patch.object(server.time, "time", return_value=now - 3 * 3600):
+            code = server.make_password_reset_code("gus")["code"]
+        r = self.client.post("/api/auth/reset-password", json={"identifier": "gus", "code": code, "new_password": "brand-new-pw"})
+        self.assertEqual(r.status_code, 400)
+
+    def test_admin_reset_code_endpoint_needs_admin_token(self):
+        self.client.post("/api/auth/register", json={"username": "hal", "email": "hal@example.com", "password": "old-password"})
+        headers = {"x-forwarded-for": "203.0.113.9"}
+        with patch.dict(os.environ, {"MUSIQORA_ADMIN_TOKEN": "s3cret"}):
+            denied = self.client.post("/api/admin/password-reset-code", headers=headers, json={"identifier": "hal"})
+            allowed = self.client.post("/api/admin/password-reset-code", headers={**headers, "x-admin-token": "s3cret"}, json={"identifier": "hal"})
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(allowed.status_code, 200)
+        self.assertRegex(allowed.json()["code"], r"^[A-Z2-9]{5}-[A-Z2-9]{5}$")
 
 
 if __name__ == "__main__":

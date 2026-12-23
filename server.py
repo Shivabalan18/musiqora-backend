@@ -5680,15 +5680,16 @@ def save_user_preferences(user_id: int, profile: Dict[str, Any]) -> Dict[str, An
 AUTH_RATE_LIMITS: Dict[str, List[float]] = {}
 AUTH_RATE_LOCK = threading.Lock()
 
-def check_auth_rate_limit(request: Request, max_requests: int = 20, window_sec: int = 60):
+def check_auth_rate_limit(request: Request, max_requests: int = 20, window_sec: int = 60, bucket: str = ""):
     client_ip = request.client.host if request.client else "127.0.0.1"
+    key = f"{bucket}:{client_ip}" if bucket else client_ip
     now = time.time()
     with AUTH_RATE_LOCK:
-        timestamps = AUTH_RATE_LIMITS.setdefault(client_ip, [])
-        AUTH_RATE_LIMITS[client_ip] = [t for t in timestamps if now - t < window_sec]
-        if len(AUTH_RATE_LIMITS[client_ip]) >= max_requests:
-            raise HTTPException(status_code=429, detail="Too many authentication attempts. Please wait a minute before trying again.")
-        AUTH_RATE_LIMITS[client_ip].append(now)
+        timestamps = AUTH_RATE_LIMITS.setdefault(key, [])
+        AUTH_RATE_LIMITS[key] = [t for t in timestamps if now - t < window_sec]
+        if len(AUTH_RATE_LIMITS[key]) >= max_requests:
+            raise HTTPException(status_code=429, detail="Too many attempts. Please wait a minute before trying again.")
+        AUTH_RATE_LIMITS[key].append(now)
 
 def verify_google_id_token(id_token_str: str) -> Optional[dict]:
     """Verifies a Google OAuth ID token using Google's official public tokeninfo endpoint."""
@@ -5710,7 +5711,10 @@ def utcnow_naive() -> datetime:
     """Current UTC time without tzinfo, matching how session expiry is stored in the DB."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
-def create_user_session(cursor, user_id: int, days_valid: int = 30) -> str:
+SESSION_DAYS = 30
+SESSION_RENEW_WITHIN_DAYS = 20
+
+def create_user_session(cursor, user_id: int, days_valid: int = SESSION_DAYS) -> str:
     token = secrets.token_hex(32)
     expires_at = (utcnow_naive() + timedelta(days=days_valid)).isoformat()
     cursor.execute("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)", (token, user_id, expires_at))
@@ -5863,7 +5867,7 @@ def get_current_user_from_request(request: Request) -> Optional[dict]:
         conn = get_db_connection()
         c = conn.cursor()
         c.execute('''
-            SELECT u.id, u.username, u.email, u.display_name, u.avatar_url, u.tier, u.created_at, s.expires_at
+            SELECT u.id, u.username, u.email, u.display_name, u.avatar_url, u.tier, u.created_at, s.expires_at, u.auth_provider
             FROM sessions s
             JOIN users u ON s.user_id = u.id
             WHERE s.token = ?
@@ -5873,12 +5877,19 @@ def get_current_user_from_request(request: Request) -> Optional[dict]:
             expires_at_str = row[7]
             if expires_at_str:
                 try:
-                    exp_dt = datetime.fromisoformat(expires_at_str)
-                    if utcnow_naive() > exp_dt:
+                    exp_dt = datetime.fromisoformat(str(expires_at_str))
+                    now = utcnow_naive()
+                    if now > exp_dt:
                         c.execute("DELETE FROM sessions WHERE token = ?", (token,))
                         conn.commit()
                         conn.close()
                         return None
+                    # Keep sign-ins that are in use alive: anyone who opens the app at
+                    # least once a month stays signed in.
+                    if exp_dt - now < timedelta(days=SESSION_RENEW_WITHIN_DAYS):
+                        new_exp = (now + timedelta(days=SESSION_DAYS)).isoformat()
+                        c.execute("UPDATE sessions SET expires_at = ? WHERE token = ?", (new_exp, token))
+                        conn.commit()
                 except Exception:
                     pass
             conn.close()
@@ -5889,7 +5900,8 @@ def get_current_user_from_request(request: Request) -> Optional[dict]:
                 "display_name": row[3] or row[1],
                 "avatar_url": row[4] or "",
                 "tier": row[5] or "VIP Hi-Fi",
-                "created_at": row[6]
+                "created_at": row[6],
+                "has_password": row[8] == "password"
             }
         conn.close()
     except Exception:
@@ -5947,13 +5959,15 @@ async def auth_register(request: Request):
                 "email": email,
                 "display_name": display_name,
                 "avatar_url": "",
-                "tier": "VIP Hi-Fi"
+                "tier": "VIP Hi-Fi",
+                "has_password": True
             }
         }
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Registration failed: {str(e)}")
+    except Exception:
+        logger.exception("Registration failed")
+        raise HTTPException(status_code=500, detail="Registration failed. Please try again.")
 
 @app.post("/api/auth/login")
 async def auth_login(request: Request):
@@ -5979,14 +5993,12 @@ async def auth_login(request: Request):
         ''', (identifier, identifier))
         row = c.fetchone()
         
-        if not row:
+        # One message for both cases, so the form doesn't reveal which accounts exist.
+        if not row or not verify_pw(password, row[3], row[4]):
             conn.close()
-            raise HTTPException(status_code=401, detail="Invalid credentials. Account not found.")
-            
+            raise HTTPException(status_code=401, detail="Incorrect username/email or password.")
+
         user_id, username, email, pw_hash, salt, display_name, avatar_url, tier = row
-        if not verify_pw(password, pw_hash, salt):
-            conn.close()
-            raise HTTPException(status_code=401, detail="Incorrect password. Please try again.")
 
         if not pw_hash.startswith("pbkdf2$"):
             new_h, new_s = hash_pw(password)
@@ -6006,13 +6018,15 @@ async def auth_login(request: Request):
                 "email": email,
                 "display_name": display_name or username,
                 "avatar_url": avatar_url or "",
-                "tier": tier or "VIP Hi-Fi"
+                "tier": tier or "VIP Hi-Fi",
+                "has_password": True
             }
         }
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Login error: {str(e)}")
+    except Exception:
+        logger.exception("Login failed")
+        raise HTTPException(status_code=500, detail="Sign-in failed. Please try again.")
 
 @app.post("/api/auth/gmail")
 async def auth_gmail(request: Request):
@@ -6080,7 +6094,8 @@ async def auth_gmail(request: Request):
             if c.fetchone():
                 username = f"{base_username}_{secrets.token_hex(2)}"
                 
-            provider = 'google' if google_id_token else 'google_device'
+            # A password typed at sign-up becomes the account password.
+            provider = 'google' if google_id_token else ('password' if password else 'google_device')
             secret_seed = password or (device_secret if not google_id_token and device_secret else secrets.token_hex(16))
             hashed, salt = hash_pw(secret_seed)
             c.execute('''
@@ -6092,6 +6107,7 @@ async def auth_gmail(request: Request):
             display_name = name
             avatar_url = ""
             tier = "VIP Hi-Fi"
+            auth_provider = provider
             
         token = create_user_session(c, user_id)
         conn.commit()
@@ -6107,13 +6123,15 @@ async def auth_gmail(request: Request):
                 "email": email,
                 "display_name": display_name,
                 "avatar_url": avatar_url or "",
-                "tier": tier or "VIP Hi-Fi"
+                "tier": tier or "VIP Hi-Fi",
+                "has_password": auth_provider == "password"
             }
         }
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Gmail authentication failed: {str(e)}")
+    except Exception:
+        logger.exception("Gmail sign-in failed")
+        raise HTTPException(status_code=500, detail="Sign-in failed. Please try again.")
 
 @app.get("/api/auth/me")
 def auth_me(request: Request):
@@ -6229,7 +6247,7 @@ async def auth_update_profile(request: Request):
         else:
             c.execute("UPDATE users SET display_name = ? WHERE id = ?", (display_name, user["id"]))
         conn.commit()
-        c.execute("SELECT id, username, email, display_name, avatar_url, tier FROM users WHERE id = ?", (user["id"],))
+        c.execute("SELECT id, username, email, display_name, avatar_url, tier, auth_provider FROM users WHERE id = ?", (user["id"],))
         row = c.fetchone()
         conn.close()
         return {
@@ -6241,11 +6259,13 @@ async def auth_update_profile(request: Request):
                 "email": row[2],
                 "display_name": row[3] or row[1],
                 "avatar_url": row[4] or "",
-                "tier": row[5] or "VIP Hi-Fi"
+                "tier": row[5] or "VIP Hi-Fi",
+                "has_password": row[6] == "password"
             }
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Profile update failed: {str(e)}")
+    except Exception:
+        logger.exception("Profile update failed")
+        raise HTTPException(status_code=500, detail="Profile update failed. Please try again.")
 
 @app.post("/api/auth/password")
 async def auth_change_password(request: Request):
@@ -6285,8 +6305,9 @@ async def auth_change_password(request: Request):
         return {"success": True, "message": "Password updated successfully"}
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Password update failed: {str(e)}")
+    except Exception:
+        logger.exception("Password update failed")
+        raise HTTPException(status_code=500, detail="Password update failed. Please try again.")
 
 @app.post("/api/auth/delete")
 async def auth_delete_account(request: Request):
@@ -6299,12 +6320,104 @@ async def auth_delete_account(request: Request):
         c = conn.cursor()
         c.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
         c.execute("DELETE FROM user_library WHERE user_id = ?", (user["id"],))
+        c.execute("DELETE FROM user_preferences WHERE user_id = ?", (str(user["id"]),))
+        c.execute("DELETE FROM shared_playlists WHERE owner_id = ?", (user["id"],))
         c.execute("DELETE FROM users WHERE id = ?", (user["id"],))
         conn.commit()
         conn.close()
         return {"success": True, "message": "Account permanently deleted"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Account deletion failed: {str(e)}")
+    except Exception:
+        logger.exception("Account deletion failed")
+        raise HTTPException(status_code=500, detail="Account deletion failed. Please try again.")
+
+# ---------------------------------------------------------------------------
+# Password reset with a code made by the server owner
+#
+# There is no email service, so the owner makes a code (scripts/password_reset_code.py,
+# or POST /api/admin/password-reset-code with the admin token) and passes it on.
+# The code is an HMAC keyed with the account's current password hash, so it needs no
+# storage, can't be guessed without database access, stops working once used (the
+# hash changes) and expires after RESET_CODE_HOURS.
+# ---------------------------------------------------------------------------
+RESET_CODE_HOURS = 2
+_RESET_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _reset_code_for(user_id, pw_hash: str, salt: str, window: int) -> str:
+    digest = hmac.new(f"{salt}:{pw_hash}".encode(), f"reset:{user_id}:{window}".encode(), hashlib.sha256).digest()
+    chars = "".join(_RESET_ALPHABET[b % len(_RESET_ALPHABET)] for b in digest[:10])
+    return f"{chars[:5]}-{chars[5:]}"
+
+
+def _find_user_for_reset(cursor, identifier: str):
+    identifier = (identifier or "").strip().lower()
+    if not identifier:
+        return None
+    cursor.execute("SELECT id, email, password_hash, salt FROM users WHERE username = ? OR email = ?", (identifier, identifier))
+    return cursor.fetchone()
+
+
+def make_password_reset_code(identifier: str) -> Optional[dict]:
+    """Returns {"email", "code", "valid_hours"} for the account, or None if there's no such account."""
+    conn = get_db_connection()
+    try:
+        row = _find_user_for_reset(conn.cursor(), identifier)
+    finally:
+        conn.close()
+    if not row:
+        return None
+    window = int(time.time() // 3600)
+    return {"email": row[1], "code": _reset_code_for(row[0], row[2], row[3], window), "valid_hours": RESET_CODE_HOURS - 1}
+
+
+@app.post("/api/admin/password-reset-code")
+async def admin_password_reset_code(request: Request):
+    require_admin(request)
+    try:
+        data = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+    result = make_password_reset_code(str(data.get("identifier", "")))
+    if not result:
+        raise HTTPException(status_code=404, detail="No account with that username or email")
+    return {"success": True, **result}
+
+
+@app.post("/api/auth/reset-password")
+async def auth_reset_password(request: Request):
+    check_auth_rate_limit(request, max_requests=5, bucket="reset")
+    try:
+        data = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+    identifier = str(data.get("identifier", ""))
+    code = str(data.get("code", "")).strip().upper().replace(" ", "")
+    if len(code) == 10 and "-" not in code:
+        code = f"{code[:5]}-{code[5:]}"
+    new_password = str(data.get("new_password", "")).strip()
+    if len(new_password) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400, detail=f"New password must be at least {MIN_PASSWORD_LENGTH} characters")
+
+    invalid = HTTPException(status_code=400, detail="That reset code is wrong or has expired.")
+    conn = get_db_connection()
+    try:
+        c = conn.cursor()
+        row = _find_user_for_reset(c, identifier)
+        if not row:
+            raise invalid
+        user_id, email, pw_hash, salt = row
+        now_window = int(time.time() // 3600)
+        if not any(hmac.compare_digest(code, _reset_code_for(user_id, pw_hash, salt, w))
+                   for w in range(now_window - RESET_CODE_HOURS + 1, now_window + 1)):
+            raise invalid
+        new_hash, new_salt = hash_pw(new_password)
+        c.execute("UPDATE users SET password_hash = ?, salt = ?, auth_provider = 'password' WHERE id = ?", (new_hash, new_salt, user_id))
+        # Whoever had the old password is signed out everywhere.
+        c.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"success": True, "message": "Password reset. Sign in with your new password.", "email": email}
 
 @app.post("/api/auth/sync")
 async def auth_sync(request: Request):
