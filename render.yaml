@@ -1,9 +1,14 @@
-# WARNING: on the free plan the filesystem is wiped on every deploy and restart,
-# and free services sleep after ~15 minutes idle. Accounts, synced libraries,
-# preferences and rooms are stored on that filesystem, so they get lost.
+# User data (accounts, synced libraries, preferences, rooms) must live outside
+# this service: on the free plan the filesystem is wiped on every deploy/restart.
 #
-# To keep user data, switch to a paid plan and uncomment the disk below
-# (MUSIQORA_DATA_DIR tells the server to store its data there).
+# Recommended: a free PostgreSQL database from Neon (neon.tech) or Supabase.
+# Copy its connection string into the DATABASE_URL environment variable in the
+# Render dashboard. (Render's own free Postgres is deleted after 30 days.)
+# To bring over accounts from a local SQLite file, see
+# scripts/migrate_sqlite_to_postgres.py.
+#
+# Without DATABASE_URL the server falls back to a SQLite file, which only keeps
+# data if MUSIQORA_DATA_DIR points at a persistent disk (paid plans; see below).
 services:
   - type: web
     name: musiqora-backend
@@ -15,6 +20,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.4
+      - key: DATABASE_URL
+        sync: false   # paste your Neon/Supabase connection string in the dashboard
       # - key: MUSIQORA_DATA_DIR
       #   value: /var/data
       # Optional: lets you call POST /api/cache/clear remotely with an X-Admin-Token header.

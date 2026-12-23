@@ -11,6 +11,12 @@ from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
+# Never let tests touch the real data files: importing server runs DB setup
+# and one-time migrations in MUSIQORA_DATA_DIR.
+if not os.environ.get("MUSIQORA_DATA_DIR"):
+    import tempfile as _tempfile
+    os.environ["MUSIQORA_DATA_DIR"] = _tempfile.mkdtemp(prefix="musiqora-test-")
+
 import server  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -29,6 +35,12 @@ class IsolatedServerTestCase(unittest.TestCase):
         for p in self._patches:
             p.start()
         server.init_auth_db()
+        if server.db.is_postgres():
+            # One shared test database: empty it before each test.
+            conn = server.get_db_connection()
+            conn.execute("TRUNCATE " + ", ".join(server.db.ALL_TABLES) + " RESTART IDENTITY CASCADE")
+            conn.commit()
+            conn.close()
         self.client = TestClient(server.app)
 
     def tearDown(self):
@@ -188,6 +200,7 @@ class RoomPermissionTests(IsolatedServerTestCase):
 
     def test_member_tokens_survive_restart(self):
         room_id, token = self.create_room()
+        self.assertTrue(server.flush_rooms_to_store())
         server.ROOMS.clear()
         server.load_rooms_from_disk()
         self.assertTrue(server.ROOMS[room_id].verify_member("host1", token))
@@ -236,6 +249,67 @@ class AdminAndUrlSafetyTests(IsolatedServerTestCase):
         with patch.dict(server.PLAYLIST_CACHE, {"<script>x</script>": {"songs": []}}, clear=True):
             res = self.client.get("/api/playlist-cover/%3Cscript%3Ex%3C%2Fscript%3E")
         self.assertNotIn("<script>", res.text)
+
+
+
+class StorageTests(IsolatedServerTestCase):
+    def test_preferences_round_trip(self):
+        saved = server.save_user_preferences(42, {"languages": ["tamil", "tamil", " "], "moods": ["chill"], "artists": []})
+        self.assertEqual(saved["languages"], ["tamil"])
+        loaded = server.load_user_preferences(42)
+        self.assertEqual(loaded["languages"], ["tamil"])
+        self.assertEqual(loaded["moods"], ["chill"])
+        self.assertEqual(server.load_user_preferences(7)["languages"], [])
+
+    def test_shared_playlist_can_be_reshared(self):
+        for name in ("First", "Second"):
+            res = self.client.post("/api/playlist/share", json={"playlist": {"id": "p1", "share_code": "abc123", "name": name, "songs": [{"id": "s1"}]}})
+            self.assertEqual(res.status_code, 200, res.text)
+        got = self.client.get("/api/playlist/shared/abc123").json()["playlist"]
+        self.assertEqual(got["name"], "Second")
+        self.assertEqual(got["songs"], [{"id": "s1"}])
+
+    def test_library_sync_round_trip(self):
+        reg = self.client.post("/api/auth/register", json={"username": "carol", "email": "carol@example.com", "password": "long-enough"})
+        self.assertEqual(reg.status_code, 200, reg.text)
+        headers = {"Authorization": f"Bearer {reg.json()['token']}"}
+        sync = self.client.post("/api/auth/sync", headers=headers, json={
+            "liked_songs": [{"id": "s1", "title": "Song"}],
+            "custom_playlists": [{"id": "p1", "name": "Mine", "songs": []}],
+        })
+        self.assertEqual(sync.status_code, 200, sync.text)
+        lib = self.client.get("/api/auth/library", headers=headers)
+        self.assertEqual(lib.status_code, 200, lib.text)
+        self.assertIn("s1", lib.text)
+
+    def test_session_expiry_is_enforced(self):
+        reg = self.client.post("/api/auth/register", json={"username": "dave", "email": "dave@example.com", "password": "long-enough"})
+        token = reg.json()["token"]
+        conn = server.get_db_connection()
+        conn.execute("UPDATE sessions SET expires_at = ? WHERE token = ?", ("2000-01-01T00:00:00", token))
+        conn.commit()
+        conn.close()
+        me = self.client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+        self.assertFalse(me.json()["authenticated"])
+
+    def test_legacy_json_files_are_imported_once(self):
+        import json as _json
+        with open(server.PREFERENCES_JSON_PATH, "w", encoding="utf-8") as f:
+            _json.dump({"99": {"languages": ["hindi"], "moods": [], "artists": []}}, f)
+        with open(server.ROOMS_STORE_FILE, "w", encoding="utf-8") as f:
+            _json.dump({"RM-123456": {"id": "RM-123456", "code": "123456", "name": "Old Room", "host_id": "h"}}, f)
+        server.import_legacy_preferences_file()
+        server.load_rooms_from_disk()
+        self.assertEqual(server.load_user_preferences(99)["languages"], ["hindi"])
+        self.assertEqual(server.ROOMS["RM-123456"].name, "Old Room")
+        self.assertFalse(os.path.exists(server.PREFERENCES_JSON_PATH))
+        self.assertTrue(os.path.exists(server.PREFERENCES_JSON_PATH + ".imported"))
+        self.assertTrue(os.path.exists(server.ROOMS_STORE_FILE + ".imported"))
+
+    def test_sql_translation(self):
+        self.assertEqual(server.db.translate_sql("SELECT a FROM t WHERE x = ? AND y = ?"),
+                         "SELECT a FROM t WHERE x = %s AND y = %s")
+        self.assertIn("to_char", server.db.translate_sql("UPDATE t SET u = CURRENT_TIMESTAMP"))
 
 
 if __name__ == "__main__":

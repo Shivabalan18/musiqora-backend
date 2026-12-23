@@ -238,15 +238,31 @@ Settings are read from environment variables or a `.env` file next to `server.py
 
 | Variable | Purpose |
 |---|---|
-| `MUSIQORA_DATA_DIR` | Folder for user data (accounts DB, preferences, rooms). Defaults to the code folder. **Set this to a persistent disk in production**: on Render's free plan the filesystem is wiped on every restart, which deletes all accounts. See `render.yaml`. |
+| `DATABASE_URL` | PostgreSQL connection string. **Use this in production.** When set, accounts, libraries, preferences and rooms are stored in PostgreSQL. A free database from [Neon](https://neon.tech) or [Supabase](https://supabase.com) works. When unset, a local SQLite file is used. |
+| `MUSIQORA_DATA_DIR` | Folder for the SQLite file when `DATABASE_URL` is not set. Defaults to the code folder. On Render's free plan this folder is wiped on every restart, so don't rely on SQLite there. |
+| `DATABASE_POOL_SIZE` | Maximum PostgreSQL connections (default 10). Free database tiers often allow only a few dozen. |
 | `MUSIQORA_ADMIN_TOKEN` | Lets you call `POST /api/cache/clear` remotely with an `X-Admin-Token` header. Without it, the endpoint only works from the server machine. |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | Optional, for more accurate Spotify playlist imports. |
+
+### Moving to PostgreSQL
+
+1. Create a free database on Neon or Supabase and copy its connection string.
+2. Copy existing accounts from your SQLite file (safe to re-run, the SQLite file is only read):
+   ```bash
+   DATABASE_URL="postgresql://..." python scripts/migrate_sqlite_to_postgres.py musiqora_auth.db
+   ```
+3. Set `DATABASE_URL` in the Render dashboard and redeploy. Tables are created automatically on startup.
+
+Older `musiqora_preferences.json` and `musiqora_rooms.json` files are imported into the database automatically the first time the server starts, then renamed to `*.imported`.
 
 ### 5. Running the Tests
 
 ```bash
 pip install -r requirements-dev.txt
 python -m unittest discover -s tests
+
+# Same tests against PostgreSQL:
+DATABASE_URL="postgresql://..." python -m unittest discover -s tests
 ```
 
 GitHub Actions runs the same tests (plus a JavaScript syntax check) on every push; see `.github/workflows/tests.yml`.

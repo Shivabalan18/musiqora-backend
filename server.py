@@ -35,6 +35,8 @@ from fastapi.staticfiles import StaticFiles
 from mutagen.mp3 import MP3
 from mutagen.id3 import ID3, APIC
 
+import db
+
 app = FastAPI(title="Musiqora - Premium Player", version="2.0.0")
 
 # Any origin may call the API (Android WebView, LAN IPs, the hosted site), but
@@ -1903,9 +1905,13 @@ async def share_playlist(request: Request):
         conn = get_db_connection()
         c = conn.cursor()
         c.execute(
-            """INSERT OR REPLACE INTO shared_playlists
+            """INSERT INTO shared_playlists
                (share_code, playlist_id, name, description, cover_url, songs, owner_id, owner_name)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(share_code) DO UPDATE SET
+                   playlist_id = excluded.playlist_id, name = excluded.name,
+                   description = excluded.description, cover_url = excluded.cover_url,
+                   songs = excluded.songs, owner_id = excluded.owner_id, owner_name = excluded.owner_name""",
             (
                 share_code,
                 str(playlist.get("id") or share_code),
@@ -5027,9 +5033,8 @@ def show_apk_qr():
 # ==========================================
 AUTH_DB_PATH = os.path.join(DATA_DIR, "musiqora_auth.db")
 PREFERENCES_JSON_PATH = os.path.join(DATA_DIR, "musiqora_preferences.json")
-PREFERENCE_LOCK = threading.Lock()
 
-def load_preference_store() -> Dict[str, Any]:
+def _read_preferences_file() -> Dict[str, Any]:
     try:
         if os.path.exists(PREFERENCES_JSON_PATH):
             with open(PREFERENCES_JSON_PATH, "r", encoding="utf-8") as f:
@@ -5039,10 +5044,40 @@ def load_preference_store() -> Dict[str, Any]:
         logger.warning(f"Could not read preference JSON: {e}")
     return {}
 
+def import_legacy_preferences_file():
+    """One-time move of musiqora_preferences.json into the database.
+    The file is renamed to .imported afterwards, so it is kept but not read again."""
+    store = _read_preferences_file()
+    if not store:
+        return
+    try:
+        conn = get_db_connection()
+        c = conn.cursor()
+        for uid, profile in store.items():
+            if isinstance(profile, dict):
+                c.execute(
+                    "INSERT INTO user_preferences (user_id, data) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING",
+                    (str(uid), json.dumps(profile, ensure_ascii=False)),
+                )
+        conn.commit()
+        conn.close()
+        os.replace(PREFERENCES_JSON_PATH, PREFERENCES_JSON_PATH + ".imported")
+        logger.info(f"Imported preferences for {len(store)} users into the database.")
+    except Exception as e:
+        logger.warning(f"Preference import failed (file left in place): {e}")
+
 def load_user_preferences(user_id: int) -> Dict[str, Any]:
-    with PREFERENCE_LOCK:
-        store = load_preference_store()
-    profile = store.get(str(user_id))
+    profile = None
+    try:
+        conn = get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT data FROM user_preferences WHERE user_id = ?", (str(user_id),))
+        row = c.fetchone()
+        conn.close()
+        if row:
+            profile = json.loads(row[0] or "{}")
+    except Exception as e:
+        logger.warning(f"Could not load preferences: {e}")
     if not isinstance(profile, dict):
         return {"languages": [], "moods": [], "artists": [], "updatedAt": None}
     return {
@@ -5062,16 +5097,16 @@ def save_user_preferences(user_id: int, profile: Dict[str, Any]) -> Dict[str, An
         "artists": list(dict.fromkeys(clean_artists)),
         "updatedAt": int(time.time() * 1000)
     }
-    with PREFERENCE_LOCK:
-        store = load_preference_store()
-        store[str(user_id)] = saved
-        temp_path = PREFERENCES_JSON_PATH + ".tmp"
-        with open(temp_path, "w", encoding="utf-8") as f:
-            json.dump(store, f, ensure_ascii=False, indent=2)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(temp_path, PREFERENCES_JSON_PATH)
-    RECO_LRU_CACHE.cache.clear()
+    conn = get_db_connection()
+    c = conn.cursor()
+    c.execute(
+        """INSERT INTO user_preferences (user_id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+           ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = CURRENT_TIMESTAMP""",
+        (str(user_id), json.dumps(saved, ensure_ascii=False)),
+    )
+    conn.commit()
+    conn.close()
+    RECO_LRU_CACHE.clear()
     return saved
 
 AUTH_RATE_LIMITS: Dict[str, List[float]] = {}
@@ -5107,18 +5142,15 @@ def utcnow_naive() -> datetime:
     """Current UTC time without tzinfo, matching how session expiry is stored in the DB."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
-def create_user_session(cursor: sqlite3.Cursor, user_id: int, days_valid: int = 30) -> str:
+def create_user_session(cursor, user_id: int, days_valid: int = 30) -> str:
     token = secrets.token_hex(32)
     expires_at = (utcnow_naive() + timedelta(days=days_valid)).isoformat()
     cursor.execute("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)", (token, user_id, expires_at))
     return token
 
-def get_db_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(AUTH_DB_PATH, timeout=10.0)
-    conn.execute("PRAGMA journal_mode = WAL")
-    conn.execute("PRAGMA busy_timeout = 5000")
-    conn.execute("PRAGMA synchronous = NORMAL")
-    return conn
+def get_db_connection():
+    """PostgreSQL if DATABASE_URL is set (see db.py), otherwise the SQLite file at AUTH_DB_PATH."""
+    return db.connect(AUTH_DB_PATH)
 
 def normalize_playlist(pl: dict) -> dict:
     if not isinstance(pl, dict):
@@ -5220,73 +5252,13 @@ def merge_custom_playlists(cloud_playlists: list, client_playlists: list, delete
 def init_auth_db():
     try:
         conn = get_db_connection()
-        c = conn.cursor()
-        c.execute('''
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT UNIQUE NOT NULL,
-                email TEXT UNIQUE NOT NULL,
-                password_hash TEXT NOT NULL,
-                salt TEXT NOT NULL,
-                display_name TEXT,
-                avatar_url TEXT DEFAULT '',
-                tier TEXT DEFAULT 'VIP Hi-Fi',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        c.execute('''
-            CREATE TABLE IF NOT EXISTS sessions (
-                token TEXT PRIMARY KEY,
-                user_id INTEGER NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                expires_at TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            )
-        ''')
-        c.execute('''
-            CREATE TABLE IF NOT EXISTS shared_playlists (
-                share_code TEXT PRIMARY KEY,
-                playlist_id TEXT,
-                name TEXT NOT NULL,
-                description TEXT DEFAULT '',
-                cover_url TEXT DEFAULT '',
-                songs TEXT DEFAULT '[]',
-                owner_id INTEGER,
-                owner_name TEXT DEFAULT '',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        c.execute('''
-            CREATE TABLE IF NOT EXISTS user_library (
-                user_id INTEGER PRIMARY KEY,
-                liked_songs TEXT DEFAULT '[]',
-                custom_playlists TEXT DEFAULT '[]',
-                recent_searches TEXT DEFAULT '[]',
-                deleted_playlist_ids TEXT DEFAULT '[]',
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            )
-        ''')
-        try:
-            c.execute("ALTER TABLE user_library ADD COLUMN recent_searches TEXT DEFAULT '[]'")
-        except Exception:
-            pass
-        try:
-            c.execute("ALTER TABLE user_library ADD COLUMN deleted_playlist_ids TEXT DEFAULT '[]'")
-        except Exception:
-            pass
-        try:
-            c.execute("ALTER TABLE users ADD COLUMN auth_provider TEXT DEFAULT 'password'")
-        except Exception:
-            pass
-        try:
-            c.execute("ALTER TABLE sessions ADD COLUMN expires_at TIMESTAMP")
-        except Exception:
-            pass
-        conn.commit()
+        db.init_schema(conn)
         conn.close()
     except Exception as e:
+        logger.error(f"Database init failed: {e}")
         print(f"Auth DB Init Warning: {e}")
+        return
+    import_legacy_preferences_file()
 
 init_auth_db()
 
@@ -5389,8 +5361,9 @@ async def auth_register(request: Request):
         c.execute('''
             INSERT INTO users (username, email, password_hash, salt, display_name, auth_provider)
             VALUES (?, ?, ?, ?, ?, 'password')
+            RETURNING id
         ''', (username, email, hashed, salt, display_name))
-        user_id = c.lastrowid
+        user_id = c.fetchone()[0]
         
         token = create_user_session(c, user_id)
         conn.commit()
@@ -5545,8 +5518,9 @@ async def auth_gmail(request: Request):
             c.execute('''
                 INSERT INTO users (username, email, password_hash, salt, display_name, auth_provider)
                 VALUES (?, ?, ?, ?, ?, ?)
+                RETURNING id
             ''', (username, email, hashed, salt, name, provider))
-            user_id = c.lastrowid
+            user_id = c.fetchone()[0]
             display_name = name
             avatar_url = ""
             tier = "VIP Hi-Fi"
@@ -6288,87 +6262,165 @@ JamRoom = MusicRoom
 
 ROOMS_STORE_FILE = os.path.join(DATA_DIR, "musiqora_rooms.json")
 
-def persist_rooms_to_disk():
-    try:
-        data = {}
-        seen = set()
-        for r_id, r in ROOMS.items():
-            if r.id in seen:
-                continue
-            seen.add(r.id)
-            data[r.id] = {
-                "id": r.id,
-                "code": r.code,
-                "name": r.name,
-                "host_id": r.host_id,
-                "host_name": r.host_name,
-                "host_avatar": r.host_avatar,
-                "privacy": r.privacy,
-                "mood": r.mood,
-                "room_type": r.room_type,
-                "passcode": r.passcode,
-                "cover_url": r.cover_url,
-                "current_dj_id": r.current_dj_id,
-                "current_dj_name": r.current_dj_name,
-                "current_dj_avatar": r.current_dj_avatar,
-                "dj_remaining_tracks": r.dj_remaining_tracks,
-                "current_track": r.current_track,
-                "is_playing": r.is_playing,
-                "position_ms": r.position_ms,
-                "queue": r.queue,
-                "history": r.history,
-                "participants": r.participants,
-                "member_secret_hashes": r.member_secret_hashes,
-                "created_at": r.created_at,
-                "updated_at": r.updated_at
-            }
-        temp_file = ROOMS_STORE_FILE + ".tmp"
-        with open(temp_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
-        os.replace(temp_file, ROOMS_STORE_FILE)
-    except Exception as e:
-        logger.warning(f"Failed to persist rooms: {e}")
+def _room_to_record(r: "MusicRoom") -> Dict[str, Any]:
+    return {
+        "id": r.id,
+        "code": r.code,
+        "name": r.name,
+        "host_id": r.host_id,
+        "host_name": r.host_name,
+        "host_avatar": r.host_avatar,
+        "privacy": r.privacy,
+        "mood": r.mood,
+        "room_type": r.room_type,
+        "passcode": r.passcode,
+        "cover_url": r.cover_url,
+        "current_dj_id": r.current_dj_id,
+        "current_dj_name": r.current_dj_name,
+        "current_dj_avatar": r.current_dj_avatar,
+        "dj_remaining_tracks": r.dj_remaining_tracks,
+        "current_track": r.current_track,
+        "is_playing": r.is_playing,
+        "position_ms": r.position_ms,
+        "queue": r.queue,
+        "history": r.history,
+        "participants": r.participants,
+        "member_secret_hashes": r.member_secret_hashes,
+        "created_at": r.created_at,
+        "updated_at": r.updated_at
+    }
 
-def load_rooms_from_disk():
+def _room_from_record(r_id: str, d: Dict[str, Any]) -> "MusicRoom":
+    room = MusicRoom(
+        room_id=d.get("id", r_id),
+        name=d.get("name", "Music Room"),
+        host_id=d.get("host_id", "host"),
+        host_name=d.get("host_name", "Host"),
+        host_avatar=d.get("host_avatar", "🎧"),
+        privacy=d.get("privacy", "public"),
+        mood=d.get("mood", "chill"),
+        room_type=d.get("room_type", "collaborative"),
+        passcode=d.get("passcode", ""),
+        cover_url=d.get("cover_url", "")
+    )
+    room.code = d.get("code", room.code)
+    room.current_dj_id = d.get("current_dj_id", room.host_id)
+    room.current_dj_name = d.get("current_dj_name", room.host_name)
+    room.current_dj_avatar = d.get("current_dj_avatar", room.host_avatar)
+    room.dj_remaining_tracks = d.get("dj_remaining_tracks", 0)
+    room.current_track = d.get("current_track")
+    room.is_playing = d.get("is_playing", False)
+    room.position_ms = d.get("position_ms", 0)
+    room.queue = d.get("queue", [])
+    room.history = d.get("history", [])
+    room.participants = d.get("participants", {room.host_id: {"id": room.host_id, "name": room.host_name, "avatar": room.host_avatar, "role": "host", "is_dj": True, "joined_at": time.time()}})
+    room.member_secret_hashes = d.get("member_secret_hashes") or {}
+    room.created_at = d.get("created_at", time.time())
+    room.updated_at = d.get("updated_at", time.time())
+    return room
+
+# Room changes are saved in the background, at most about once a second. Playback
+# sync can fire many times a second, and writing every one to a network database
+# would stall the server.
+_ROOMS_DIRTY = threading.Event()
+_ROOMS_WRITE_LOCK = threading.Lock()
+_ROOMS_WRITER_STARTED = False
+ROOMS_SAVE_INTERVAL_SEC = 1.0
+
+def flush_rooms_to_store() -> bool:
+    """Writes every room to the database now. Returns False if the snapshot or write failed."""
+    with _ROOMS_WRITE_LOCK:
+        _ROOMS_DIRTY.clear()
+        try:
+            records = {}
+            for r in list(ROOMS.values()):
+                if r.id not in records:
+                    records[r.id] = json.dumps(_room_to_record(r), ensure_ascii=False)
+        except RuntimeError:
+            # A room changed while being copied; try again on the next tick.
+            _ROOMS_DIRTY.set()
+            return False
+        try:
+            conn = get_db_connection()
+            c = conn.cursor()
+            for room_id, data in records.items():
+                c.execute(
+                    """INSERT INTO room_state (room_id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+                       ON CONFLICT(room_id) DO UPDATE SET data = excluded.data, updated_at = CURRENT_TIMESTAMP""",
+                    (room_id, data),
+                )
+            conn.commit()
+            conn.close()
+            return True
+        except Exception as e:
+            logger.warning(f"Failed to persist rooms: {e}")
+            _ROOMS_DIRTY.set()
+            return False
+
+def _rooms_writer_loop():
+    while True:
+        _ROOMS_DIRTY.wait()
+        time.sleep(ROOMS_SAVE_INTERVAL_SEC)
+        flush_rooms_to_store()
+
+def persist_rooms_to_disk():
+    """Marks rooms as changed; a background thread saves them shortly after."""
+    global _ROOMS_WRITER_STARTED
+    _ROOMS_DIRTY.set()
+    if not _ROOMS_WRITER_STARTED:
+        _ROOMS_WRITER_STARTED = True
+        threading.Thread(target=_rooms_writer_loop, name="rooms-writer", daemon=True).start()
+
+def _import_legacy_rooms_file():
+    """One-time move of musiqora_rooms.json into the database (file renamed to .imported)."""
     if not os.path.exists(ROOMS_STORE_FILE):
         return
     try:
         with open(ROOMS_STORE_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
-        for r_id, d in data.items():
-            room = MusicRoom(
-                room_id=d.get("id", r_id),
-                name=d.get("name", "Music Room"),
-                host_id=d.get("host_id", "host"),
-                host_name=d.get("host_name", "Host"),
-                host_avatar=d.get("host_avatar", "🎧"),
-                privacy=d.get("privacy", "public"),
-                mood=d.get("mood", "chill"),
-                room_type=d.get("room_type", "collaborative"),
-                passcode=d.get("passcode", ""),
-                cover_url=d.get("cover_url", "")
-            )
-            room.code = d.get("code", room.code)
-            room.current_dj_id = d.get("current_dj_id", room.host_id)
-            room.current_dj_name = d.get("current_dj_name", room.host_name)
-            room.current_dj_avatar = d.get("current_dj_avatar", room.host_avatar)
-            room.dj_remaining_tracks = d.get("dj_remaining_tracks", 0)
-            room.current_track = d.get("current_track")
-            room.is_playing = d.get("is_playing", False)
-            room.position_ms = d.get("position_ms", 0)
-            room.queue = d.get("queue", [])
-            room.history = d.get("history", [])
-            room.participants = d.get("participants", {room.host_id: {"id": room.host_id, "name": room.host_name, "avatar": room.host_avatar, "role": "host", "is_dj": True, "joined_at": time.time()}})
-            room.member_secret_hashes = d.get("member_secret_hashes") or {}
-            room.created_at = d.get("created_at", time.time())
-            room.updated_at = d.get("updated_at", time.time())
-            ROOMS[room.id] = room
-            ROOMS[room.code] = room
-        logger.info(f"Loaded {len(data)} active rooms from disk.")
+        conn = get_db_connection()
+        c = conn.cursor()
+        for r_id, d in (data or {}).items():
+            if isinstance(d, dict):
+                c.execute(
+                    "INSERT INTO room_state (room_id, data) VALUES (?, ?) ON CONFLICT(room_id) DO NOTHING",
+                    (d.get("id", r_id), json.dumps(d, ensure_ascii=False)),
+                )
+        conn.commit()
+        conn.close()
+        os.replace(ROOMS_STORE_FILE, ROOMS_STORE_FILE + ".imported")
+        logger.info(f"Imported {len(data or {})} rooms into the database.")
     except Exception as e:
-        logger.warning(f"Failed to load rooms from disk: {e}")
+        logger.warning(f"Room import failed (file left in place): {e}")
+
+def load_rooms_from_disk():
+    _import_legacy_rooms_file()
+    try:
+        conn = get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT room_id, data FROM room_state")
+        rows = c.fetchall()
+        conn.close()
+    except Exception as e:
+        logger.warning(f"Failed to load rooms: {e}")
+        return
+    loaded = 0
+    for r_id, raw in rows:
+        try:
+            room = _room_from_record(r_id, json.loads(raw))
+        except Exception as e:
+            logger.warning(f"Skipping unreadable room {r_id}: {e}")
+            continue
+        ROOMS[room.id] = room
+        ROOMS[room.code] = room
+        loaded += 1
+    if loaded:
+        logger.info(f"Loaded {loaded} rooms from the database.")
 
 load_rooms_from_disk()
+
+import atexit
+atexit.register(flush_rooms_to_store)
 
 def generate_room_code() -> str:
     for _ in range(100):

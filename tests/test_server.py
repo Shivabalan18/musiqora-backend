@@ -6,6 +6,12 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
+# Never let tests touch the real data files: importing server runs DB setup
+# and one-time migrations in MUSIQORA_DATA_DIR.
+if not os.environ.get("MUSIQORA_DATA_DIR"):
+    import tempfile as _tempfile
+    os.environ["MUSIQORA_DATA_DIR"] = _tempfile.mkdtemp(prefix="musiqora-test-")
+
 import server
 
 
