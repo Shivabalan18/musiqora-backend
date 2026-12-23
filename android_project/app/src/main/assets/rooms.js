@@ -237,7 +237,8 @@ class MusicRoomManager {
     // Auto-reconnect & re-align on mobile tab resume/wake
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && this.activeRoom) {
-        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+        // Leave a socket that is still connecting alone; replacing it restarts the handshake.
+        if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
           this.setupWebSocket(this.activeRoom.id);
         } else {
           this.measureClockOffset();
@@ -246,6 +247,17 @@ class MusicRoomManager {
           this.alignPlaybackDrift();
           this.updateRoomProgress();
         }, 350);
+      }
+    });
+
+    // Network back (Wi-Fi <-> mobile data, tunnel, flight mode): reconnect at once with a fresh budget.
+    window.addEventListener('online', () => {
+      if (!this.activeRoom) return;
+      this.wsReconnectAttempts = 0;
+      if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+        clearTimeout(this.wsReconnectTimer);
+        // Keep activeServerUrl: the room only exists on the server that created it.
+        this.setupWebSocket(this.activeRoom.id);
       }
     });
 
@@ -1010,6 +1022,11 @@ class MusicRoomManager {
 
   // ================= 4. REAL-TIME WEBSOCKET & SYNC =================
   setupWebSocket(roomId) {
+    // Remember which server this room lives on (rooms are not shared between servers), so a
+    // reconnect that picked another server can come back instead of reporting the room gone.
+    if (this.activeServerUrl && (!this.roomHomeServer || this.roomHomeServer.roomId !== roomId)) {
+      this.roomHomeServer = { roomId, url: this.activeServerUrl };
+    }
     if (this.ws) {
       this.ws.close();
       this.ws = null;
@@ -1044,7 +1061,8 @@ class MusicRoomManager {
     const wsUrl = `${wsProto}//${wsHost}/ws/room/${encodeURIComponent(roomId)}/${encodeURIComponent(this.clientId)}?token=${encodeURIComponent(this.getRoomToken(roomId))}`;
 
     try {
-      this.ws = new WebSocket(wsUrl);
+      const socket = new WebSocket(wsUrl);
+      this.ws = socket;
 
       this.ws.onopen = () => {
         this.wsReconnectAttempts = 0; // Reset on successful connect
@@ -1077,8 +1095,15 @@ class MusicRoomManager {
       };
 
       this.ws.onclose = (event) => {
+        // A socket we replaced on purpose: its close must not schedule another reconnect,
+        // which would close the new socket and loop.
+        if (this.ws !== socket) return;
         clearInterval(this.pingInterval);
         clearInterval(this.ntpInterval);
+        if (this.activeRoom && this.activeRoom.id === roomId && !navigator.onLine) {
+          // No network: don't use up reconnect attempts; the 'online' listener reconnects.
+          return;
+        }
         if (this.activeRoom && this.activeRoom.id === roomId) {
           this.wsReconnectAttempts++;
           // Stop reconnecting after 15 attempts to prevent infinite loop
@@ -1113,6 +1138,13 @@ class MusicRoomManager {
       case 'error':
         console.error('Room WS error:', msg.message);
         if (msg.message && msg.message.includes('not found')) {
+          const home = this.roomHomeServer;
+          if (this.activeRoom && home && home.roomId === this.activeRoom.id && home.url !== this.activeServerUrl) {
+            // We reconnected to a different server; the room is on its original one.
+            this.activeServerUrl = home.url;
+            this.setupWebSocket(this.activeRoom.id);
+            break;
+          }
           this.app?.showToast?.('Room no longer exists');
           this.activeRoom = null; // Clear so onclose won't reconnect
           if (this.ws) { this.ws.close(); this.ws = null; }

@@ -21,6 +21,8 @@ import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.provider.MediaStore;
 import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Build;
@@ -72,6 +74,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -84,6 +88,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -558,6 +564,7 @@ public class MainActivity extends AppCompatActivity {
 
         // Proactively discover server on local network / Wi-Fi if IP has changed
         startServerDiscovery(false);
+        registerNetworkWatcher();
     }
 
     @Override
@@ -601,6 +608,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
+        stopKeepAlive();
         if (webView != null) {
             try {
                 webView.resumeTimers();
@@ -623,6 +631,10 @@ public class MainActivity extends AppCompatActivity {
             unregisterReceiver(noisyReceiver);
         } catch (Exception ignored) {
         }
+        unregisterNetworkWatcher();
+        stopKeepAlive();
+        if (keepAliveExecutor != null)
+            keepAliveExecutor.shutdownNow();
         try {
             unregisterReceiver(pipActionReceiver);
         } catch (Exception ignored) {
@@ -721,6 +733,8 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        // Wake the cloud server now, so it is ready by the time the user taps something.
+        startKeepAlive();
         try {
             Intent intent = new Intent(this, DynamicIslandService.class);
             intent.setAction("ACTION_HIDE");
@@ -800,6 +814,176 @@ public class MainActivity extends AppCompatActivity {
     public static final String DEFAULT_SERVER_URL = "http://192.168.29.78:8080";
     public static final String CLOUD_SERVER_URL = "https://musiqora-backend.onrender.com";
     private final AtomicBoolean isDiscoveringServer = new AtomicBoolean(false);
+
+    // Render's free plan puts the server to sleep after ~15 idle minutes, and the first request
+    // then waits 30-60s while it wakes. Timeouts for the cloud server must allow for that.
+    private static final int CLOUD_CONNECT_TIMEOUT_MS = 15000;
+    private static final int CLOUD_READ_TIMEOUT_MS = 60000;
+    private static final int LAN_CONNECT_TIMEOUT_MS = 2000;
+    private static final int LAN_READ_TIMEOUT_MS = 20000;
+    // A ping every 10 minutes while the app is on screen stops the server falling asleep under the user.
+    private static final long KEEP_ALIVE_INTERVAL_MINUTES = 10;
+    private static final long SERVER_FRESH_MS = 15 * 60 * 1000;
+
+    private volatile boolean serverReachable = false;
+    private volatile long serverLastOkAt = 0;
+    private ScheduledExecutorService keepAliveExecutor;
+    private ScheduledFuture<?> keepAliveTask;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private final Handler connectivityHandler = new Handler(Looper.getMainLooper());
+
+    /** True for a server on the local network (home PC), false for the cloud server. */
+    public static boolean isLanUrl(String base) {
+        try {
+            String host = Uri.parse(base).getHost();
+            if (host == null)
+                return false;
+            return host.endsWith(".local") || host.equals("localhost") || host.startsWith("127.")
+                    || host.startsWith("192.168.") || host.startsWith("10.")
+                    || host.matches("^172\\.(1[6-9]|2\\d|3[01])\\..*");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    void markServerReachable(boolean ok) {
+        boolean was = serverReachable;
+        serverReachable = ok;
+        if (ok)
+            serverLastOkAt = System.currentTimeMillis();
+        if (was != ok)
+            notifyServerStatus(ok ? "online" : "unreachable");
+    }
+
+    boolean isServerRecentlyReachable() {
+        return serverReachable && System.currentTimeMillis() - serverLastOkAt < SERVER_FRESH_MS;
+    }
+
+    /** Tells the web app: "waking" (cloud server starting), "online" or "unreachable". */
+    void notifyServerStatus(final String status) {
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "if(window.onServerStatus)window.onServerStatus('" + status + "');", null);
+            }
+        });
+    }
+
+    boolean isOnWifi() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            Network network = cm.getActiveNetwork();
+            NetworkCapabilities caps = network != null ? cm.getNetworkCapabilities(network) : null;
+            return caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
+        } catch (Exception e) {
+            return true; // unknown: allow the local network scan as before
+        }
+    }
+
+    /** Pings the current server, waiting long enough for a sleeping cloud server to wake. */
+    private void pingServerOnce() {
+        String base = getServerUrl();
+        boolean lan = isLanUrl(base);
+        final AtomicBoolean done = new AtomicBoolean(false);
+        if (!lan && !serverReachable) {
+            // Only mention waking if the answer is slow; a warm server replies in well under a second.
+            connectivityHandler.postDelayed(() -> {
+                if (!done.get())
+                    notifyServerStatus("waking");
+            }, 4000);
+        }
+        boolean ok = testServerCandidate(base, lan ? 2500 : CLOUD_READ_TIMEOUT_MS);
+        if (!ok && lan && testServerCandidate(CLOUD_SERVER_URL, CLOUD_READ_TIMEOUT_MS)) {
+            onServerDiscovered(CLOUD_SERVER_URL, false);
+            ok = true;
+        }
+        done.set(true);
+        markServerReachable(ok);
+        if (!ok)
+            startServerDiscovery(false);
+    }
+
+    private synchronized void startKeepAlive() {
+        if (keepAliveExecutor == null || keepAliveExecutor.isShutdown())
+            keepAliveExecutor = Executors.newSingleThreadScheduledExecutor();
+        if (keepAliveTask != null && !keepAliveTask.isDone())
+            return;
+        keepAliveTask = keepAliveExecutor.scheduleWithFixedDelay(() -> {
+            try {
+                pingServerOnce();
+            } catch (Exception e) {
+                Log.w(TAG, "Server ping failed: " + e.getMessage());
+            }
+        }, 0, KEEP_ALIVE_INTERVAL_MINUTES, TimeUnit.MINUTES);
+    }
+
+    private synchronized void stopKeepAlive() {
+        if (keepAliveTask != null) {
+            keepAliveTask.cancel(false);
+            keepAliveTask = null;
+        }
+    }
+
+    private volatile long lastKickAt = 0;
+
+    /** kickServerPing at most every 30 seconds (it is called from every search). */
+    void kickServerPingThrottled() {
+        long now = System.currentTimeMillis();
+        if (now - lastKickAt < 30000)
+            return;
+        lastKickAt = now;
+        kickServerPing();
+    }
+
+    /** Pings now without changing the keep-alive schedule (after a network change or failed search). */
+    synchronized void kickServerPing() {
+        if (keepAliveExecutor == null || keepAliveExecutor.isShutdown())
+            keepAliveExecutor = Executors.newSingleThreadScheduledExecutor();
+        keepAliveExecutor.execute(() -> {
+            try {
+                pingServerOnce();
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    /** Re-checks the server when the phone switches between Wi-Fi and mobile data. */
+    private void registerNetworkWatcher() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            networkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    connectivityHandler.removeCallbacksAndMessages("network-change");
+                    // Wait a moment: a new network often needs a second before traffic flows.
+                    connectivityHandler.postAtTime(() -> {
+                        startServerDiscovery(false);
+                        kickServerPing();
+                    }, "network-change", android.os.SystemClock.uptimeMillis() + 1500);
+                }
+
+                @Override
+                public void onLost(Network network) {
+                    serverReachable = false; // quietly: the next ping reports the new state
+                }
+            };
+            cm.registerDefaultNetworkCallback(networkCallback);
+        } catch (Exception e) {
+            Log.w(TAG, "Network watcher unavailable: " + e.getMessage());
+        }
+    }
+
+    private void unregisterNetworkWatcher() {
+        try {
+            if (networkCallback != null) {
+                ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                cm.unregisterNetworkCallback(networkCallback);
+                networkCallback = null;
+            }
+        } catch (Exception ignored) {
+        }
+    }
 
     public void setServerUrl(String url) {
         if (url != null) {
@@ -901,8 +1085,9 @@ public class MainActivity extends AppCompatActivity {
             try {
                 // Tier 1: Saved server URL
                 String saved = getServerUrl();
-                if (testServerCandidate(saved, 1200)) {
+                if (testServerCandidate(saved, isLanUrl(saved) ? 1500 : 8000)) {
                     Log.i(TAG, "Server discovery: Current URL reachable: " + saved);
+                    markServerReachable(true);
                     isDiscoveringServer.set(false);
                     return;
                 }
@@ -910,8 +1095,6 @@ public class MainActivity extends AppCompatActivity {
                 // Tier 2: mDNS & Standard default
                 String[] directCandidates = new String[] {
                         "http://musiqora.local:8080",
-                        "http://192.168.29.78:8080",
-                        "http://192.168.29.78:8080",
                         DEFAULT_SERVER_URL
                 };
                 for (String cand : directCandidates) {
@@ -923,14 +1106,16 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 // Tier 2b: Check Cloud Tunnel immediately before slow 254-IP LAN sweep
-                if (!CLOUD_SERVER_URL.equals(saved) && testServerCandidate(CLOUD_SERVER_URL, 3500)) {
+                if (!CLOUD_SERVER_URL.equals(saved) && testServerCandidate(CLOUD_SERVER_URL, 8000)) {
                     onServerDiscovered(CLOUD_SERVER_URL, notifyIfFound);
                     isDiscoveringServer.set(false);
                     return;
                 }
 
                 // Tier 3: Subnet Sweeper
-                String myIp = getLocalWifiIpAddress();
+                // Scan the local network only on Wi-Fi: on mobile data there is no home PC to find,
+                // and scanning the carrier's network just wastes battery and data.
+                String myIp = isOnWifi() ? getLocalWifiIpAddress() : null;
                 if (myIp != null && myIp.contains(".")) {
                     int lastDot = myIp.lastIndexOf('.');
                     String subnetPrefix = myIp.substring(0, lastDot + 1);
@@ -989,13 +1174,13 @@ public class MainActivity extends AppCompatActivity {
                     } catch (InterruptedException ignored) {
                     }
                     if (!found.get()) {
-                        if (testServerCandidate(CLOUD_SERVER_URL, 2500)) {
+                        if (testServerCandidate(CLOUD_SERVER_URL, 8000)) {
                             onServerDiscovered(CLOUD_SERVER_URL, notifyIfFound);
                         }
                     }
                 } else {
                     // Cellular / mobile data / outside network
-                    if (testServerCandidate(CLOUD_SERVER_URL, 2500)) {
+                    if (testServerCandidate(CLOUD_SERVER_URL, 8000)) {
                         onServerDiscovered(CLOUD_SERVER_URL, notifyIfFound);
                     }
                 }
@@ -1010,6 +1195,7 @@ public class MainActivity extends AppCompatActivity {
     private void onServerDiscovered(final String discoveredUrl, final boolean notify) {
         Log.i(TAG, "Musiqora server discovered at: " + discoveredUrl);
         setServerUrl(discoveredUrl);
+        markServerReachable(true);
         runOnUiThread(() -> {
             if (webView != null) {
                 webView.evaluateJavascript(
@@ -2533,6 +2719,11 @@ public class MainActivity extends AppCompatActivity {
 
             // 2. Online multi-category search (Spotify grade)
             if (path.equals("/api/online/search/all")) {
+                // Ask the server first (language rules, ranking, duplicate merging); search
+                // JioSaavn directly from the phone only when the server can't answer quickly.
+                WebResourceResponse viaServer = proxySearchToServer(request);
+                if (viaServer != null)
+                    return viaServer;
                 String q = url.getQueryParameter("q");
                 int n = 25;
                 try {
@@ -2544,12 +2735,18 @@ public class MainActivity extends AppCompatActivity {
 
             // 2b. Online autocomplete suggestions
             if (path.equals("/api/online/search/autocomplete")) {
+                WebResourceResponse viaServer = proxySearchToServer(request);
+                if (viaServer != null)
+                    return viaServer;
                 String q = url.getQueryParameter("q");
                 return handleOnlineAutocomplete(q != null ? q : "");
             }
 
             // 2c. Legacy simple search (kept for autoplay radio)
             if (path.equals("/api/online/search")) {
+                WebResourceResponse viaServer = proxySearchToServer(request);
+                if (viaServer != null)
+                    return viaServer;
                 String q = url.getQueryParameter("q");
                 int n = 25;
                 try {
@@ -2722,75 +2919,142 @@ public class MainActivity extends AppCompatActivity {
         }
 
         private WebResourceResponse proxyApiRequest(WebResourceRequest request) {
-            try {
-                Uri uri = request.getUrl();
-                String path = uri.getPath();
-                String query = uri.getQuery();
-                String primaryBase = MainActivity.this.getServerUrl();
-                String suffix = path + (query != null && !query.isEmpty() ? "?" + query : "");
-                String targetUrl = primaryBase + suffix;
-                boolean isLan = primaryBase.contains("192.168.") || primaryBase.contains("10.") || primaryBase.contains("musiqora.local");
-                HttpURLConnection conn = null;
-                try {
-                    URL url = new URL(targetUrl);
-                    conn = (HttpURLConnection) url.openConnection();
-                    String method = request.getMethod();
-                    if (method != null && !method.isEmpty()) {
-                        conn.setRequestMethod(method);
-                    }
-                    conn.setConnectTimeout(isLan ? 2200 : 5000);
-                    conn.setReadTimeout(8000);
-                    conn.connect();
-                } catch (Exception lanErr) {
-                    if (isLan && !CLOUD_SERVER_URL.equals(primaryBase)) {
-                        Log.w(TAG, "LAN unreachable, failing over to Cloud Tunnel: " + lanErr.getMessage());
-                        URL cloudUrl = new URL(CLOUD_SERVER_URL + suffix);
-                        conn = (HttpURLConnection) cloudUrl.openConnection();
-                        String method = request.getMethod();
-                        if (method != null && !method.isEmpty()) {
-                            conn.setRequestMethod(method);
-                        }
-                        conn.setConnectTimeout(5000);
-                        conn.setReadTimeout(8000);
-                        MainActivity.this.setServerUrl(CLOUD_SERVER_URL);
-                    } else {
-                        throw lanErr;
-                    }
-                }
-                conn.setInstanceFollowRedirects(true);
+            return proxyApiRequest(request, false);
+        }
 
-                Map<String, String> reqHeaders = request.getRequestHeaders();
-                if (reqHeaders != null) {
-                    for (Map.Entry<String, String> e : reqHeaders.entrySet()) {
-                        if (!"host".equalsIgnoreCase(e.getKey())) {
-                            conn.setRequestProperty(e.getKey(), e.getValue());
-                        }
-                    }
-                }
-
-                int code = conn.getResponseCode();
-                String mime = conn.getContentType();
-                if (mime == null || mime.isEmpty())
-                    mime = "application/json";
-                InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-                if (is == null)
-                    is = new ByteArrayInputStream(new byte[0]);
-
-                Map<String, String> resHeaders = new HashMap<>();
-                resHeaders.put("Access-Control-Allow-Origin", "*");
-                resHeaders.put("Access-Control-Allow-Methods", "GET, POST, OPTIONS, PUT, DELETE");
-                resHeaders.put("Access-Control-Allow-Headers", "*");
-
-                String encoding = "UTF-8";
-                if (mime != null
-                        && (mime.startsWith("image/") || mime.startsWith("audio/") || mime.startsWith("video/"))) {
-                    encoding = null;
-                }
-
-                return new WebResourceResponse(mime, encoding, code, "OK", resHeaders, is);
-            } catch (Exception e) {
-                MainActivity.this.startServerDiscovery(false);
+        /** Server-first search; null means "use the phone's own JioSaavn search". */
+        private WebResourceResponse proxySearchToServer(WebResourceRequest request) {
+            if (!MainActivity.this.isServerRecentlyReachable()) {
+                // Don't make the user wait for a sleeping or missing server, but check on it in
+                // the background so the next search can use it again.
+                MainActivity.this.kickServerPingThrottled();
                 return null;
+            }
+            WebResourceResponse res = proxyApiRequest(request, true);
+            if (res == null)
+                MainActivity.this.kickServerPingThrottled(); // the ping updates the status
+            return res;
+        }
+
+        /**
+         * Forwards a GET /api/ request to the Musiqora server.
+         *
+         * quick = true: one short attempt at the current server, for requests the phone can also
+         * answer itself (search). Any failure or HTTP error returns null.
+         *
+         * quick = false: the current server, then the cloud server if a home-PC server is down.
+         * One retry for a dropped connection or a 502/503/504 while the cloud server wakes up, and
+         * long timeouts, because a sleeping free-plan server needs up to a minute.
+         */
+        private WebResourceResponse proxyApiRequest(WebResourceRequest request, boolean quick) {
+            Uri uri = request.getUrl();
+            String query = uri.getQuery();
+            String suffix = uri.getPath() + (query != null && !query.isEmpty() ? "?" + query : "");
+            String primaryBase = MainActivity.this.getServerUrl();
+            List<String> bases = new ArrayList<>();
+            bases.add(primaryBase);
+            if (!quick && !CLOUD_SERVER_URL.equals(primaryBase))
+                bases.add(CLOUD_SERVER_URL);
+
+            for (String base : bases) {
+                boolean lan = isLanUrl(base);
+                int attempts = (quick || lan) ? 1 : 2;
+                for (int attempt = 0; attempt < attempts; attempt++) {
+                    HttpURLConnection conn = null;
+                    try {
+                        conn = (HttpURLConnection) new URL(base + suffix).openConnection();
+                        conn.setRequestMethod("GET");
+                        if (quick) {
+                            conn.setConnectTimeout(lan ? 1500 : 4000);
+                            conn.setReadTimeout(10000);
+                        } else {
+                            conn.setConnectTimeout(lan ? LAN_CONNECT_TIMEOUT_MS : CLOUD_CONNECT_TIMEOUT_MS);
+                            conn.setReadTimeout(lan ? LAN_READ_TIMEOUT_MS : CLOUD_READ_TIMEOUT_MS);
+                        }
+                        conn.setInstanceFollowRedirects(true);
+                        Map<String, String> reqHeaders = request.getRequestHeaders();
+                        if (reqHeaders != null) {
+                            for (Map.Entry<String, String> e : reqHeaders.entrySet()) {
+                                String key = e.getKey();
+                                // Leave Accept-Encoding to HttpURLConnection, which then unzips
+                                // gzip replies itself; forwarding the WebView's value would hand
+                                // compressed bytes to the page.
+                                if (!"host".equalsIgnoreCase(key) && !"accept-encoding".equalsIgnoreCase(key)) {
+                                    conn.setRequestProperty(key, e.getValue());
+                                }
+                            }
+                        }
+
+                        int code = conn.getResponseCode();
+                        boolean waking = code == 502 || code == 503 || code == 504;
+                        if (waking && attempt + 1 < attempts) {
+                            conn.disconnect();
+                            sleepQuietly(2000);
+                            continue;
+                        }
+                        if (quick && code >= 400) {
+                            conn.disconnect();
+                            return null;
+                        }
+                        if (!waking) {
+                            MainActivity.this.markServerReachable(true);
+                            if (!base.equals(primaryBase))
+                                MainActivity.this.setServerUrl(base);
+                        }
+                        return buildProxyResponse(conn, code);
+                    } catch (UnknownHostException e) {
+                        // No DNS answer: offline, or the host is gone. Retrying won't help.
+                        if (conn != null)
+                            conn.disconnect();
+                        break;
+                    } catch (Exception e) {
+                        if (conn != null)
+                            conn.disconnect();
+                        Log.w(TAG, "Server request failed (" + base + ", try " + (attempt + 1) + "): " + e.getMessage());
+                        // A timeout already waited the full budget; don't double it.
+                        if (quick || e instanceof SocketTimeoutException)
+                            break;
+                        if (attempt + 1 < attempts)
+                            sleepQuietly(1000);
+                    }
+                }
+            }
+            if (!quick) {
+                MainActivity.this.markServerReachable(false);
+                MainActivity.this.startServerDiscovery(false);
+            }
+            return null;
+        }
+
+        private WebResourceResponse buildProxyResponse(HttpURLConnection conn, int code) throws IOException {
+            String mime = conn.getContentType();
+            if (mime == null || mime.isEmpty())
+                mime = "application/json";
+            InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            if (is == null)
+                is = new ByteArrayInputStream(new byte[0]);
+
+            Map<String, String> resHeaders = new HashMap<>();
+            resHeaders.put("Access-Control-Allow-Origin", "*");
+            resHeaders.put("Access-Control-Allow-Methods", "GET, POST, OPTIONS, PUT, DELETE");
+            resHeaders.put("Access-Control-Allow-Headers", "*");
+
+            String encoding = "UTF-8";
+            if (mime.startsWith("image/") || mime.startsWith("audio/") || mime.startsWith("video/")) {
+                encoding = null;
+            }
+            // WebResourceResponse needs a non-empty reason phrase.
+            String reason = conn.getResponseMessage();
+            if (reason == null || reason.trim().isEmpty())
+                reason = code < 400 ? "OK" : "Error";
+            return new WebResourceResponse(mime.split(";")[0].trim(), encoding, code, reason, resHeaders, is);
+        }
+
+        private void sleepQuietly(long ms) {
+            try {
+                Thread.sleep(ms);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
         }
 

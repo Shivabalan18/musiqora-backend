@@ -14728,13 +14728,20 @@ class SpotifyApp {
       try { this.jamState.ws.close(); } catch(e){}
     }
     const host = this.getJamServerHost();
-    const isSsl = window.location.protocol === 'https:' && window.location.hostname !== 'appassets.androidplatform.net';
+    // Use wss:// whenever the server is HTTPS (the cloud server only accepts secure sockets).
+    // Inside the Android app the page itself is https://appassets..., which says nothing
+    // about the server, so look at the server URL.
+    const base = this.getServerBaseUrl() || '';
+    const isSsl = base
+      ? base.startsWith('https://')
+      : window.location.protocol === 'https:' && window.location.hostname !== 'appassets.androidplatform.net';
     const proto = isSsl ? 'wss:' : 'ws:';
     const wsUrl = `${proto}//${host}/ws/jam/${code}/${clientId}?token=${encodeURIComponent(this.jamState.memberToken || '')}`;
 
     try {
       const ws = new WebSocket(wsUrl);
       this.jamState.ws = ws;
+      ws.onopen = () => { this.jamState.reconnectAttempts = 0; };
 
       ws.onmessage = (event) => {
         try {
@@ -14744,7 +14751,26 @@ class SpotifyApp {
       };
 
       ws.onclose = () => {
+        if (this.jamState.ws !== ws) return; // replaced on purpose
         this.jamState.ws = null;
+        // Still in the session (not ended or left): reconnect with backoff, waiting for
+        // the network to come back if the phone is offline.
+        if (!this.jamState.roomCode || !(this.jamState.isHost || this.jamState.isGuest)) return;
+        const attempts = (this.jamState.reconnectAttempts || 0) + 1;
+        this.jamState.reconnectAttempts = attempts;
+        if (attempts > 20) {
+          this.showToast('Lost connection to the Jam. Please rejoin.');
+          return;
+        }
+        const retry = () => {
+          if (this.jamState.roomCode === code && !this.jamState.ws) this.connectJamWebSocket(code, clientId);
+        };
+        if (!navigator.onLine) {
+          window.addEventListener('online', retry, { once: true });
+        } else {
+          clearTimeout(this.jamState.reconnectTimer);
+          this.jamState.reconnectTimer = setTimeout(retry, Math.min(1000 * attempts, 10000));
+        }
       };
     } catch (e) {
       console.warn('WebSocket connect error:', e);
@@ -15030,6 +15056,41 @@ window.onServerUrlDiscovered = function(url) {
     appRef.showToast(`Connected to server: ${clean}`);
     if (typeof appRef.fetchAndShowNetworkInfo === 'function') {
       appRef.fetchAndShowNetworkInfo();
+    }
+  }
+};
+
+// Server connection status from the Android app (MainActivity.notifyServerStatus):
+//   'waking'      the cloud server is starting up (free plan sleeps when idle; up to ~1 min)
+//   'online'      the server answers
+//   'unreachable' the server could not be reached
+window.musiqoraServerStatus = 'unknown';
+window.onServerStatus = function(status) {
+  const previous = window.musiqoraServerStatus;
+  if (status === previous) return;
+  window.musiqoraServerStatus = status;
+  document.body.classList.toggle('server-waking', status === 'waking');
+  document.body.classList.toggle('server-unreachable', status === 'unreachable');
+  const appRef = window.app || window.player;
+  if (!appRef || typeof appRef.showToast !== 'function') return;
+
+  if (status === 'waking') {
+    appRef.showToast('☁️ Connecting to the Musiqora server… after a break this can take up to a minute');
+  } else if (status === 'unreachable') {
+    // The browser's own 'offline' event already explains a lost connection.
+    if (navigator.onLine) {
+      appRef.showToast("⚠️ Can't reach the Musiqora server • Downloads still play • Retrying automatically");
+    }
+  } else if (status === 'online' && (previous === 'waking' || previous === 'unreachable')) {
+    appRef.showToast('✅ Connected to the Musiqora server');
+    // Reload home rows that may have failed while the server was asleep.
+    try {
+      if (!appRef.onlineFeaturedPlaylists || appRef.onlineFeaturedPlaylists.length === 0) {
+        appRef.loadOnlineFeatured?.('tamil,hindi,english,telugu');
+      }
+      appRef.loadHomeRecommendations?.();
+    } catch (e) {
+      console.warn('Home refresh after reconnect failed', e);
     }
   }
 };

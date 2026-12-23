@@ -50,6 +50,31 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+class SelectiveGZipMiddleware:
+    """Gzip JSON/HTML responses (search and home data shrink ~5-10x on mobile data),
+    but never audio, video downloads or live progress streams: those are already
+    compressed or must reach the client chunk by chunk."""
+
+    SKIP_PREFIXES = ("/api/stream/", "/api/yt/stream/", "/api/playlist/import/stream",
+                     "/api/playlist/import/text/stream", "/ws/")
+    SKIP_SUFFIXES = (".apk", ".mp3", ".m4a", ".mp4", ".webm", ".png", ".jpg", ".jpeg", ".webp")
+
+    def __init__(self, app, minimum_size: int = 1024):
+        from starlette.middleware.gzip import GZipMiddleware
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=minimum_size)
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "") if scope.get("type") == "http" else ""
+        if not path or path.startswith(self.SKIP_PREFIXES) or path.lower().endswith(self.SKIP_SUFFIXES):
+            await self.app(scope, receive, send)
+        else:
+            await self.gzip(scope, receive, send)
+
+
+app.add_middleware(SelectiveGZipMiddleware, minimum_size=1024)
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 

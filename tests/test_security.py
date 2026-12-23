@@ -496,5 +496,28 @@ class SearchTests(IsolatedServerTestCase):
         self.assertEqual(len(ta_res["songs"]), 0)
 
 
+class CompressionTests(IsolatedServerTestCase):
+    def test_json_is_gzipped_for_clients_that_accept_it(self):
+        server.SEARCH_LRU_CACHE.clear()
+        payload = {"results": [{"id": str(i), "title": f"Song number {i}"} for i in range(200)]}
+        with patch.object(server, "fetch_json_safe", return_value=payload), \
+             patch.object(server, "format_saavn_song",
+                          side_effect=lambda i: {"id": "saavn_" + i["id"], "title": i["title"], "stream_url": "u"}):
+            res = self.client.get("/api/online/search", params={"q": "gzip probe", "n": 200},
+                                  headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.headers.get("content-encoding"), "gzip")
+        self.assertTrue(res.json())  # the test client unzips it again
+
+    def test_streaming_routes_are_never_gzipped(self):
+        res = self.client.get("/api/stream/nope/nope.mp3", headers={"Accept-Encoding": "gzip"})
+        self.assertNotEqual(res.headers.get("content-encoding"), "gzip")
+
+    def test_ping_still_works(self):
+        res = self.client.get("/api/ping", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("musiqora", res.text.lower())
+
+
 if __name__ == "__main__":
     unittest.main()
