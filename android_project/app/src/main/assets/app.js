@@ -22,6 +22,21 @@ class SpotifyApp {
     return escapeHtml(value);
   }
 
+  // Popular artists per language, for listeners who haven't picked favourites yet.
+  // Keep in sync with DEFAULT_ARTISTS_BY_LANGUAGE in server.py.
+  defaultArtistsForLanguage(language, count = 5) {
+    const map = {
+      tamil: ['Anirudh Ravichander', 'A.R. Rahman', 'Sid Sriram', 'Ilaiyaraaja', 'Yuvan Shankar Raja', 'Harris Jayaraj'],
+      hindi: ['Arijit Singh', 'Pritam', 'Shreya Ghoshal', 'Vishal-Shekhar', 'Jubin Nautiyal'],
+      telugu: ['Thaman S', 'Devi Sri Prasad', 'Sid Sriram', 'M.M. Keeravani', 'Anirudh Ravichander'],
+      malayalam: ['Sushin Shyam', 'Vineeth Sreenivasan', 'K.S. Chithra', 'Hesham Abdul Wahab'],
+      kannada: ['Arjun Janya', 'Vijay Prakash', 'Sanjith Hegde', 'V. Harikrishna'],
+      punjabi: ['Diljit Dosanjh', 'AP Dhillon', 'Karan Aujla', 'Shubh'],
+      english: ['Ed Sheeran', 'Taylor Swift', 'The Weeknd', 'Dua Lipa']
+    };
+    return (map[String(language || 'tamil').toLowerCase()] || map.tamil).slice(0, count);
+  }
+
   // ================= PERMANENT STORAGE LAYER =================
   storageGet(key, defaultVal = null) {
     let raw = null;
@@ -12981,7 +12996,7 @@ class SpotifyApp {
       const profile = this.tasteProfile || JSON.parse(localStorage.getItem('musiqora_taste_profile') || 'null');
       const artists = (profile && profile.artists && profile.artists.length > 0)
         ? profile.artists
-        : ((this.followedArtists && this.followedArtists.length > 0) ? this.followedArtists.map(a => a.name) : ['Anirudh Ravichander', 'A.R. Rahman', 'Sid Sriram', 'Ilaiyaraaja', 'Yuvan Shankar Raja']);
+        : ((this.followedArtists && this.followedArtists.length > 0) ? this.followedArtists.map(a => a.name) : []); // empty: server picks defaults for the language
       const lang = (profile && profile.languages && profile.languages[0]) || 'Tamil';
 
       const res = await fetch(`${this.getServerBaseUrl()}/api/online/smart-recommendations`, {
@@ -13047,7 +13062,7 @@ class SpotifyApp {
     const primaryLang = languages[0] || 'Tamil';
     const chosenArtists = (profile && profile.artists && profile.artists.length > 0)
       ? profile.artists
-      : ['Anirudh Ravichander', 'A.R. Rahman', 'Sid Sriram', 'Ilaiyaraaja', 'Yuvan Shankar Raja', 'Harris Jayaraj'];
+      : this.defaultArtistsForLanguage(primaryLang, 6);
 
     const mixConfigs = [
       {
@@ -13277,7 +13292,7 @@ class SpotifyApp {
     const primaryLang = languages[0] || 'Tamil';
     const chosenArtists = (profile && profile.artists && profile.artists.length > 0)
       ? profile.artists.slice(0, 3)
-      : ['Anirudh Ravichander', 'A.R. Rahman', 'Sid Sriram'];
+      : this.defaultArtistsForLanguage(primaryLang, 3);
 
     try {
       let recos = [];
@@ -13320,7 +13335,7 @@ class SpotifyApp {
           </div>
           <div class="recent-card-title">${escapeHtml(song.title)}</div>
           <div class="recent-card-artist">${escapeHtml(song.artist)}</div>
-          <div class="reco-reason-badge">${song.recommendation_reason || 'Curated for you'}</div>
+          <div class="reco-reason-badge">${escapeHtml(song.recommendation_reason || 'Curated for you')}</div>
         </div>
       `).join('');
 
@@ -13921,9 +13936,8 @@ class SpotifyApp {
 
     const languages = (profile.languages && profile.languages.length > 0) ? profile.languages : ['Tamil'];
     const moods = (profile.moods && profile.moods.length > 0) ? profile.moods : ['Vibe & Chill', 'Romance & Love', 'Sad & Emotional'];
-    const artists = (profile.artists && profile.artists.length > 0) ? profile.artists : ['Anirudh Ravichander', 'A.R. Rahman', 'Sid Sriram'];
-
     const primaryLang = languages[0] || 'Tamil';
+    const artists = (profile.artists && profile.artists.length > 0) ? profile.artists : this.defaultArtistsForLanguage(primaryLang, 3);
 
     // 1. Render Favorite Artists shelf immediately
     if (tasteArtistsSection && tasteArtistsRow) {

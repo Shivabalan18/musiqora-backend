@@ -2019,6 +2019,64 @@ def _normalize_reco_title(title: str) -> str:
     t = re.sub(r'\s*-\s*(tamil|telugu|hindi|malayalam|kannada|english|audio|lyric|video).*$', '', t)
     return re.sub(r'\s+', ' ', t).strip()
 
+# Used when a listener hasn't picked favourite artists yet, so a new Hindi user
+# doesn't get a Tamil mix. Languages not listed fall back to language-only searches.
+DEFAULT_ARTISTS_BY_LANGUAGE = {
+    "tamil": ["Anirudh Ravichander", "A.R. Rahman", "Sid Sriram", "Ilaiyaraaja", "Yuvan Shankar Raja"],
+    "hindi": ["Arijit Singh", "Pritam", "Shreya Ghoshal", "Vishal-Shekhar", "Jubin Nautiyal"],
+    "telugu": ["Thaman S", "Devi Sri Prasad", "Sid Sriram", "M.M. Keeravani", "Anirudh Ravichander"],
+    "malayalam": ["Sushin Shyam", "Vineeth Sreenivasan", "K.S. Chithra", "Hesham Abdul Wahab"],
+    "kannada": ["Arjun Janya", "Vijay Prakash", "Sanjith Hegde", "V. Harikrishna"],
+    "punjabi": ["Diljit Dosanjh", "AP Dhillon", "Karan Aujla", "Shubh"],
+    "english": ["Ed Sheeran", "Taylor Swift", "The Weeknd", "Dua Lipa"],
+}
+
+def default_artists_for(language: str) -> List[str]:
+    return list(DEFAULT_ARTISTS_BY_LANGUAGE.get((language or "").strip().lower(), []))
+
+def parse_language_list(value: Any) -> List[str]:
+    """Accepts ['Tamil', 'Hindi'] or 'tamil,hindi'; returns lowercase names, order kept."""
+    items = value if isinstance(value, list) else str(value or "").split(",")
+    out = []
+    for item in items:
+        name = str(item or "").strip().lower()
+        if name and name not in out:
+            out.append(name)
+    return out
+
+def prefer_languages(songs: List[dict], languages: List[str], min_keep: int) -> List[dict]:
+    """Keeps only songs in the listener's languages when at least min_keep match;
+    otherwise puts matching songs first and keeps the rest as filler."""
+    wanted = {l.lower() for l in languages if l}
+    if not wanted:
+        return songs
+    matched = [x for x in songs if (x.get("language") or "").lower() in wanted]
+    if len(matched) >= min_keep:
+        return matched
+    return matched + [x for x in songs if (x.get("language") or "").lower() not in wanted]
+
+def dedupe_song_versions(songs: List[dict]) -> List[dict]:
+    """Drops repeats: same ID, or the same title sharing any artist with one already kept
+    (e.g. 'Tu Mil Jaaye' vs 'Tu Mil Jaaye (Arabic Version)', or re-uploads that list
+    the same artists in a different order)."""
+    seen_ids = set()
+    artists_by_title: Dict[str, List[set]] = {}
+    out = []
+    for x in songs:
+        sid = x.get("id")
+        if sid and sid in seen_ids:
+            continue
+        title_key = _normalize_reco_title(x.get("title", ""))
+        artists = {a.strip().lower() for a in (x.get("artist") or "").split(",") if a.strip()}
+        previous = artists_by_title.setdefault(title_key, [])
+        if title_key and any(artists & other or (not artists and not other) for other in previous):
+            continue
+        previous.append(artists)
+        if sid:
+            seen_ids.add(sid)
+        out.append(x)
+    return out
+
 def _resolve_raw_saavn_id(song_id: str, title: str = "", artist: str = "", pref_lang: str = "") -> str:
     """Strips saavn_ prefix and resolves non-Saavn IDs with language awareness."""
     raw = (song_id or "").strip()
@@ -2180,8 +2238,8 @@ async def api_smart_recommendations(request: Request):
                 blocked_artists = body.get("blocked_artists") or []
                 context = body.get("context") or "general"
                 cluster = body.get("cluster") or ""
-                limit = int(body.get("limit") or 25)
-                language = body.get("language") or "tamil"
+                limit = _clamp_limit(body.get("limit"), 25, 100)
+                language = (parse_language_list(body.get("preferred_languages")) or parse_language_list(body.get("language")) or ["tamil"])[0]
         except Exception:
             pass
     else:
@@ -2196,8 +2254,8 @@ async def api_smart_recommendations(request: Request):
             blocked_artists = [b.strip() for b in q_blocked.split(",") if b.strip()]
         context = request.query_params.get("context", "general")
         cluster = request.query_params.get("cluster", "")
-        limit = int(request.query_params.get("limit", 25))
-        language = request.query_params.get("language", "tamil")
+        limit = _clamp_limit(request.query_params.get("limit"), 25, 100)
+        language = (parse_language_list(request.query_params.get("language")) or ["tamil"])[0]
 
     # Merge the logged-in user's JSON preference profile into every recommendation request.
     user = get_current_user_from_request(request)
@@ -2232,9 +2290,11 @@ async def api_smart_recommendations(request: Request):
         except Exception as e:
             logger.warning(f"Could not apply user preferences: {e}")
 
+    target_lang = (language or "tamil").split(",")[0].strip().lower()
+    if not favorite_artists and not seed_ids:
+        favorite_artists = default_artists_for(target_lang)
     blocked_set = {b.lower().strip() for b in blocked_artists if b.strip()}
     fav_set = {f.lower().strip() for f in favorite_artists if f.strip()}
-    target_lang = (language or "tamil").split(",")[0].strip().lower()
 
     # Cache key includes seeds & titles; shorter 10m TTL keeps recommendations responsive to skips
     fav_k = ",".join(sorted(favorite_artists[:5]))
@@ -2326,6 +2386,24 @@ async def api_smart_recommendations(request: Request):
                     candidate_pool.append(cr)
         except Exception:
             pass
+
+    # Stay in the listener's language when there are enough songs in it (a Telugu dub
+    # as the seed otherwise fills a Tamil listener's mix with Telugu songs).
+    min_in_lang = min(limit, 10)
+    in_lang = sum(1 for x in candidate_pool if (x.get("language") or "").lower() == target_lang)
+    if target_lang and in_lang < min_in_lang:
+        try:
+            for fb in online_search(q=f"Top Trending {lang_name} Hits", n=20):
+                fid = fb.get("id")
+                norm_t = _normalize_reco_title(fb.get("title", ""))
+                if fid and fid not in seen_ids and fb.get("stream_url") and (not norm_t or norm_t not in seen_titles):
+                    seen_ids.add(fid)
+                    if norm_t:
+                        seen_titles.add(norm_t)
+                    candidate_pool.append(fb)
+        except Exception as e:
+            logger.warning(f"Language top-up search failed: {e}")
+    candidate_pool = prefer_languages(candidate_pool, [target_lang], min_keep=min_in_lang)
 
     # Fallback backfill if candidate pool is still low
     if len(candidate_pool) < 10:
@@ -2444,7 +2522,9 @@ def online_search(q: str = "", n: int = 25, type: str = "songs"):
     cache_key = f"search_{type}_{n}_{query.lower()}"
     cached = SEARCH_LRU_CACHE.get(cache_key)
     if cached is not None:
-        return cached
+        # Hand out copies: callers (recommendations) add fields like
+        # recommendation_reason, which must not leak into the cache or other features.
+        return [dict(song) for song in cached]
 
     try:
         url = f"https://www.jiosaavn.com/api.php?__call=search.getResults&q={urllib.parse.quote(query)}&_format=json&api_version=4&ctx=android&n={n}&p=1"
@@ -2453,125 +2533,125 @@ def online_search(q: str = "", n: int = 25, type: str = "songs"):
         formatted = [format_saavn_song(item) for item in results]
         if formatted:
             SEARCH_LRU_CACHE.set(cache_key, formatted, ttl=7200)
-        return formatted
+        return [dict(song) for song in formatted]
     except Exception as e:
         print("Online search error:", e)
         return []
 
-@app.api_route("/api/online/discover-weekly", methods=["GET", "POST"])
-async def api_discover_weekly(request: Request):
-    """
-    Generates a personalized 30-track Discover Weekly mixtape.
-    - Explores adjacent artists and fresh hits.
-    - Excludes songs user has already played or blacklisted.
-    - Anti-monopoly: max 2 songs per artist.
-    """
-    favorite_artists = []
-    blocked_artists = []
-    played_ids = []
-    language = "tamil"
-
+async def _read_mix_request(request: Request) -> Dict[str, Any]:
+    """Shared request parsing for Discover Weekly and Release Radar (POST body or GET query)."""
     if request.method == "POST":
         try:
             body = await request.json()
-            if isinstance(body, dict):
-                favorite_artists = body.get("favorite_artists") or []
-                blocked_artists = body.get("blocked_artists") or []
-                played_ids = body.get("played_song_ids") or body.get("played_ids") or []
-                pref_langs = body.get("preferred_languages")
-                if pref_langs and isinstance(pref_langs, list) and len(pref_langs) > 0:
-                    language = pref_langs[0]
-                else:
-                    language = body.get("language") or "tamil"
         except Exception:
-            pass
-    else:
-        q_favs = request.query_params.get("favorite_artists", "")
-        if q_favs:
-            favorite_artists = [a.strip() for a in q_favs.split(",") if a.strip()]
-        q_blocked = request.query_params.get("blocked_artists", "")
-        if q_blocked:
-            blocked_artists = [b.strip() for b in q_blocked.split(",") if b.strip()]
-        q_played = request.query_params.get("played_ids", "") or request.query_params.get("played_song_ids", "")
-        if q_played:
-            played_ids = [p.strip() for p in q_played.split(",") if p.strip()]
-        language = request.query_params.get("language", "tamil")
+            body = {}
+        body = body if isinstance(body, dict) else {}
+        languages = parse_language_list(body.get("preferred_languages")) or parse_language_list(body.get("language"))
+        return {
+            "favorite_artists": [str(a).strip() for a in (body.get("favorite_artists") or []) if str(a).strip()],
+            "blocked_artists": [str(b).strip() for b in (body.get("blocked_artists") or []) if str(b).strip()],
+            "played_ids": [str(x) for x in (body.get("played_song_ids") or body.get("played_ids") or [])],
+            "languages": languages or ["tamil"],
+            "limit": body.get("limit"),
+        }
+    q = request.query_params
+    split = lambda v: [x.strip() for x in (v or "").split(",") if x.strip()]
+    return {
+        "favorite_artists": split(q.get("favorite_artists")),
+        "blocked_artists": split(q.get("blocked_artists")),
+        "played_ids": split(q.get("played_ids") or q.get("played_song_ids")),
+        "languages": parse_language_list(q.get("language")) or ["tamil"],
+        "limit": q.get("limit"),
+    }
 
-    if not favorite_artists:
-        favorite_artists = ["Anirudh Ravichander", "A.R. Rahman", "Sid Sriram", "Ilaiyaraaja", "Yuvan Shankar Raja"]
+def _clamp_limit(value: Any, default: int, maximum: int = 50) -> int:
+    try:
+        return max(1, min(int(value), maximum))
+    except (TypeError, ValueError):
+        return default
 
-    lang_title = (language or "tamil").split(",")[0].strip().title() or "Tamil"
-    blocked_set = {b.lower().strip() for b in blocked_artists if b.strip()}
-    played_set = set(played_ids)
+def _not_blocked(song: dict, blocked_set: set) -> bool:
+    artist_raw = (song.get("artist") or "").lower()
+    return not any(b in artist_raw for b in blocked_set if len(b) >= 3)
 
-    # Check in-memory recommendation LRU cache
-    played_hash = hashlib.md5(",".join(sorted(played_ids)).encode()).hexdigest()[:10]
-    dw_cache_key = f"dw_{language}_{','.join(sorted(favorite_artists[:5]))}_{','.join(sorted(blocked_artists))}_{played_hash}"
+def _gather_searches(queries: List[str], per_query: int, exclude_ids: set, blocked_set: set) -> List[dict]:
+    """Runs searches in parallel and returns playable, unblocked songs, in query order."""
+    pool, seen = [], set(exclude_ids)
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [executor.submit(online_search, q, per_query) for q in queries]
+        for f in futures:
+            try:
+                for song in f.result() or []:
+                    sid = song.get("id")
+                    if sid and sid not in seen and song.get("stream_url") and _not_blocked(song, blocked_set):
+                        seen.add(sid)
+                        pool.append(song)
+            except Exception as e:
+                logger.warning(f"Mix search failed: {e}")
+    return pool
+
+@app.api_route("/api/online/discover-weekly", methods=["GET", "POST"])
+async def api_discover_weekly(request: Request):
+    """
+    Personalized Discover Weekly mix (up to 30 tracks by default).
+    - Songs from favourite artists and fresh picks in the listener's languages.
+    - Excludes songs already played and blocked artists; at most 2 songs per artist.
+    - The order is fixed for the calendar week, so it really changes on Mondays.
+    """
+    req = await _read_mix_request(request)
+    languages = req["languages"]
+    language = languages[0]
+    lang_title = language.title()
+    limit = _clamp_limit(req["limit"], 30)
+    favorite_artists = req["favorite_artists"] or default_artists_for(language)
+    blocked_set = {b.lower() for b in req["blocked_artists"]}
+    played_set = set(req["played_ids"])
+
+    iso_year, iso_week, _ = datetime.now().isocalendar()
+    week_key = f"{iso_year}-W{iso_week:02d}"
+    played_hash = hashlib.md5(",".join(sorted(played_set)).encode()).hexdigest()[:10]
+    fav_key = ",".join(sorted(favorite_artists[:5]))
+    dw_cache_key = f"dw_{week_key}_{','.join(languages)}_{limit}_{fav_key}_{','.join(sorted(blocked_set))}_{played_hash}"
     cached_dw = RECO_LRU_CACHE.get(dw_cache_key)
     if cached_dw is not None:
         return cached_dw
 
-    # Adjacent discovery queries
-    discovery_queries = [
+    queries = [
         f"{lang_title} Indie Discoveries",
         f"Fresh {lang_title} Melodies",
-        f"Trending Underground {lang_title}",
-        f"{lang_title} Acoustic Gems"
+        f"{lang_title} Acoustic Gems",
+        f"{lang_title} Romantic Hits",
+        f"{lang_title} Hit Songs",
     ]
-    for fa in favorite_artists[:3]:
-        discovery_queries.append(f"{fa} similar artists hits")
+    queries += [f"{fa} {lang_title} songs" for fa in favorite_artists[:5]]
+    candidate_pool = _gather_searches(queries, 15, played_set, blocked_set)
+    if len(candidate_pool) < limit:
+        candidate_pool += _gather_searches([f"{lang_title} Trending New Songs"], 20,
+                                           played_set | {c["id"] for c in candidate_pool}, blocked_set)
 
-    candidate_pool = []
-    seen_ids = set(played_set)
+    candidate_pool = dedupe_song_versions(candidate_pool)
+    candidate_pool = prefer_languages(candidate_pool, languages, min_keep=min(limit, 15))
 
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        futures = [executor.submit(online_search, q, 12) for q in discovery_queries]
-        for f in futures:
-            try:
-                results = f.result() or []
-                for s in results:
-                    sid = s.get("id")
-                    if sid and sid not in seen_ids and s.get("stream_url"):
-                        artist_raw = (s.get("artist") or "").lower()
-                        if not any(b in artist_raw for b in blocked_set if len(b) >= 3):
-                            seen_ids.add(sid)
-                            candidate_pool.append(s)
-            except Exception:
-                pass
-
-    # Backfill with fresh trending hits if pool is small
-    if len(candidate_pool) < 20:
-        try:
-            trending = online_search(q=f"{lang_title} Trending New Songs", n=15)
-            for s in trending:
-                sid = s.get("id")
-                if sid and sid not in seen_ids and s.get("stream_url"):
-                    artist_raw = (s.get("artist") or "").lower()
-                    if not any(b in artist_raw for b in blocked_set if len(b) >= 3):
-                        seen_ids.add(sid)
-                        candidate_pool.append(s)
-        except Exception:
-            pass
-
-    # Random shuffle exploration and cap 2 per artist
+    # Same shuffle all week for the same listener; a new week gives a new mix.
     import random
-    random.shuffle(candidate_pool)
+    candidate_pool.sort(key=lambda x: x.get("id") or "")
+    random.Random(f"{week_key}|{fav_key}|{language}").shuffle(candidate_pool)
 
-    final_tracks = []
-    artist_counts = {}
-    for s in candidate_pool:
-        primary_artist = (s.get("artist") or "").lower().split(",")[0].strip()
+    final_tracks, artist_counts = [], {}
+    for song in candidate_pool:
+        primary_artist = (song.get("artist") or "").lower().split(",")[0].strip()
         if artist_counts.get(primary_artist, 0) < 2:
             artist_counts[primary_artist] = artist_counts.get(primary_artist, 0) + 1
-            s["recommendation_reason"] = "Deep cut discovery for your taste"
-            final_tracks.append(s)
-        if len(final_tracks) >= 30:
+            song["recommendation_reason"] = "Deep cut discovery for your taste"
+            final_tracks.append(song)
+        if len(final_tracks) >= limit:
             break
 
     dw_payload = {
         "title": "Discover Weekly",
         "subtitle": "Your weekly mixtape of fresh music. Updated every Monday.",
         "cover_url": "https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=500&auto=format&fit=crop&q=80",
+        "week": week_key,
         "count": len(final_tracks),
         "tracks": final_tracks
     }
@@ -2581,74 +2661,44 @@ async def api_discover_weekly(request: Request):
 @app.api_route("/api/online/release-radar", methods=["GET", "POST"])
 async def api_release_radar(request: Request):
     """
-    Release Radar: Latest singles, EPs and brand new tracks from favorite and followed artists.
+    Release Radar: recent singles and new tracks from favourite artists, in the listener's languages.
     """
-    favorite_artists = []
-    blocked_artists = []
-    language = "tamil"
+    req = await _read_mix_request(request)
+    languages = req["languages"]
+    language = languages[0]
+    lang_title = language.title()
+    limit = _clamp_limit(req["limit"], 25)
+    favorite_artists = req["favorite_artists"] or default_artists_for(language)
+    blocked_set = {b.lower() for b in req["blocked_artists"]}
+    year = datetime.now().year
 
-    if request.method == "POST":
-        try:
-            body = await request.json()
-            if isinstance(body, dict):
-                favorite_artists = body.get("favorite_artists") or []
-                blocked_artists = body.get("blocked_artists") or []
-                pref_langs = body.get("preferred_languages")
-                if pref_langs and isinstance(pref_langs, list) and len(pref_langs) > 0:
-                    language = pref_langs[0]
-                else:
-                    language = body.get("language") or "tamil"
-        except Exception:
-            pass
-    else:
-        q_favs = request.query_params.get("favorite_artists", "")
-        if q_favs:
-            favorite_artists = [a.strip() for a in q_favs.split(",") if a.strip()]
-        q_blocked = request.query_params.get("blocked_artists", "")
-        if q_blocked:
-            blocked_artists = [b.strip() for b in q_blocked.split(",") if b.strip()]
-        language = request.query_params.get("language", "tamil")
-
-    if not favorite_artists:
-        favorite_artists = ["Anirudh Ravichander", "A.R. Rahman", "Sid Sriram", "Ilaiyaraaja", "Yuvan Shankar Raja"]
-
-    lang_title = (language or "tamil").split(",")[0].strip().title() or "Tamil"
-    blocked_set = {b.lower().strip() for b in blocked_artists if b.strip()}
-
-    # Check in-memory recommendation LRU cache
-    rr_cache_key = f"rr_{language}_{','.join(sorted(favorite_artists[:5]))}_{','.join(sorted(blocked_artists))}"
+    rr_cache_key = f"rr_{year}_{','.join(languages)}_{limit}_{','.join(sorted(favorite_artists[:5]))}_{','.join(sorted(blocked_set))}"
     cached_rr = RECO_LRU_CACHE.get(rr_cache_key)
     if cached_rr is not None:
         return cached_rr
 
-    radar_queries = [
-        f"Latest {lang_title} Hits 2026",
-        f"New {lang_title} Singles 2026"
-    ]
+    queries = [f"Latest {lang_title} Hits {year}", f"New {lang_title} Singles {year}"]
     for fa in favorite_artists[:4]:
-        radar_queries.append(f"{fa} latest single 2026")
-        radar_queries.append(f"{fa} new song")
+        queries += [f"{fa} latest single {year}", f"{fa} new song"]
+    candidate_pool = _gather_searches(queries, 10, set(), blocked_set)
 
-    candidate_pool = []
-    seen_ids = set()
+    # Searching for the year also matches songs that are *titled* e.g. "2026".
+    candidate_pool = [x for x in candidate_pool if not re.fullmatch(r"\d{4}", _normalize_reco_title(x.get("title", "")))]
+    candidate_pool = dedupe_song_versions(candidate_pool)
+    candidate_pool = prefer_languages(candidate_pool, languages, min_keep=min(limit, 10))
 
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        futures = [executor.submit(online_search, q, 10) for q in radar_queries]
-        for f in futures:
-            try:
-                results = f.result() or []
-                for s in results:
-                    sid = s.get("id")
-                    if sid and sid not in seen_ids and s.get("stream_url"):
-                        artist_raw = (s.get("artist") or "").lower()
-                        if not any(b in artist_raw for b in blocked_set if len(b) >= 3):
-                            seen_ids.add(sid)
-                            s["recommendation_reason"] = f"New release by {s.get('artist', '').split(',')[0]}"
-                            candidate_pool.append(s)
-            except Exception:
-                pass
+    def _year_of(song: dict) -> int:
+        try:
+            return int(str(song.get("year") or "0")[:4])
+        except ValueError:
+            return 0
+    # Newer releases first; Python's sort is stable, so search relevance breaks ties.
+    candidate_pool.sort(key=lambda x: 0 if _year_of(x) >= year - 1 else 1)
 
-    final_tracks = candidate_pool[:25]
+    final_tracks = candidate_pool[:limit]
+    for song in final_tracks:
+        song["recommendation_reason"] = f"New release by {song.get('artist', '').split(',')[0]}"
+
     rr_payload = {
         "title": "Release Radar",
         "subtitle": "Catch all the latest music from artists you follow. Updated every Friday.",

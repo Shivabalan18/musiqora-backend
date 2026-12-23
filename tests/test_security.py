@@ -312,5 +312,97 @@ class StorageTests(IsolatedServerTestCase):
         self.assertIn("to_char", server.db.translate_sql("UPDATE t SET u = CURRENT_TIMESTAMP"))
 
 
+
+class RecommendationTests(IsolatedServerTestCase):
+    """Recommendation mixes, with JioSaavn search replaced by a fake catalog."""
+
+    def song(self, sid, title, artist, lang, year="2026"):
+        return {"id": f"saavn_{sid}", "title": title, "artist": artist, "language": lang,
+                "year": year, "stream_url": f"https://x/{sid}.mp4"}
+
+    def fake_search(self, catalog):
+        def search(q="", n=25, type="songs"):
+            ql = q.lower()
+            return [dict(x) for x in catalog if any(w in ql for w in (x["language"], x["artist"].lower().split(",")[0]))][:n]
+        return search
+
+    def setUp(self):
+        super().setUp()
+        server.RECO_LRU_CACHE.clear()
+        server.SEARCH_LRU_CACHE.clear()
+
+    def test_new_hindi_user_gets_hindi_discover_weekly(self):
+        catalog = [self.song(f"ta{i}", f"Tamil Song {i}", "Anirudh Ravichander", "tamil") for i in range(20)]
+        catalog += [self.song(f"hi{i}", f"Hindi Song {i}", f"Hindi Artist {i % 7}", "hindi") for i in range(20)]
+        with patch.object(server, "online_search", side_effect=self.fake_search(catalog)):
+            res = self.client.post("/api/online/discover-weekly", json={"favorite_artists": [], "preferred_languages": ["Hindi"]})
+        tracks = res.json()["tracks"]
+        self.assertTrue(tracks)
+        self.assertTrue(all(t["language"] == "hindi" for t in tracks), [t["language"] for t in tracks])
+
+    def test_discover_weekly_excludes_played_and_limits_artists(self):
+        catalog = [self.song(f"hi{i}", f"Song {i}", "Same Artist", "hindi") for i in range(10)]
+        catalog += [self.song(f"o{i}", f"Other {i}", f"Artist {i}", "hindi") for i in range(10)]
+        with patch.object(server, "online_search", side_effect=self.fake_search(catalog)):
+            res = self.client.post("/api/online/discover-weekly", json={
+                "favorite_artists": ["Same Artist"], "preferred_languages": ["Hindi"], "played_song_ids": ["saavn_o1"]})
+        tracks = res.json()["tracks"]
+        self.assertNotIn("saavn_o1", [t["id"] for t in tracks])
+        self.assertLessEqual(sum(t["artist"] == "Same Artist" for t in tracks), 2)
+
+    def test_discover_weekly_is_stable_within_a_week(self):
+        catalog = [self.song(f"hi{i}", f"Song {i}", f"Artist {i}", "hindi") for i in range(30)]
+        body = {"favorite_artists": ["Artist 1"], "preferred_languages": ["Hindi"]}
+        with patch.object(server, "online_search", side_effect=self.fake_search(catalog)):
+            first = [t["id"] for t in self.client.post("/api/online/discover-weekly", json=body).json()["tracks"]]
+            server.RECO_LRU_CACHE.clear()
+            second = [t["id"] for t in self.client.post("/api/online/discover-weekly", json=body).json()["tracks"]]
+        self.assertEqual(first, second)
+
+    def test_release_radar_dedupes_versions_and_skips_year_titles(self):
+        year = str(server.datetime.now().year)
+        catalog = [
+            self.song("a", "Tu Mil Jaaye", "Sachin-Jigar, Arijit Singh", "hindi"),
+            self.song("b", "Tu Mil Jaaye (Arabic Version)", "Sachin-Jigar, Jamila", "hindi"),
+            self.song("c", "Tu Mil Jaaye", "Arijit Singh, Sachin-Jigar", "hindi"),
+            self.song("d", year, "Sachin-Jigar", "hindi"),
+            self.song("e", "Different Song", "Sachin-Jigar", "hindi"),
+        ]
+        with patch.object(server, "online_search", side_effect=self.fake_search(catalog)):
+            res = self.client.post("/api/online/release-radar", json={"favorite_artists": ["Sachin-Jigar"], "preferred_languages": ["Hindi"]})
+        titles = [t["title"] for t in res.json()["tracks"]]
+        self.assertEqual(sorted(titles), ["Different Song", "Tu Mil Jaaye"])
+
+    def test_release_radar_queries_use_current_year(self):
+        seen = []
+        def search(q="", n=25, type="songs"):
+            seen.append(q)
+            return []
+        with patch.object(server, "online_search", side_effect=search):
+            self.client.post("/api/online/release-radar", json={"preferred_languages": ["Tamil"]})
+        self.assertTrue(any(str(server.datetime.now().year) in q for q in seen))
+
+    def test_prefer_languages_only_drops_when_enough_match(self):
+        songs = [{"language": "tamil"}] * 3 + [{"language": "telugu"}] * 5
+        self.assertEqual(len(server.prefer_languages(songs, ["tamil"], min_keep=3)), 3)
+        mixed = server.prefer_languages(songs, ["tamil"], min_keep=5)
+        self.assertEqual(len(mixed), 8)
+        self.assertEqual(mixed[0]["language"], "tamil")
+
+    def test_search_cache_is_not_modified_by_recommendations(self):
+        payload = {"results": [{"id": "x1", "title": "Song", "more_info": {}}]}
+        with patch.object(server, "fetch_json_safe", return_value=payload), \
+             patch.object(server, "format_saavn_song", side_effect=lambda i: {"id": "saavn_" + i["id"], "title": i["title"], "stream_url": "u"}):
+            first = server.online_search("cache probe")
+            first[0]["recommendation_reason"] = "New release by Someone"
+            again = server.online_search("cache probe")
+        self.assertNotIn("recommendation_reason", again[0])
+
+    def test_defaults_follow_language(self):
+        self.assertIn("Arijit Singh", server.default_artists_for("Hindi"))
+        self.assertNotIn("Anirudh Ravichander", server.default_artists_for("hindi"))
+        self.assertEqual(server.default_artists_for("klingon"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
