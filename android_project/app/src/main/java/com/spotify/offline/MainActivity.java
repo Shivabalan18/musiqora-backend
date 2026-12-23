@@ -570,7 +570,7 @@ public class MainActivity extends AppCompatActivity {
         // (see onPermissionRequest), not on launch.
 
         // Clear stale WebView cache across APK updates and load the Spotify Liquid UI
-        webView.clearCache(true);
+        clearWebCacheAfterUpdate();
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html");
 
         // Proactively discover server on local network / Wi-Fi if IP has changed
@@ -680,6 +680,25 @@ public class MainActivity extends AppCompatActivity {
             } else {
                 pending.deny();
             }
+        }
+    }
+
+    /**
+     * Clears the WebView cache only when a new app version was installed, so the
+     * bundled page is fresh after an update while album covers stay cached between
+     * launches (clearing on every launch re-downloaded them each time).
+     */
+    private void clearWebCacheAfterUpdate() {
+        long installed;
+        try {
+            installed = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+        } catch (Exception e) {
+            installed = -1;
+        }
+        android.content.SharedPreferences prefs = getSharedPreferences("musiqora_prefs", Context.MODE_PRIVATE);
+        if (installed < 0 || prefs.getLong("web_cache_cleared_for", 0) != installed) {
+            webView.clearCache(true);
+            prefs.edit().putLong("web_cache_cleared_for", installed).apply();
         }
     }
 

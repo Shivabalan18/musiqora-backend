@@ -3794,6 +3794,12 @@ class SpotifyApp {
 
         // 2. Sync liked songs from cloud (respecting unliked tracks)
         if (Array.isArray(lib.liked_songs)) {
+          // Liked songs that only this phone knows about (e.g. after the server was
+          // reset) are uploaded again, so they can never be lost.
+          const cloudLiked = new Set(lib.liked_songs);
+          for (const id of this.likedSongs || []) {
+            if (!cloudLiked.has(id)) { needsPushToCloud = true; break; }
+          }
           for (const s of lib.liked_songs) {
             if (!this.unlikedSongIds?.has(s)) {
               this.likedSongs.add(s);
@@ -12526,6 +12532,10 @@ class SpotifyApp {
       if (next) {
         if (!next.stream_url && !this.downloadedTracksMap?.has(next.id)) {
           await this.resolveTrackAudio(next);
+        }
+        // Warm the server's lyrics cache too, so lyrics appear at once (lrclib can take 3 s+).
+        if (next.title) {
+          fetch(`/api/online/lyrics?track=${encodeURIComponent(next.title)}&artist=${encodeURIComponent(next.artist || '')}`).catch(() => { });
         }
         return;
       }

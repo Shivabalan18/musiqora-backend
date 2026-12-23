@@ -1,0 +1,31 @@
+# Keeps the free Render server from falling asleep, so the app never has to wait
+# 30-60 s for it to wake up. Render's free plan includes 750 hours a month,
+# enough for one service running all the time.
+#
+# GitHub may run scheduled jobs a few minutes late, and turns them off after 60
+# days without commits; an UptimeRobot monitor on /api/ping is the more reliable
+# partner for this. Set the SERVER_URL repository variable to use another address.
+name: Keep server awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping /api/ping
+        env:
+          SERVER_URL: ${{ vars.SERVER_URL || 'https://musiqora-backend.onrender.com' }}
+        run: |
+          for attempt in 1 2 3; do
+            if curl -fsS --max-time 60 "$SERVER_URL/api/ping"; then echo; exit 0; fi
+            sleep 20
+          done
+          echo "Server did not answer after 3 tries"
+          exit 1

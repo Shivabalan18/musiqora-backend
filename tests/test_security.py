@@ -614,5 +614,148 @@ class SongLinkAndCacheTests(IsolatedServerTestCase):
         self.assertNotIn("recommendation_reason", second["recommendations"][0])
 
 
+class PlaylistImportTests(IsolatedServerTestCase):
+    """Uses song data shaped like real JioSaavn results; no network."""
+
+    def saavn(self, title, artist, album, language="tamil", sid="1"):
+        return {"id": "saavn_" + sid, "title": title, "artist": artist, "album": album,
+                "language": language, "duration_seconds": 240, "stream_url": "https://x/s.mp4"}
+
+    def resolve(self, track, results, preferred_lang=""):
+        calls = []
+        def fake_search(q, n=5, type="songs"):
+            calls.append(q)
+            return results(q) if callable(results) else results
+        with patch.object(server, "online_search", side_effect=fake_search), \
+             patch.object(server, "search_youtube_music", return_value=[]) as yt, \
+             patch.object(server, "search_itunes", return_value=[]) as itunes, \
+             patch.object(server, "_infer_source_language_from_catalog", return_value=""):
+            song = server.resolve_track_to_song_safely(track, 1, preferred_lang)
+        return song, calls, yt.call_count + itunes.call_count
+
+    def test_youtube_titles_are_cleaned(self):
+        cases = {
+            "Senjitaley Video": "Senjitaley",
+            "Hey Mama Video Song": "Hey Mama",
+            "KannazhagaVideo": "Kannazhaga",
+            "Alladhe Siragiye Official Tamil Song Video": "Alladhe Siragiye",
+            "Why This Kolaveri Di | Official Video": "Why This Kolaveri Di",
+            "Video Killed the Radio Star": "Video Killed the Radio Star",
+            "Perfect": "Perfect",
+        }
+        for raw, expected in cases.items():
+            self.assertEqual(server.strip_video_title_noise(raw), expected, raw)
+        self.assertTrue(server.is_record_label_name("Think Music India"))
+        self.assertTrue(server.is_record_label_name("T-Series"))
+        self.assertFalse(server.is_record_label_name("Anirudh Ravichander"))
+
+    def test_movie_name_in_artist_field_matches(self):
+        hit = self.saavn("Thangamey", "Anirudh Ravichander", "Naanum Rowdy Dhaan")
+        song, _, _ = self.resolve({"title": "Thangamey", "artist": "Naanum Rowdy Dhaan"}, [hit])
+        self.assertTrue(song["matched"])
+        self.assertEqual(song["id"], "saavn_1")
+
+    def test_short_movie_name_and_video_suffix(self):
+        hit = self.saavn("Kannazhaga (The Kiss of Love)", "Dhanush, Anirudh Ravichander", "3")
+        song, _, _ = self.resolve({"title": "KannazhagaVideo", "artist": "3"}, [hit])
+        self.assertTrue(song["matched"])
+
+    def test_swapped_song_and_movie(self):
+        hit = self.saavn('Kadhal Kan Kattudhe (From "Kaaki Sattai")', "Anirudh Ravichander",
+                         "Kaaki Sattai (Original Motion Picture Soundtrack)")
+        results = lambda q: [hit] if q.lower().startswith("kadhal") else []
+        song, _, _ = self.resolve({"title": "Kaaki Sattai", "artist": "Kadhal Kan Kattudhe"}, results)
+        self.assertTrue(song["matched"])
+        self.assertEqual(song["original_title"], "Kaaki Sattai")
+
+    def test_wrong_artist_is_still_rejected(self):
+        hit = self.saavn("Thangamey", "Murugavel", "Paava Kadhaigal")
+        song, _, _ = self.resolve({"title": "Thangamey", "artist": "Naanum Rowdy Dhaan"}, [hit])
+        self.assertFalse(song["matched"])
+
+    def test_chosen_language_falls_back_to_original(self):
+        hit = self.saavn("Perfect", "Ed Sheeran", "Divide", language="english")
+        song, _, _ = self.resolve({"title": "Perfect", "artist": "Ed Sheeran"}, [hit], preferred_lang="tamil")
+        self.assertTrue(song["matched"])
+        self.assertTrue(song.get("language_fallback"))
+
+    def test_confident_jiosaavn_match_skips_slower_sources(self):
+        hit = self.saavn("Perfect", "Ed Sheeran", "Divide", language="english")
+        song, calls, slow_calls = self.resolve({"title": "Perfect", "artist": "Ed Sheeran"}, [hit])
+        self.assertTrue(song["matched"])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(slow_calls, 0)
+
+    def test_apple_music_album_page(self):
+        data = {"data": [{"intent": {}, "data": {
+            "canonicalURL": "https://music.apple.com/us/album/divide-deluxe/1193701079",
+            "seoData": {},
+            "sections": [
+                {"itemKind": "containerDetailHeaderLockup", "id": "album-detail-header-section - 1",
+                 "items": [{"title": "÷ (Deluxe)", "subtitleLinks": [{"title": "Ed Sheeran"}],
+                            "artwork": {"dictionary": {"url": "https://img/{w}x{h}.{f}"}}}]},
+                {"itemKind": "trackLockup", "id": "track-list - 1", "items": [
+                    {"title": "Eraser", "duration": 227000, "artwork": None, "subtitleLinks": None},
+                    {"title": "Castle on the Hill", "duration": 261154, "artwork": None},
+                ]},
+                {"itemKind": "squareLockup", "id": "other-versions", "items": [{"title": "÷"}]},
+                {"itemKind": "verticalVideoLockup", "id": "video", "items": [{"title": "Perfect (Video)"}]},
+            ]}}]}
+        parsed = server.parse_apple_music_server_data(data)
+        self.assertEqual(parsed["name"], "÷ (Deluxe)")
+        self.assertEqual([t["title"] for t in parsed["tracks"]], ["Eraser", "Castle on the Hill"])
+        self.assertEqual(parsed["tracks"][0]["artist"], "Ed Sheeran")
+        self.assertEqual(parsed["tracks"][0]["album"], "÷ (Deluxe)")
+        self.assertEqual(parsed["tracks"][1]["duration_ms"], 261154)
+        self.assertEqual(parsed["cover_url"], "https://img/300x300.jpg")
+
+    def test_dead_and_empty_links_give_clear_messages(self):
+        with patch.object(server, "parse_external_playlist", side_effect=OSError("HTTP Error 404")):
+            r = self.client.get("/api/playlist/import", params={"url": "https://music.apple.com/in/album/x/1"})
+        self.assertEqual(r.status_code, 400)
+        with patch.object(server, "parse_external_playlist", return_value={"platform": "Spotify", "tracks": []}):
+            r = self.client.get("/api/playlist/import", params={"url": "https://open.spotify.com/playlist/abc"})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("private", r.json()["detail"])
+
+
+class ResponseCacheTests(IsolatedServerTestCase):
+    def setUp(self):
+        super().setUp()
+        server.SEARCH_LRU_CACHE.clear()
+        server._LAST_GOOD_RESPONSES.clear()
+
+    def test_featured_is_cached(self):
+        good = [{"id": "1", "title": "Hot Hits"}]
+        with patch.object(server, "_fetch_online_featured", return_value=good) as fetch:
+            self.assertEqual(self.client.get("/api/online/featured?languages=tamil").json(), good)
+            self.assertEqual(self.client.get("/api/online/featured?languages=tamil").json(), good)
+        self.assertEqual(fetch.call_count, 1)
+
+    def test_last_good_copy_is_served_when_source_fails(self):
+        good = {"id": "9", "title": "Mix", "songs": [{"id": "saavn_a"}]}
+        with patch.object(server, "_fetch_online_playlist_detail", return_value=good):
+            self.client.get("/api/online/playlist/9")
+        server.SEARCH_LRU_CACHE.clear()  # cache expired
+        with patch.object(server, "_fetch_online_playlist_detail", return_value={"id": "9", "songs": []}):
+            again = self.client.get("/api/online/playlist/9").json()
+        self.assertEqual(again["songs"], [{"id": "saavn_a"}])
+
+    def test_failed_lyrics_are_not_cached(self):
+        empty = {"synced": False, "lines": []}
+        found = {"synced": True, "lines": [{"time": 1, "text": "hi"}]}
+        with patch.object(server, "_fetch_online_lyrics", side_effect=[empty, found]) as fetch:
+            self.assertEqual(self.client.get("/api/online/lyrics?track=A&artist=B").json(), empty)
+            self.assertEqual(self.client.get("/api/online/lyrics?track=A&artist=B").json(), found)
+            self.assertEqual(self.client.get("/api/online/lyrics?track=A&artist=B").json(), found)
+        self.assertEqual(fetch.call_count, 2)
+
+    def test_bad_playlist_id_is_rejected_without_fetching(self):
+        with patch.object(server, "_fetch_online_playlist_detail") as fetch:
+            r = self.client.get("/api/online/playlist/bad%20id%3B")
+        self.assertEqual(r.json()["songs"], [])
+        fetch.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

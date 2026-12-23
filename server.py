@@ -2968,8 +2968,38 @@ async def api_cache_clear(request: Request):
             cache.misses = 0
     return {"status": "ok", "message": "Server caches cleared"}
 
+# Last good responses, served when JioSaavn or lrclib is briefly unreachable so
+# the home screen and playlists never come back empty.
+_LAST_GOOD_RESPONSES: Dict[str, object] = {}
+_LAST_GOOD_MAX = 300
+
+
+def _cached_call(key: str, ttl: int, fetch, is_good):
+    """Serves from SEARCH_LRU_CACHE; on a miss calls fetch(). A good result is cached
+    and remembered; a bad one (empty/failed) falls back to the last good copy."""
+    cached = SEARCH_LRU_CACHE.get(key)
+    if cached is not None:
+        return copy.deepcopy(cached)
+    result = fetch()
+    if is_good(result):
+        SEARCH_LRU_CACHE.set(key, copy.deepcopy(result), ttl=ttl)
+        if len(_LAST_GOOD_RESPONSES) >= _LAST_GOOD_MAX and key not in _LAST_GOOD_RESPONSES:
+            _LAST_GOOD_RESPONSES.pop(next(iter(_LAST_GOOD_RESPONSES)))
+        _LAST_GOOD_RESPONSES[key] = copy.deepcopy(result)
+        return result
+    stale = _LAST_GOOD_RESPONSES.get(key)
+    return copy.deepcopy(stale) if stale is not None else result
+
+
 @app.get("/api/online/featured")
 def online_featured(languages: str = "tamil,hindi,english,telugu"):
+    """Trending playlists, cached for 30 minutes."""
+    languages = (languages or "").strip()[:120]
+    return _cached_call(f"featured_{languages.lower()}", 1800,
+                        lambda: _fetch_online_featured(languages), lambda r: bool(r))
+
+
+def _fetch_online_featured(languages: str = "tamil,hindi,english,telugu"):
     """Fetches trending playlists and top charts across Indian languages."""
     try:
         url = f"https://www.jiosaavn.com/api.php?__call=content.getFeaturedPlaylists&languages={urllib.parse.quote(languages)}&_format=json&api_version=4&ctx=android&n=20"
@@ -2993,6 +3023,14 @@ def online_featured(languages: str = "tamil,hindi,english,telugu"):
 
 @app.get("/api/online/playlist/{list_id}")
 def online_playlist_detail(list_id: str):
+    """Songs of an online playlist, cached for 30 minutes."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", list_id or ""):
+        return {"id": list_id, "title": "Playlist", "songs": []}
+    return _cached_call(f"playlist_{list_id}", 1800, lambda: _fetch_online_playlist_detail(list_id),
+                        lambda r: bool(r and r.get("songs")))
+
+
+def _fetch_online_playlist_detail(list_id: str):
     """Fetches all songs inside an online playlist with direct 320kbps streams."""
     try:
         url = f"https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid={list_id}&_format=json&api_version=4&ctx=android"
@@ -3016,6 +3054,15 @@ def online_playlist_detail(list_id: str):
 
 @app.get("/api/online/lyrics")
 def online_lyrics(track: str = "", artist: str = ""):
+    """Lyrics, cached for a day (they don't change)."""
+    if not track:
+        return {"synced": False, "lines": []}
+    key = f"lyrics_{track.strip().lower()[:150]}_{artist.strip().lower()[:100]}"
+    return _cached_call(key, 86400, lambda: _fetch_online_lyrics(track, artist),
+                        lambda r: bool(r and (r.get("lines") or r.get("plain") or r.get("lyrics"))))
+
+
+def _fetch_online_lyrics(track: str = "", artist: str = ""):
     """Fetches synchronized live karaoke lyrics from LRCLIB."""
     if not track:
         return {"synced": False, "lines": []}
@@ -3894,6 +3941,81 @@ def _fetch_spotify_via_api(entity_type: str, entity_id: str) -> Optional[dict]:
     return None
 
 
+def _apple_artwork_url(item: dict, size: int = 300) -> str:
+    art = ((item or {}).get("artwork") or {}).get("dictionary") or {}
+    url = art.get("url") or ""
+    return url.replace("{w}", str(size)).replace("{h}", str(size)).replace("{f}", "jpg") if url else ""
+
+
+def _apple_link_titles(links) -> list:
+    return [str(l.get("title")).strip() for l in (links or []) if isinstance(l, dict) and l.get("title")]
+
+
+def parse_apple_music_server_data(data: dict) -> dict:
+    """Reads an Apple Music album/playlist page's serialized-server-data.
+    Only the track list sections are used (not "other versions" or videos).
+    Album tracks carry no artist or artwork of their own, so those come from the header."""
+    page = ((data or {}).get("data") or [{}])[0].get("data") or {}
+    sections = page.get("sections") or []
+    name, header_artists, cover, desc = "", [], "", ""
+    for sec in sections:
+        if sec.get("itemKind") == "containerDetailHeaderLockup" and sec.get("items"):
+            hdr = sec["items"][0] or {}
+            name = (hdr.get("title") or "").strip()
+            header_artists = _apple_link_titles(hdr.get("subtitleLinks"))
+            cover = _apple_artwork_url(hdr)
+            break
+    is_album = "/album/" in (page.get("canonicalURL") or "") or any(
+        str(sec.get("id", "")).startswith("album-") for sec in sections)
+    tracks = []
+    for sec in sections:
+        if sec.get("itemKind") != "trackLockup":
+            continue
+        for it in sec.get("items") or []:
+            if not isinstance(it, dict) or not it.get("title"):
+                continue
+            artists = _apple_link_titles(it.get("subtitleLinks")) or header_artists
+            album_links = _apple_link_titles(it.get("tertiaryLinks") or it.get("tertiaryTitleLinks"))
+            album = album_links[0] if album_links else (name if is_album else "")
+            artist = ", ".join(artists)
+            title = str(it["title"]).strip()
+            entry = {
+                "title": title, "artist": artist, "album": album,
+                "cover_url": _apple_artwork_url(it) or cover,
+                "language": identify_language_evidence(title=title, artist=artist, album=album)["language"],
+            }
+            if isinstance(it.get("duration"), (int, float)) and it["duration"] > 0:
+                entry["duration_ms"] = int(it["duration"])
+            tracks.append(entry)
+    seo = page.get("seoData") or {}
+    if header_artists and name:
+        desc = f"{name} by {', '.join(header_artists)}"
+    return {
+        "name": name or seo.get("ogTitle") or "",
+        "description": desc or seo.get("description") or "",
+        "cover_url": cover,
+        "tracks": tracks,
+    }
+
+
+EMPTY_PLAYLIST_MESSAGE = ("No songs found at this link. The playlist may be private, empty or deleted; "
+                          "make it public and try again.")
+
+
+def parse_external_playlist_safely(url: str):
+    """parse_external_playlist, but a dead link, a 404 or a changed page returns None
+    (shown as "could not read this link") instead of a server error. A link that
+    was read but contains no songs returns {"empty": True}."""
+    try:
+        parsed = parse_external_playlist(url)
+    except Exception as exc:
+        logger.warning(f"Playlist link could not be read ({url[:120]}): {exc}")
+        return None
+    if parsed and not parsed.get("tracks") and not parsed.get("resolved_songs"):
+        return {"empty": True}
+    return parsed
+
+
 def parse_external_playlist(url: str):
     """Extracts metadata and tracklists with multi-tier resilience for Spotify (playlists, albums, singles, artist top tracks),
     Apple Music, JioSaavn, and YouTube Music (including dynamic mixes, RD playlists, albums, and single videos)."""
@@ -4120,32 +4242,13 @@ def parse_external_playlist(url: str):
         match = re.search(r'id="serialized-server-data"[^>]*>(.*?)</script>', html, re.DOTALL)
         if match:
             try:
-                data = json.loads(match.group(1))
-                items = data.get('data', [])
-                if items:
-                    sections = items[0].get('data', {}).get('sections', [])
-                    for sec in sections:
-                        for it in sec.get('items', []):
-                            t = it.get('title')
-                            a = it.get('artistName')
-                            t_links = it.get('tertiaryLinks') or it.get('tertiaryTitleLinks') or []
-                            alb = t_links[0].get('title', '') if t_links else ''
-                            art = it.get('artwork', {}).get('dictionary', {}).get('url', '')
-                            if art:
-                                art = art.replace('{w}', '300').replace('{h}', '300').replace('{f}', 'jpg')
-                            if not cover and art:
-                                cover = art
-                            if t:
-                                t_ev = identify_language_evidence(title=t, artist=a or '', album=alb or '')
-                                tracks.append({'title': t, 'artist': a or '', 'album': alb or '', 'cover_url': art or '', 'language': t_ev["language"]})
-                    
-                    seo = data.get('seoData', {})
-                    if seo.get('ogTitle'):
-                        name = seo.get('ogTitle')
-                    if seo.get('description'):
-                        desc = seo.get('description')
-            except Exception:
-                pass
+                parsed_apple = parse_apple_music_server_data(json.loads(match.group(1)))
+                tracks = parsed_apple["tracks"]
+                name = parsed_apple["name"] or name
+                desc = parsed_apple["description"] or desc
+                cover = parsed_apple["cover_url"] or cover
+            except Exception as exc:
+                logger.warning(f"Apple Music page data could not be read: {exc}")
 
         if not tracks:
             title_match = re.search(r'<meta property="og:title" content="([^"]+)"', html)
@@ -4409,9 +4512,20 @@ def _evaluate_track_candidate(target_meta: dict, orig_ev: dict, src: str, cand: 
         if t_alb_norm and c_alb_norm:
             album_ok = (t_alb_norm in c_alb_norm or c_alb_norm in t_alb_norm)
 
+    # YouTube playlists often put the movie name where the singer should be
+    # ("Thangamey" by "Naanum Rowdy Dhaan"): treat that as an album match.
+    movie_as_artist = False
+    if not artist_ok and raw_artist and c_album:
+        ra = normalize_music_str(clean_album_name(raw_artist) or raw_artist)
+        ca = normalize_music_str(clean_album_name(c_album) or c_album)
+        if ca and (ra == ca or (len(ra) >= 4 and (ra in ca or (len(ca) >= 4 and ca in ra)))):
+            movie_as_artist = True
+            album_ok = True
+
     duration_close = bool(dur_s and c_dur and abs(dur_s - c_dur) <= 15)
+    duration_unknown = not (dur_s and c_dur)
     artist_conflict = bool(raw_artist and c_artist and not artist_ok)
-    if artist_conflict and not (album_ok and duration_close):
+    if artist_conflict and not (album_ok and (duration_close or (movie_as_artist and duration_unknown))):
         return {"accepted": False, "language_mismatch": False, "tier": 5, "score": -220.0, "cand_ev": cand_ev}
 
     # 4. STRICT per-track language gate.
@@ -4580,6 +4694,43 @@ def _infer_source_language_from_catalog(clean_title: str, raw_artist: str, raw_a
         return next(iter(tagged_langs))
     return ""
 
+RECORD_LABEL_NAMES = {
+    "tseries", "thinkmusicindia", "thinkmusic", "sonymusicsouth", "sonymusicindia", "saregama",
+    "saregamatamil", "saregamamusic", "laharimusic", "lahari", "adityamusic", "zeemusiccompany",
+    "zeemusicsouth", "tipsofficial", "tipsmusic", "speedrecords", "divomusic", "muzik247",
+    "jungleemusic", "universalmusicindia", "u1records", "sunmusic", "ayngaran", "mangomusic",
+    "manoramamusic", "trendmusic", "venusmusic", "eroscomedy", "erosnow", "yrf", "vevo",
+}
+
+
+def is_record_label_name(name: str) -> bool:
+    """True when an "artist" is really a record label or YouTube channel name."""
+    norm = re.sub(r"[^a-z0-9]", "", (name or "").lower())
+    if not norm:
+        return False
+    norm = re.sub(r"(vevo|official|channel|topic)$", "", norm)
+    return norm in RECORD_LABEL_NAMES
+
+
+_VIDEO_NOISE_RE = re.compile(
+    r"(?:\s*[-|:]\s*|\s+)(?:full\s+)?(?:official\s+)?(?:(?:tamil|telugu|hindi|malayalam|kannada|punjabi|english)\s+)?"
+    r"(?:(?:full\s+)?song\s+)?(?:lyric(?:al)?\s+|hd\s+|4k\s+|music\s+)?"
+    r"(?:video|audio)(?:\s+song)?(?:\s*\|.*)?\s*$|(?:\s*[-|:]\s*|\s+)(?:full\s+song|lyrical|lyrics)\s*$",
+    re.I,
+)
+
+
+def strip_video_title_noise(title: str) -> str:
+    """'Senjitaley Video' -> 'Senjitaley', 'Hey Mama Video Song' -> 'Hey Mama',
+    'KannazhagaVideo' -> 'Kannazhaga'. Leaves the title alone if nothing would remain."""
+    t = (title or "").strip()
+    if not t:
+        return t
+    cleaned = re.sub(r"(?<=[a-z])Video(?:\s+Song)?$", "", t)  # 'KannazhagaVideo'
+    cleaned = _VIDEO_NOISE_RE.sub("", cleaned).strip(" -|:")
+    return cleaned if len(cleaned) >= 2 else t
+
+
 def resolve_track_to_song(t: dict, preferred_lang: str = ""):
     """Resolves a raw title/artist dict to a playable track with strict per-track language verification and 5-tier matching."""
     raw_title = (t.get('title') or '').strip()
@@ -4608,8 +4759,12 @@ def resolve_track_to_song(t: dict, preferred_lang: str = ""):
     clean_search_title = re.sub(r'\(Original Motion Picture Soundtrack\)', '', clean_search_title, flags=re.I).strip()
     clean_search_title = re.sub(r'\(Language:.*?\)', '', clean_search_title, flags=re.I).strip()
     clean_search_title = re.sub(r'[\(\[](?:tamil|telugu|hindi|malayalam|kannada|punjabi|english)[\)\]]', '', clean_search_title, flags=re.I).strip()
+    clean_search_title = strip_video_title_noise(clean_search_title)
     if not clean_search_title:
         clean_search_title = raw_title
+    if is_record_label_name(raw_artist):
+        # YouTube uploads often list the record label/channel as the "artist".
+        raw_artist = ""
 
     primary_artist = raw_artist.split(',')[0].replace('\u00a0', ' ').strip() if raw_artist else ''
     dur_s = t.get('duration_seconds') or (int(round(t.get('duration_ms', 0) / 1000.0)) if t.get('duration_ms') else 0)
@@ -4658,8 +4813,25 @@ def resolve_track_to_song(t: dict, preferred_lang: str = ""):
 
     candidates = []
     seen_ids = set()
+    target_meta = {
+        "title": raw_title,
+        "clean_title": clean_search_title,
+        "artist": raw_artist,
+        "album": raw_album,
+        "dur_s": dur_s,
+    }
+
+    def has_confident_match() -> bool:
+        # A title + artist match (tier 1-2) on JioSaavn is the best possible
+        # result (320 kbps with language data), so the slower sources are skipped.
+        for src, cand in candidates:
+            ev = _evaluate_track_candidate(target_meta, orig_ev, src, cand)
+            if ev["accepted"] and ev["tier"] <= 2:
+                return True
+        return False
 
     # 1. Search JioSaavn first for 320kbps audio + catalog language metadata
+    confident = False
     for q in queries[:3]:
         try:
             s_res = online_search(q, n=5, type='songs')
@@ -4667,13 +4839,16 @@ def resolve_track_to_song(t: dict, preferred_lang: str = ""):
                 if item.get('id') and item['id'] not in seen_ids:
                     seen_ids.add(item['id'])
                     candidates.append(('jiosaavn', item))
+            if candidates and has_confident_match():
+                confident = True
+                break
             if len(candidates) >= 8:
                 break
         except Exception:
             pass
 
     # 2. Search YouTube Music
-    for q in queries[:3]:
+    for q in ([] if confident else queries[:3]):
         try:
             yt_res = search_youtube_music(q, limit=3)
             for item in yt_res:
@@ -4687,6 +4862,8 @@ def resolve_track_to_song(t: dict, preferred_lang: str = ""):
 
     # 3. Search Apple iTunes as safety net (language-qualified when known, evaluated with the same strict rules!)
     try:
+        if confident:
+            raise StopIteration
         it_query = f'{clean_search_title} {primary_artist} {target_lang}'.strip() if target_lang else (f'{clean_search_title} {primary_artist}'.strip() or clean_search_title)
         it_res = search_itunes(it_query, limit=2)
         for item in (it_res or []):
@@ -4696,14 +4873,6 @@ def resolve_track_to_song(t: dict, preferred_lang: str = ""):
     except Exception:
         pass
 
-    target_meta = {
-        "title": raw_title,
-        "clean_title": clean_search_title,
-        "artist": raw_artist,
-        "album": raw_album,
-        "dur_s": dur_s,
-    }
-
     accepted = []
     mismatch_cands = []
     for src, cand in candidates:
@@ -4712,6 +4881,20 @@ def resolve_track_to_song(t: dict, preferred_lang: str = ""):
             accepted.append((ev, src, cand))
         elif ev["language_mismatch"]:
             mismatch_cands.append((ev, src, cand))
+
+    language_fallback = False
+    if not accepted and orig_ev.get("evidence") == "user_selected_language":
+        # The chosen language was only a guess for this song (its own language is
+        # unknown). If no version in that language exists, play the original song
+        # instead of leaving an empty placeholder.
+        neutral_ev = {**orig_ev, "language": "", "confidence": "none", "detected_languages": []}
+        for src, cand in candidates:
+            ev = _evaluate_track_candidate(target_meta, neutral_ev, src, cand)
+            if ev["accepted"]:
+                accepted.append((ev, src, cand))
+        if accepted:
+            language_fallback = True
+            mismatch_cands = []
 
     if accepted:
         accepted.sort(key=lambda x: x[0]["score"], reverse=True)
@@ -4773,7 +4956,21 @@ def resolve_track_to_song(t: dict, preferred_lang: str = ""):
         res['language'] = verification['language']
         res['verified'] = verification['verified']
         res['verification'] = verification
+        if language_fallback:
+            res['language_fallback'] = True
+            res['badge'] = 'Original language'
         return res
+
+    # Some YouTube entries have the song and movie swapped ("Kaaki Sattai" by
+    # "Kadhal Kan Kattudhe"). Try once the other way round before giving up.
+    if (not t.get("_swapped") and not mismatch_cands and raw_artist and "," not in raw_artist
+            and len(raw_artist) <= 40 and normalize_music_str(raw_artist) != normalize_music_str(clean_search_title)):
+        swapped = resolve_track_to_song({**t, "title": raw_artist, "artist": clean_search_title, "_swapped": True},
+                                        preferred_lang=preferred_lang)
+        if swapped and swapped.get("matched"):
+            swapped["original_title"] = raw_title
+            swapped["original_artist"] = raw_artist
+            return swapped
 
     # Tier 5: Unmatched (either language mismatch or no valid match found)
     is_lang_mismatch = bool(mismatch_cands)
@@ -4904,9 +5101,11 @@ def api_import_playlist(url: str, lang: str = ""):
     if not url or not url.strip():
         raise HTTPException(status_code=400, detail="Missing playlist URL")
     
-    parsed = parse_external_playlist(url.strip())
+    parsed = parse_external_playlist_safely(url.strip())
     if not parsed:
         raise HTTPException(status_code=400, detail="Could not recognize playlist link. Please enter a valid Spotify, Apple Music, JioSaavn, or YouTube link.")
+    if parsed.get("empty"):
+        raise HTTPException(status_code=400, detail=EMPTY_PLAYLIST_MESSAGE)
         
     pref_lang = _canonical_language(lang) if lang and lang.strip().lower() not in ("auto", "all") else ""
     resolved_songs = parsed.get("resolved_songs")
@@ -4940,10 +5139,11 @@ async def api_import_playlist_stream(url: str, lang: str = ""):
         raise HTTPException(status_code=400, detail="Missing playlist URL")
         
     pref_lang = _canonical_language(lang) if lang and lang.strip().lower() not in ("auto", "all") else ""
-    parsed = parse_external_playlist(url.strip())
-    if not parsed:
+    parsed = parse_external_playlist_safely(url.strip())
+    if not parsed or parsed.get("empty"):
+        message = EMPTY_PLAYLIST_MESSAGE if parsed else 'Could not recognize playlist link. Please enter a valid Spotify, Apple Music, JioSaavn, or YouTube link.'
         async def err_gen():
-            yield f"data: {json.dumps({'type': 'error', 'message': 'Could not recognize playlist link. Please enter a valid Spotify, Apple Music, JioSaavn, or YouTube link.'})}\n\n"
+            yield f"data: {json.dumps({'type': 'error', 'message': message})}\n\n"
         return StreamingResponse(err_gen(), media_type="text/event-stream")
 
     resolved_songs_static = parsed.get("resolved_songs")
