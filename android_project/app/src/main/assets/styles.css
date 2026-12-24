@@ -2539,6 +2539,65 @@ mark.search-highlight {
   box-shadow: 0 10px 28px rgba(0, 186, 116, 0.65);
 }
 
+/* Album of the top song, under the Top result card */
+.song-album-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+  padding: 12px 20px 12px 12px;
+  background: rgba(35, 16, 22, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  cursor: pointer;
+}
+
+.song-album-art {
+  width: 60px;
+  height: 60px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.song-album-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.song-album-label,
+.song-album-subtitle {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.song-album-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.song-album-title,
+.song-album-subtitle {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-album-play {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  cursor: pointer;
+}
+
 /* Artists Shelf & Carousel (Spotify Mobile) */
 .artists-shelf-grid {
   display: flex;

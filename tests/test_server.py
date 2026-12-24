@@ -110,7 +110,8 @@ class UtilityTests(unittest.TestCase):
                 return {}
             return {"results": songs}
 
-        with patch.object(server, "fetch_json_safe", side_effect=fake_fetch):
+        with patch.object(server, "fetch_json_safe", side_effect=fake_fetch), \
+             patch.object(server, "search_youtube_music", return_value=[]):
             server.SEARCH_LRU_CACHE.clear()
             preferred_result = server.online_search_all(q="Echo", pref_lang="tamil")
             server.SEARCH_LRU_CACHE.clear()

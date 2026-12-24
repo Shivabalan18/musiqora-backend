@@ -494,6 +494,7 @@ class SpotifyApp {
     this.searchResultsContainer = document.getElementById('search-results-container');
     this.searchTopResultWrapper = document.getElementById('search-top-result-wrapper');
     this.searchTopResultCard = document.getElementById('search-top-result-card');
+    this.searchSongAlbumCard = document.getElementById('search-song-album-card');
     this.searchSongsSection = document.getElementById('search-songs-section');
     this.searchSongsHeading = document.getElementById('search-songs-heading');
     this.btnSearchSeeAllSongs = document.getElementById('btn-search-see-all-songs');
@@ -1019,7 +1020,7 @@ class SpotifyApp {
       this.autoTimer = setTimeout(() => this.performAutocomplete(q), 100);
 
       // Fast, responsive Spotify mobile search (280ms debounce) with AbortController
-      this.searchTimer = setTimeout(() => this.performSpotifySearch(q, this.activeSearchFilter || 'all'), 280);
+      this.searchTimer = setTimeout(() => this.performSpotifySearch(q, this.activeSearchFilter || 'all', 1, false, true), 280);
     });
 
     this.inputSearch.addEventListener('focus', () => {
@@ -1110,6 +1111,13 @@ class SpotifyApp {
         }
       }
     });
+
+    // Opening or playing a result means the typed query was a real search: remember it.
+    this.searchResultsContainer?.addEventListener('click', (e) => {
+      if (!e.target.closest('#search-results-list, #search-top-result-card')) return;
+      const q = (this.inputSearch?.value || '').trim();
+      if (q && this.recentSearches[0]?.title !== q) this.saveSearchQuery(q);
+    }, true);
 
     // Clear Recent Searches Button
     this.btnClearRecentSearches?.addEventListener('click', () => {
@@ -5405,7 +5413,8 @@ class SpotifyApp {
     return this.performSpotifySearch(query, 'all');
   }
 
-  async performSpotifySearch(query, filter = 'all', page = 1, append = false) {
+  // live = search-as-you-type: keeps the suggestions open and is not saved to recent searches.
+  async performSpotifySearch(query, filter = 'all', page = 1, append = false, live = false) {
     const q = (query || '').trim();
     if (!q) {
       if (this.searchResultsContainer) this.searchResultsContainer.style.display = 'none';
@@ -5437,19 +5446,13 @@ class SpotifyApp {
       }
       this.searchAbortController = new AbortController();
 
-      // Save search query to recent searches
-      this.addToRecentSearches({
-        type: 'query',
-        title: q,
-        subtitle: 'Search query',
-        query: q
-      });
+      if (!live) this.saveSearchQuery(q);
 
       this.activeSearchFilter = filter;
       if (this.searchFilterChips) this.searchFilterChips.style.display = 'flex';
       if (this.recentSearchesSection) this.recentSearchesSection.style.display = 'none';
       if (this.browseCategoriesSection) this.browseCategoriesSection.style.display = 'none';
-      if (this.searchAutocompletePanel) {
+      if (!live && this.searchAutocompletePanel) {
         this.searchAutocompletePanel.style.display = 'none';
         this.inputSearch?.setAttribute('aria-expanded', 'false');
       }
@@ -5509,7 +5512,8 @@ class SpotifyApp {
       if (this.searchResultsContainer) this.searchResultsContainer.style.opacity = '1';
 
       if (append && this.currentSearchData) {
-        const newSongs = data.songs || [];
+        const shownIds = new Set((this.currentSearchData.songs || []).map(s => s.id));
+        const newSongs = (data.songs || []).filter(s => !shownIds.has(s.id));
         this.currentSearchData.songs = (this.currentSearchData.songs || []).concat(newSongs);
         this.currentSearchData.has_more = !!data.has_more;
         this.searchHasMore = !!data.has_more;
@@ -5530,7 +5534,7 @@ class SpotifyApp {
         this.searchHasMore = !!data.has_more;
         this.renderSpotifySearchResults(filter);
         if (this.searchLoadMoreWrap) {
-          this.searchLoadMoreWrap.style.display = this.searchHasMore ? 'flex' : 'none';
+          this.searchLoadMoreWrap.style.display = (this.searchHasMore && filter !== 'all') ? 'flex' : 'none';
         }
         this.initSearchInfiniteScroll();
       }
@@ -5564,6 +5568,8 @@ class SpotifyApp {
 
   loadMoreSearchResults() {
     if (this.searchIsLoadingMore || !this.searchHasMore) return;
+    // "All" previews 5 songs; appending page 2 there would skip songs 6-25.
+    if ((this.activeSearchFilter || 'all') === 'all') return;
     const q = (this.inputSearch?.value || '').trim();
     if (!q) return;
     this.searchIsLoadingMore = true;
@@ -5755,6 +5761,37 @@ class SpotifyApp {
     }
   }
 
+  // The movie/album the top song belongs to, shown right under the song.
+  renderSongAlbumCard(album) {
+    const card = this.searchSongAlbumCard;
+    if (!card) return;
+    if (!album) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = 'flex';
+    card.innerHTML = `
+      <img class="song-album-art" src="${escapeHtml(album.cover_url || 'icon.png')}" alt="" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(album.title)}, ${jsAttrString(album.artist)});">
+      <div class="song-album-info">
+        <div class="song-album-label">From the album</div>
+        <div class="song-album-title">${escapeHtml(album.title)}</div>
+        <div class="song-album-subtitle">${escapeHtml(album.subtitle || '')}</div>
+      </div>
+      <button type="button" class="song-album-play" aria-label="Play album ${escapeHtml(album.title)}">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+    `;
+    card.onclick = (e) => {
+      if (e.target.closest('.song-album-play') && (album.songs || []).length > 0) {
+        this.currentPlaylistName = album.title;
+        this.currentPlaylistSongs = album.songs;
+        this.playTrackAtIndex(0);
+      } else {
+        this.loadAlbumIntoView(album.id);
+      }
+    };
+  }
+
   renderSpotifySearchResults(filter = 'all') {
     if (!this.currentSearchData) return;
     const { top_result, songs = [], artists = [], albums = [], playlists = [], is_offline = false, did_you_mean = null } = this.currentSearchData;
@@ -5790,7 +5827,10 @@ class SpotifyApp {
       // 1. Top Result Card (give importance to song name than artist name)
       let effectiveTopResult = top_result;
       const lowerQ = searchQ.toLowerCase();
-      if (lowerQ && songs && songs.length > 0) {
+      const songAlbum = this.currentSearchData.song_album || null;
+      this.renderSongAlbumCard(songAlbum);
+      // With song_album the server has already picked the song that album belongs to.
+      if (!songAlbum && lowerQ && songs && songs.length > 0) {
         const titleMatch = songs.find(s => {
           const t = (s.title || '').toLowerCase().trim();
           return t === lowerQ || t.startsWith(lowerQ) || t.split(/\s+/).some(w => w.startsWith(lowerQ));
@@ -5940,7 +5980,7 @@ class SpotifyApp {
 
       // Load more / Infinite scroll visibility
       if (this.searchLoadMoreWrap) {
-        const canLoadMore = (songs.length >= 5 && this.searchHasMore);
+        const canLoadMore = false; // "See all" opens the full, scrollable list
         this.searchLoadMoreWrap.style.display = canLoadMore ? 'flex' : 'none';
         if (canLoadMore) {
           this.initSearchInfiniteScroll();
@@ -6197,6 +6237,10 @@ class SpotifyApp {
         }
       };
     });
+  }
+
+  saveSearchQuery(q) {
+    this.addToRecentSearches({ type: 'query', title: q, subtitle: 'Search query', query: q });
   }
 
   addToRecentSearches(item) {

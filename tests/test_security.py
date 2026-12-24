@@ -506,6 +506,40 @@ class SearchTests(IsolatedServerTestCase):
         self.assertIn("saavn_s1", ids)                # cover still listed, just lower
         self.assertNotIn("saavn_s2", ids)             # later re-listing merged away
 
+    def test_phonetic_key_ignores_romanised_spelling(self):
+        self.assertEqual(server._phonetic_key("kannana kanne"), server._phonetic_key("Kannaana Kanney"))
+        self.assertEqual(server._phonetic_key("munbey va"), server._phonetic_key("Munbe Vaa"))
+        self.assertNotEqual(server._phonetic_key("hukum"), server._phonetic_key("hukam"))
+
+    def test_cover_release_does_not_pass_for_a_movie(self):
+        cover = [{"id": "c1", "title": "Naa Ready (Acapella)", "play_count": 69}]
+        hit = {"id": "h1", "title": "Naa Ready", "play_count": 35_000_000}
+        self.assertFalse(server._album_is_the_better_match(cover, cover + [hit], "naa ready"))
+        self.assertTrue(server._album_is_the_better_match([hit], [hit] + cover, "leo"))
+
+    def test_album_that_cannot_load_is_an_error_not_a_blank_album(self):
+        for upstream, status in ((None, 502), ({"title": "Leo", "list": []}, 404),
+                                 ({"title": "", "list": [{"id": "", "title": ""}]}, 404), ({"list": ["broken"]}, 502)):
+            with patch.object(server, "fetch_json_safe", return_value=upstream):
+                self.assertEqual(self.client.get("/api/online/album/1").status_code, status)
+        ok = {"title": "Leo", "list": [{"id": "1", "title": "Badass"}]}
+        with patch.object(server, "fetch_json_safe", return_value=ok):
+            res = self.client.get("/api/online/album/1")
+        self.assertEqual((res.status_code, len(res.json()["songs"])), (200, 1))
+
+    def test_song_album_prefers_the_movie_over_a_compilation(self):
+        song = {"title": 'Hukum (From "Jailer")', "album": "Powerhouse Hits", "album_id": "9", "language": "tamil"}
+        known = [song, {"title": "Hukum", "album": "Jailer", "album_id": "7", "language": "telugu"},
+                 {"title": "Hukum - Thalaivar", "album": "Jailer", "album_id": "5", "language": "tamil"}]
+        albums = {"5": {"title": "Jailer", "list": [{"id": "a", "title": "Kaavaalaa"}, {"id": "b", "title": "Hukum - Thalaivar"}]},
+                  "9": {"title": "Powerhouse Hits", "list": [{"id": "c", "title": "Hukum"}, {"id": "d", "title": "X"}]}}
+        def fetch(url, timeout=7, retries=2):
+            return albums.get(urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("albumid", [""])[0])
+        with patch.object(server, "fetch_json_safe", side_effect=fetch):
+            self.assertEqual(server._find_song_album(song, known)["title"], "Jailer")
+            self.assertEqual(server._find_song_album(song, [])["title"], "Powerhouse Hits")
+            self.assertIsNone(server._find_song_album({"title": "Solo", "album_id": "404"}, []))
+
     def test_bracketed_title_counts_as_exact_match(self):
         data = self.search(q="Hukum", lang="all", pref_lang="tamil")
         self.assertEqual(data["songs"][0]["id"], "saavn_h1")

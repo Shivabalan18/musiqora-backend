@@ -1,4 +1,5 @@
 import os
+import math
 import re
 import io
 import copy
@@ -1190,6 +1191,97 @@ SEARCH_FETCH_TIMEOUT = 5
 # Below this many preferred-language songs (i.e. none), search shows every language instead.
 MIN_STRICT_RESULTS = 1
 OBSCURE_PLAY_COUNT = 10_000
+# With fewer songs than this, search also asks YouTube Music.
+MIN_RESULTS_BEFORE_YT = 5
+
+_COMPILATION_RE = re.compile(
+    r"\b(hits?|best of|top \d+|love notes|anthems?|collection|playlist|jukebox|rewind|powerhouse|"
+    r"evergreen|essentials?|world music day|travel songs|mass hero|super-dance|kondattam?)\b", re.I)
+
+def _strip_brackets(text: str) -> str:
+    return re.sub(r"\([^)]*\)|\[[^\]]*\]", "", text or "").strip()
+
+def _phonetic_key(text: str) -> str:
+    """Spelling-insensitive key for romanised Indian titles, so "kannana kanne",
+    "Kannaana Kanney" and "munbey va" / "Munbe Vaa" compare equal."""
+    t = re.sub(r"[^\w\s]", " ", _strip_brackets(text).lower())
+    t = re.sub(r"ey\b", "e", t)
+    t = t.replace("ee", "i").replace("oo", "u")
+    for a, b in (("zh", "l"), ("th", "t"), ("dh", "d"), ("w", "v")):
+        t = t.replace(a, b)
+    t = re.sub(r"(\D)\1+", r"\1", t)
+    return re.sub(r"\s+", "", t)
+
+def _is_compilation(album: str) -> bool:
+    return bool(_COMPILATION_RE.search(album or ""))
+
+def _popularity(song: dict) -> float:
+    """0 (unknown or never played) to about 1 (hundreds of millions of plays)."""
+    return min(math.log10((song.get("play_count") or 0) + 1) / 9, 1.0)
+
+def _album_is_the_better_match(album_songs: list, songs: list, query: str) -> bool:
+    """A cover EP or a single named after a hit song is not what the listener wants:
+    reject it when a song with that title is far more popular than anything on it."""
+    key = _phonetic_key(query)
+    album_ids = {s.get("id") for s in album_songs}
+    best_song = max((s.get("play_count") or 0 for s in songs
+                     if s.get("id") not in album_ids and _phonetic_key(s.get("title", "")) == key), default=0)
+    best_on_album = max((s.get("play_count") or 0 for s in album_songs), default=0)
+    return best_song <= best_on_album * 5
+
+_FROM_MOVIE_RE = re.compile(r"\(\s*from\s+[\"'“”‘’]+(.+?)[\"'“”‘’]+\s*\)", re.I)
+
+def _find_song_album(song: dict, known_songs: List[dict]) -> Optional[dict]:
+    """The movie/album a song belongs to, with its tracklist, or None for a lone single.
+
+    Songs are often listed under a single or a "best of" compilation. When the title names
+    the movie, e.g. Hukum (From "Jailer"), that movie's album is preferred."""
+    language = (song.get("language") or "").lower()
+    song_key = _phonetic_key((song.get("title") or "").split(" - ")[0])
+    own_id = str(song.get("album_id") or "")
+    candidate_ids = []
+    album_name = song.get("album") or ""
+    movie = _FROM_MOVIE_RE.search(song.get("title") or "") or _FROM_MOVIE_RE.search(album_name)
+    if movie and _phonetic_key(movie.group(1)) != _phonetic_key(album_name):
+        movie_key = _phonetic_key(movie.group(1))
+        candidate_ids += [str(s["album_id"]) for s in known_songs
+                          if s.get("album_id") and _phonetic_key(s.get("album", "")) == movie_key
+                          and "(from " not in s["album"].lower()
+                          and (s.get("language") or "").lower() == language]
+        if not candidate_ids:
+            q = urllib.parse.quote(f"{movie.group(1)} {language}".strip())
+            found = fetch_json_safe(
+                f"https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&q={q}&_format=json&api_version=4&ctx=android&n=8&p=1",
+                timeout=SEARCH_FETCH_TIMEOUT, retries=0) or {}
+            candidate_ids += [str(a.get("id")) for a in found.get("results", [])
+                              if a.get("id") and "(from " not in clean_html(a.get("title", "")).lower()
+                              and _phonetic_key(clean_html(a.get("title", ""))) == movie_key
+                              and (a.get("language") or language).lower() == language]
+    # At most two guesses at the movie, then the album the song is filed under.
+    for album_id in list(dict.fromkeys(candidate_ids))[:2] + ([own_id] if own_id else []):
+        detail = fetch_json_safe(
+            f"https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&albumid={album_id}&_format=json&api_version=4&ctx=android",
+            timeout=SEARCH_FETCH_TIMEOUT, retries=0) or {}
+        tracks = [format_saavn_song(x) for x in detail.get("list") or []]
+        if len(tracks) < 2 or not detail.get("title"):
+            continue
+        if album_id != own_id and not any(_phonetic_key(t["title"]).startswith(song_key) for t in tracks):
+            continue  # same movie name, but not the album this song is on
+        year = str(detail.get("year") or song.get("year") or "")
+        parts = ["Album", f"{len(tracks)} Songs"] + ([year] if year else [])
+        if language and language != "unknown":
+            parts.append(language.capitalize())
+        return {
+            "id": album_id,
+            "title": clean_html(detail["title"]),
+            "artist": clean_html(detail.get("subtitle") or song.get("artist") or ""),
+            "year": year,
+            "language": language,
+            "cover_url": fix_cover_url(detail.get("image") or song.get("cover_url") or ""),
+            "subtitle": " • ".join(parts),
+            "songs": tracks,
+        }
+    return None
 
 @app.get("/api/online/search/all")
 def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = False, lang: str = "", pref_lang: str = "tamil"):
@@ -1308,25 +1400,35 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
 
     # Relevance re-ranking: Prioritize song name over artist name + give preference to recommendation primary language OVER original language
     q_lower = query.lower().strip()
+    q_key = _phonetic_key(query)
+    # Filler words say what you want, not what it is called.
+    q_words = [w for w in q_lower.split() if w not in ("song", "songs", "movie", "film", "video", "audio", "lyrics")]
     def song_relevance_score(s):
         # Compare titles without "(From ...)" / "[Remix]" parts so "Hukum (From "Jailer")"
         # counts as an exact match for "hukum".
-        t = re.sub(r'\([^)]*\)|\[[^\]]*\]', '', s.get("title", "")).lower().strip() or s.get("title", "").lower().strip()
+        t = _strip_brackets(s.get("title", "")).lower().strip() or s.get("title", "").lower().strip()
         a = s.get("artist", "").lower().strip()
         s_lang = (s.get("language") or "").lower().strip()
         s_alb = (s.get("album") or "").lower().strip()
         score = 20
 
-        # Song Title Matching (Highest Priority)
+        full_title = s.get("title", "").lower()
+
+        # Song title matches first, then title + artist/album words, then artist-only.
         if t == q_lower:
             score = 0
+        elif len(q_words) > 1 and any(q_key in (_phonetic_key(t + n), _phonetic_key(n + t)) for n in a.split(",")):
+            score = 0.1  # exactly "title artist": "believer imagine dragons"
+        elif q_key and _phonetic_key(t) == q_key:
+            score = 0.3
         elif t.startswith(q_lower):
             score = 1
         elif any(w.startswith(q_lower) for w in t.split()):
             score = 2
         elif q_lower in t:
             score = 3
-        # Artist Name Matching (Much Lower Priority)
+        elif len(q_words) > 1 and any(len(w) >= 3 and w in full_title for w in q_words) and all(w in f"{full_title} {a} {s_alb}" for w in q_words):
+            score = 4  # "hukum anirudh", "monica coolie"
         elif a == q_lower:
             score = 10
         elif a.startswith(q_lower):
@@ -1335,6 +1437,11 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
             score = 12
         elif q_lower in a:
             score = 13
+
+        # Popularity can lift a hit about one level, so the known version beats covers.
+        # Artist-only and loose matches keep the order the music service returned.
+        if score <= 4:
+            score -= 1.5 * _popularity(s)
 
         # Language priority boost: Recommendation primary language is ranked above original language
         if effective_lang != "all":
@@ -1345,8 +1452,8 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
                 # "All" chip: the preferred language only breaks ties, so an exact
                 # title match in any language still beats a partial match.
                 score = score - 0.5 if is_pref else score
-        # Within the same match level, an upload almost nobody plays (often a cover or a
-        # re-upload) goes behind the well-known version. Never enough to change level.
+        # An upload almost nobody plays (often a cover or a re-upload) goes behind the
+        # well-known version.
         plays = s.get("play_count")
         if plays is not None and plays < OBSCURE_PLAY_COUNT:
             score += 0.75
@@ -1363,11 +1470,11 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
             is_strict_filter = False
 
     saavn_songs.sort(key=song_relevance_score)
+    all_versions = list(saavn_songs)
 
     # Deduplicate near-identical tracks with different JioSaavn IDs (preserving Rathinamo versions)
     deduped_saavn = []
-    seen_song_keys = set()
-    kept_index_by_key = {}
+    kept_by_title = {}
     def _year_of(song):
         year = _safe_int(song.get("year"))
         return year if year and year > 1900 else 9999
@@ -1379,23 +1486,28 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
         t_norm = re.sub(r'\([^)]*\)|\[[^\]]*\]', '', t_raw).strip()
         t_norm = re.sub(r'\s*-\s*(tamil|telugu|hindi|malayalam|kannada|english|audio|lyric|video).*$', '', t_norm).strip()
         t_norm = re.sub(r'\s+', ' ', t_norm)
-        a_norm = (s.get("artist") or "").lower().split(",")[0].strip()
+        artists = [a.strip() for a in (s.get("artist") or "").lower().split(",")]
+        s_language = s.get("language") or ""
         # Deduplicate the same song across different languages (same title and lead artist),
         # keeping the highest-ranked version. Title alone is not enough: a cover with the
         # same name would hide the original.
-        dedup_key = f"{t_norm}|{a_norm}"
-        if t_norm and dedup_key in seen_song_keys:
+        # Credits are listed in a different order on each release, so within one language any
+        # shared artist counts; dubbed versions share a composer, so those need the same lead.
+        kept_at = next((at for at, names, language in kept_by_title.get(t_norm, [])
+                        if names[0] == artists[0] or (language == s_language and set(names) & set(artists))), None)
+        if t_norm and kept_at is not None:
             # Same song listed again (often inside a later compilation). Keep the ranked
-            # position but show the earliest release, which is normally the original album.
-            kept_at = kept_index_by_key[dedup_key]
+            # position but show the original album: not a compilation, not a single, then earliest.
             kept = deduped_saavn[kept_at]
             same_language = (kept.get("language") or "") == (s.get("language") or "")
-            if same_language and _year_of(s) < _year_of(kept):
+            def release_order(song):
+                album = song.get("album") or ""
+                return (_is_compilation(album), "(from " in album.lower(), _year_of(song))
+            if same_language and release_order(s) < release_order(kept):
                 deduped_saavn[kept_at] = s
             continue
         if t_norm:
-            seen_song_keys.add(dedup_key)
-            kept_index_by_key[dedup_key] = len(deduped_saavn)
+            kept_by_title.setdefault(t_norm, []).append((len(deduped_saavn), artists, s_language))
         deduped_saavn.append(s)
     saavn_songs = deduped_saavn
 
@@ -1416,6 +1528,15 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
                 ordered_rathinamo.append(s)
                 seen_r_ids.add(s["id"])
         saavn_songs = ordered_rathinamo
+
+    # The main catalog has almost nothing (e.g. "believer imagine dragons"): ask YouTube Music too.
+    if not yt_songs and len(saavn_songs) < MIN_RESULTS_BEFORE_YT and not strict_required:
+        try:
+            yt_songs = search_youtube_music(query, 10) or []
+        except Exception as e:
+            logger.warning(f"YouTube top-up search failed: {e}")
+        if is_strict_filter:
+            yt_songs = [s for s in yt_songs if _song_matches_language(s, effective_lang)]
 
     # Combine songs: Studio official releases first, YouTube Music tracks next
     combined_songs = list(saavn_songs)
@@ -1480,9 +1601,9 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
         detail_url = f"https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&albumid={movie_album_id}&_format=json&api_version=4&ctx=android"
         album_detail = fetch_json_safe(detail_url, timeout=SEARCH_FETCH_TIMEOUT, retries=0) or {}
         raw_movie_songs = album_detail.get("list", [])
-        if raw_movie_songs:
+        movie_songs = [format_saavn_song(s) for s in raw_movie_songs]
+        if len(movie_songs) > 1 and _album_is_the_better_match(movie_songs, combined_songs, query):
             is_movie_query = True
-            movie_songs = [format_saavn_song(s) for s in raw_movie_songs]
             m_title = clean_html(album_detail.get("title") or movie_album.get("title"))
             m_music = clean_html(album_detail.get("subtitle") or movie_album.get("music") or "Original Motion Picture Soundtrack")
             m_year = album_detail.get("year") or movie_album.get("year", "")
@@ -1570,75 +1691,27 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
                         "song": matched_song
                     }
 
-            # Give importance to song name than artist name, and surface the song's movie album (prioritizing recommended language)
+            # A song search shows the song itself; its movie album is returned as song_album.
             song_title_match = next((s for s in combined_songs if song_relevance_score(s) <= 3), None)
-            primary_song = song_title_match or (combined_songs[0] if combined_songs else None)
-            song_album_id = (primary_song or {}).get("album_id", "")
-
-            if song_album_id and song_title_match:
-                alb_detail = fetch_json_safe(
-                    f"https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&albumid={song_album_id}&_format=json&api_version=4&ctx=android",
-                    timeout=SEARCH_FETCH_TIMEOUT, retries=0
-                ) or {}
-                raw_alb_songs = alb_detail.get("list", [])
-                if raw_alb_songs:
-                    alb_songs = [format_saavn_song(s) for s in raw_alb_songs]
-                    alb_title = clean_html(alb_detail.get("title") or primary_song.get("album") or song_title_match["title"])
-                    alb_music = clean_html(alb_detail.get("subtitle") or alb_detail.get("music") or primary_song.get("artist") or "Movie Album")
-                    alb_year = str(alb_detail.get("year") or primary_song.get("year") or "")
-                    alb_cover = fix_cover_url(alb_detail.get("image") or primary_song.get("cover_url") or "")
-                    alb_lang = clean_html(alb_detail.get("language") or primary_song.get("language") or "").lower().strip()
-                    sub_parts = [f"Movie Album", f"{len(alb_songs)} Songs"]
-                    if alb_year:
-                        sub_parts.append(alb_year)
-                    if alb_lang and alb_lang != "unknown":
-                        sub_parts.append(alb_lang.capitalize())
-                    movie_album_from_song = {
-                        "id": str(song_album_id),
-                        "title": alb_title,
-                        "artist": alb_music,
-                        "year": alb_year,
-                        "language": alb_lang,
-                        "cover_url": alb_cover,
-                        "subtitle": " • ".join(sub_parts)
-                    }
-                    top_result = {
-                        "type": "album",
-                        "is_movie": True,
-                        "id": str(song_album_id),
-                        "title": alb_title,
-                        "subtitle": " • ".join(sub_parts),
-                        "cover_url": alb_cover,
-                        "extra": "Movie Album",
-                        "song": primary_song,
-                        "songs": alb_songs
-                    }
-
-            if not top_result and song_title_match and (not valid_top or valid_top.get("type") in ("artist", "song")):
-                top_result = {
-                    "type": "song",
-                    "is_movie": False,
-                    "id": song_title_match["raw_id"],
-                    "title": song_title_match["title"],
-                    "subtitle": f"Song • {song_title_match['artist']}",
-                    "cover_url": song_title_match["cover_url"],
-                    "song": song_title_match,
-                    "extra": "Song"
-                }
-            elif not top_result and valid_top:
+            if not song_title_match and valid_top and valid_top["type"] != "song":
                 top_result = valid_top
-            elif not top_result and combined_songs:
-                s0 = combined_songs[0]
-                top_result = {
-                    "type": "song",
-                    "is_movie": False,
-                    "id": s0["raw_id"],
-                    "title": s0["title"],
-                    "subtitle": f"Song • {s0['artist']}",
-                    "cover_url": s0["cover_url"],
-                    "song": s0,
-                    "extra": "Song"
-                }
+            else:
+                chosen = song_title_match or (valid_top or {}).get("song") or (combined_songs[0] if combined_songs else None)
+                if chosen:
+                    top_result = {
+                        "type": "song",
+                        "is_movie": False,
+                        "id": chosen["raw_id"],
+                        "title": chosen["title"],
+                        "subtitle": f"Song • {chosen['artist']}",
+                        "cover_url": chosen["cover_url"],
+                        "song": chosen,
+                        "extra": "Song"
+                    }
+
+    song_album = None
+    if top_result and top_result["type"] == "song" and top_result.get("song"):
+        song_album = _find_song_album(top_result["song"], all_versions)
 
     # Format Artists
     formatted_artists = []
@@ -1651,12 +1724,24 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
             "description": a.get("description", "")
         })
 
+    # The artist you searched for first; joint credits ("A & B", "A, B") last.
+    top_artist = next((t for t in data_auto.get("topquery", {}).get("data", []) if t.get("type") == "artist"), None)
+    if top_artist and not any(a["id"] == str(top_artist.get("id", "")) for a in formatted_artists):
+        formatted_artists.insert(0, {
+            "id": str(top_artist.get("id", "")),
+            "name": clean_html(top_artist.get("title", "")),
+            "cover_url": fix_cover_url(top_artist.get("image", "")),
+            "subtitle": "Artist",
+            "description": top_artist.get("description", "")
+        })
+    formatted_artists.sort(key=lambda a: bool(re.search(r"[,&/]", a["name"])))
+
     # Format Albums (merge recommended-language albums + general albums, prioritized by effective_lang)
     formatted_albums = []
     seen_album_ids = set()
-    if "movie_album_from_song" in locals() and movie_album_from_song:
-        formatted_albums.append(movie_album_from_song)
-        seen_album_ids.add(movie_album_from_song["id"])
+    if song_album:
+        formatted_albums.append({k: v for k, v in song_album.items() if k != "songs"})
+        seen_album_ids.add(song_album["id"])
 
     album_source = (
         list(data_lang_albums.get("results", []))
@@ -1685,7 +1770,7 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
         })
     if effective_lang != "all":
         formatted_albums.sort(key=lambda a: (
-            0 if (a.get("id") == (top_result or {}).get("id")) else 1,
+            0 if a.get("id") in ((top_result or {}).get("id"), (song_album or {}).get("id")) else 1,
             0 if (effective_lang in (a.get("language", "") or a.get("title", "")).lower()) else 1
         ))
 
@@ -1739,9 +1824,9 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
             detail_url = f"https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&albumid={movie_album_id}&_format=json&api_version=4&ctx=android"
             album_detail = fetch_json_safe(detail_url, timeout=SEARCH_FETCH_TIMEOUT, retries=0) or {}
             raw_movie_songs = album_detail.get("list", [])
-            if raw_movie_songs:
+            movie_songs = [format_saavn_song(s) for s in raw_movie_songs]
+            if len(movie_songs) > 1 and _album_is_the_better_match(movie_songs, combined_songs, did_you_mean):
                 is_movie_query = True
-                movie_songs = [format_saavn_song(s) for s in raw_movie_songs]
                 m_title = clean_html(album_detail.get("title") or movie_album.get("title"))
                 m_music = clean_html(album_detail.get("subtitle") or movie_album.get("music") or "Original Motion Picture Soundtrack")
                 m_year = album_detail.get("year") or movie_album.get("year", "")
@@ -1809,8 +1894,13 @@ def online_search_all(q: str = "", n: int = 25, p: int = 1, include_yt: bool = F
 
     has_more = len(raw_songs) >= n
 
+    # The typo correction or language filter above may have replaced the song.
+    if not top_result or top_result.get("type") != "song":
+        song_album = None
+
     search_payload = {
         "top_result": top_result,
+        "song_album": song_album,
         "is_movie_query": is_movie_query,
         "movie_playlist": movie_playlist,
         "songs": combined_songs,
@@ -2130,9 +2220,13 @@ def online_album_detail(album_id: str):
     """Fetches album details and complete tracklist with 320kbps streams."""
     try:
         url = f"https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&albumid={album_id}&_format=json&api_version=4&ctx=android"
-        d = fetch_json_safe(url, timeout=8) or {}
-        raw_songs = d.get("list", [])
-        songs = [format_saavn_song(s) for s in raw_songs]
+        d = fetch_json_safe(url, timeout=8)
+        if not d:
+            raise HTTPException(status_code=502, detail="Music service is not responding")
+        songs = [format_saavn_song(s) for s in d.get("list") or []]
+        # For an unknown ID the service sends an untitled album holding one placeholder song.
+        if not songs or not clean_html(d.get("title") or "").strip():
+            raise HTTPException(status_code=404, detail="Album not found")
         return {
             "id": album_id,
             "title": clean_html(d.get("title", "Album")),
@@ -2142,9 +2236,11 @@ def online_album_detail(album_id: str):
             "track_count": len(songs),
             "songs": songs
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        print("Album detail error:", e)
-        return {"id": album_id, "title": "Album", "songs": []}
+        logger.warning(f"Album detail error: {e}")
+        raise HTTPException(status_code=502, detail="Could not load album")
 
 def _normalize_reco_title(title: str) -> str:
     """Normalizes song titles for deduplicating regional dubs/versions in recommendations."""
