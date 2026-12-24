@@ -2212,7 +2212,7 @@ class SpotifyApp {
 
       // Follow finger slightly horizontally
       if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
-        this.miniPlayer.style.transform = `translateX(${dx * 0.35}px)`;
+        this.miniPlayer.style.transform = `translateX(calc(-50% + ${dx * 0.35}px))`;
       }
     }, { passive: true });
 
@@ -4488,6 +4488,14 @@ class SpotifyApp {
     };
     root.style.setProperty('--accent-rgb', t.rgb.join(', '));
     root.style.setProperty('--accent-light-rgb', hexToRgb(t.light));
+    // The default theme keeps its own tuned reds from styles.css
+    if (themeKey === 'musiqora') {
+      root.style.removeProperty('--accent-deep');
+      root.style.removeProperty('--tint-rgb');
+    } else {
+      root.style.setProperty('--accent-deep', t.dark);
+      root.style.setProperty('--tint-rgb', hexToRgb(t.dark));
+    }
 
     this.setAmbientTheme(t.rgb[0], t.rgb[1], t.rgb[2]);
 
@@ -5359,6 +5367,7 @@ class SpotifyApp {
       this.playlistTracklist.innerHTML = songs.map((s, idx) => this.renderSongRowHtml(s, idx, isCustom)).join('');
       this.attachTracklistEvents(this.playlistTracklist, songs, isCustom);
       this.loadPlaylistRecommendations();
+      window.musiqoraMotion?.playlistShown();
       return;
     }
 
@@ -5369,6 +5378,7 @@ class SpotifyApp {
     this.playlistTracklist.innerHTML = initialBatch.map((s, idx) => this.renderSongRowHtml(s, idx, isCustom)).join('');
     this.attachTracklistEvents(this.playlistTracklist, songs, isCustom);
     this.loadPlaylistRecommendations();
+    window.musiqoraMotion?.playlistShown();
 
     // Create sentinel for lazy-rendering subsequent batches as user scrolls
     if (this._tracklistObserver) {
@@ -6654,6 +6664,7 @@ class SpotifyApp {
     this.miniTitle.innerText = track.title;
     this.miniArtist.innerText = track.artist;
     this.miniPlayer.classList.add('visible');
+    window.musiqoraMotion?.trackChanged(track);
 
     // Update mini player download state
     this.miniDownloadBtn.classList.toggle('downloaded', isDownloaded);
@@ -6808,6 +6819,7 @@ class SpotifyApp {
   }
 
   updatePlayStateUI(isPlaying) {
+    window.musiqoraMotion?.playStateChanged(isPlaying);
     const playSvg = '<path d="M8 5v14l11-7z"/>';
     const pauseSvg = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
 
@@ -7420,6 +7432,7 @@ class SpotifyApp {
       }
       this.triggerHaptic(35);
       this.sendDeltaMutation('LIKE_SONG', { track });
+      window.musiqoraMotion?.liked();
     }
     this.saveLikedSongs();
     const isLiked = this.likedSongs.has(track.id);
@@ -9302,9 +9315,11 @@ class SpotifyApp {
     }
 
     if (this.viewport) this.viewport.scrollTop = 0;
+    window.musiqoraMotion?.tabChanged(target);
   }
 
   openNowPlayingSheet() {
+    if (!this.nowPlayingSheet?.classList.contains('open')) window.musiqoraMotion?.sheetOpening();
     if (this.nowPlayingSheet) this.nowPlayingSheet.classList.toggle('is-playing', this.isPlaying);
     const wc = document.getElementById('waveform-container');
     if (wc) wc.classList.toggle('playing', this.isPlaying);
@@ -9539,6 +9554,7 @@ class SpotifyApp {
   }
 
   closeNowPlayingSheet() {
+    if (this.nowPlayingSheet.classList.contains('open')) window.musiqoraMotion?.sheetClosing();
     this.nowPlayingSheet.classList.remove('open', 'expanded');
     this.nowPlayingSheet.style.transform = '';
     this.stopVisualizer();
@@ -10217,7 +10233,7 @@ class SpotifyApp {
         const glowRad = 24 + b * 38;
         const rimWidth = 2.5 + b * 2.0;
         discWrap.style.transform = "scale(" + scaleVal.toFixed(3) + ")";
-        discWrap.style.boxShadow = "0 0 0 " + rimWidth.toFixed(1) + "px rgba(255, 80, 95, 0.95), 0 0 " + glowRad.toFixed(1) + "px rgba(255, 60, 75, " + (0.35 + b * 0.48).toFixed(2) + "), 0 14px 40px rgba(0, 0, 0, 0.95)";
+        discWrap.style.boxShadow = "0 0 0 " + rimWidth.toFixed(1) + "px rgba(var(--accent-rgb), 0.95), 0 0 " + glowRad.toFixed(1) + "px rgba(var(--accent-rgb), " + (0.35 + b * 0.48).toFixed(2) + "), 0 14px 40px rgba(0, 0, 0, 0.95)";
       }
 
       // 5. Breathing Atmospheric Spotlight Halo behind disc
@@ -10277,7 +10293,7 @@ class SpotifyApp {
         if (i <= activeIdx) {
           bar.classList.add('played');
           const glow = Math.floor(h * 6);
-          bar.style.boxShadow = "0 0 " + glow + "px rgba(255, 75, 85, " + (0.45 + h * 0.4).toFixed(2) + ")";
+          bar.style.boxShadow = "0 0 " + glow + "px rgba(var(--accent-rgb), " + (0.45 + h * 0.4).toFixed(2) + ")";
         } else {
           bar.classList.remove('played');
           bar.style.boxShadow = 'none';

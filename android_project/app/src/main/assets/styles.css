@@ -65,6 +65,9 @@
   /* "r, g, b" of the theme accent, for rgba(var(--accent-rgb), alpha). Set by applyTheme(). */
   --accent-rgb: 255, 90, 98;
   --accent-light-rgb: 255, 61, 127;
+  /* Darker end of accent gradients, and the glow behind screens. Set by applyTheme(). */
+  --accent-deep: #E53935;
+  --tint-rgb: 190, 32, 48;
   --accent-green-glow: rgba(255, 90, 98, 0.45);
   --accent-blue: #FF3D7F;
   --accent-blue-glow: rgba(255, 61, 127, 0.45);
@@ -1207,54 +1210,56 @@ body {
 }
 
 /* Mini Player Smooth Slide Animations */
-.mini-player-bar.swipe-left {
-  animation: miniSlideLeft 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+.mini-player-bar.visible.swipe-left {
+  /* slideUpMini stays listed so the entrance does not replay after a swipe */
+  animation: slideUpMini 0.35s cubic-bezier(0.16, 1, 0.3, 1), miniSlideLeft 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
-.mini-player-bar.swipe-right {
-  animation: miniSlideRight 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+.mini-player-bar.visible.swipe-right {
+  /* slideUpMini stays listed so the entrance does not replay after a swipe */
+  animation: slideUpMini 0.35s cubic-bezier(0.16, 1, 0.3, 1), miniSlideRight 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 @keyframes miniSlideLeft {
   0% {
-    transform: translateX(0);
+    transform: translateX(-50%);
     opacity: 1;
   }
 
   40% {
-    transform: translateX(-40px);
+    transform: translateX(calc(-50% + -40px));
     opacity: 0.5;
   }
 
   60% {
-    transform: translateX(40px);
+    transform: translateX(calc(-50% + 40px));
     opacity: 0.5;
   }
 
   100% {
-    transform: translateX(0);
+    transform: translateX(-50%);
     opacity: 1;
   }
 }
 
 @keyframes miniSlideRight {
   0% {
-    transform: translateX(0);
+    transform: translateX(-50%);
     opacity: 1;
   }
 
   40% {
-    transform: translateX(40px);
+    transform: translateX(calc(-50% + 40px));
     opacity: 0.5;
   }
 
   60% {
-    transform: translateX(-40px);
+    transform: translateX(calc(-50% + -40px));
     opacity: 0.5;
   }
 
   100% {
-    transform: translateX(0);
+    transform: translateX(-50%);
     opacity: 1;
   }
 }
@@ -1800,9 +1805,9 @@ body {
 /* ================= HOME-MATCHED LUX CRIMSON SEARCH SCREEN ================= */
 .search-view.search-lux-view,
 .search-view {
-  background: radial-gradient(ellipse at 85% 18%, rgba(190, 32, 48, 0.28) 0%, rgba(20, 8, 12, 0.96) 55%, #0c0406 100%) !important;
+  background: radial-gradient(ellipse at 85% 18%, rgba(var(--tint-rgb), 0.28) 0%, rgba(20, 8, 12, 0.96) 55%, #0c0406 100%) !important;
   min-height: 100vh;
-  padding: env(safe-area-inset-top, 14px) 16px 120px 16px;
+  padding: calc(var(--safe-top) + 4px) 16px 120px 16px;
   box-sizing: border-box;
   font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
 }
@@ -2013,7 +2018,7 @@ body {
 }
 
 .search-filter-chips .chip.active {
-  background: linear-gradient(135deg, var(--accent-green) 0%, #E53935 100%);
+  background: linear-gradient(135deg, var(--accent-green) 0%, var(--accent-deep) 100%);
   color: #ffffff;
   font-weight: 700;
   border-color: transparent;
@@ -2055,7 +2060,7 @@ body {
 }
 
 .search-lang-chips .lang-chip.active {
-  background: linear-gradient(135deg, var(--accent-green) 0%, #E53935 100%);
+  background: linear-gradient(135deg, var(--accent-green) 0%, var(--accent-deep) 100%);
   color: #ffffff;
   font-weight: 700;
   border-color: transparent;
@@ -2485,7 +2490,7 @@ mark.search-highlight {
 
 .top-result-badge {
   display: inline-block;
-  background: linear-gradient(135deg, var(--accent-green), #E53935);
+  background: linear-gradient(135deg, var(--accent-green), var(--accent-deep));
   color: #fff;
   font-size: 11px;
   font-weight: 800;
@@ -2511,7 +2516,7 @@ mark.search-highlight {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #FF6B72, #E53935);
+  background: linear-gradient(135deg, #FF6B72, var(--accent-deep));
   color: #ffffff;
   border: none;
   display: flex;
@@ -3039,7 +3044,7 @@ mark.search-highlight {
   height: 44px;
   padding: 0 18px;
   border-radius: 500px;
-  background: linear-gradient(135deg, var(--accent-green) 0%, #E53935 100%);
+  background: linear-gradient(135deg, var(--accent-green) 0%, var(--accent-deep) 100%);
   color: #ffffff;
   box-shadow: 0 4px 18px rgba(var(--accent-rgb), 0.52);
 }
@@ -3404,8 +3409,6 @@ mark.search-highlight {
   height: 100%;
   object-fit: cover;
   border-radius: 50%;
-  transform: none !important;
-  animation: none !important;
   display: block;
 }
 
@@ -6497,13 +6500,11 @@ body.dynamic-island-mode .dynamic-island-overlay {
   transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.sheet-artwork-container.swipe-left,
-.mini-player-bar.swipe-left {
+.sheet-artwork-container.swipe-left {
   animation: swipeNudgeLeft 0.32s ease;
 }
 
-.sheet-artwork-container.swipe-right,
-.mini-player-bar.swipe-right {
+.sheet-artwork-container.swipe-right {
   animation: swipeNudgeRight 0.32s ease;
 }
 
@@ -9520,7 +9521,7 @@ html.needs-auth .discover-screen,
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #FF6B72, #E53935);
+  background: linear-gradient(135deg, #FF6B72, var(--accent-deep));
   border: none;
   color: #ffffff;
   display: flex;
@@ -9559,7 +9560,7 @@ html.needs-auth .discover-screen,
 
 /* ================= SCREEN 2: HOME VIEW LUX DESIGN ================= */
 .home-lux-view {
-  background: radial-gradient(ellipse at 85% 18%, rgba(190, 32, 48, 0.28) 0%, rgba(20, 8, 12, 0.96) 55%, #0c0406 100%) !important;
+  background: radial-gradient(ellipse at 85% 18%, rgba(var(--tint-rgb), 0.28) 0%, rgba(20, 8, 12, 0.96) 55%, #0c0406 100%) !important;
   min-height: 100vh;
   padding-bottom: 120px !important;
 }
@@ -9675,7 +9676,7 @@ html.needs-auth .discover-screen,
 }
 
 .cat-pill.active {
-  background: linear-gradient(135deg, var(--accent-green) 0%, #E53935 100%);
+  background: linear-gradient(135deg, var(--accent-green) 0%, var(--accent-deep) 100%);
   border-color: transparent;
   color: #ffffff;
   font-weight: 700;
@@ -10986,7 +10987,7 @@ html.needs-auth .auth-gateway-screen,
 }
 
 .nav-tab.active {
-  background: linear-gradient(135deg, var(--accent-green) 0%, #E53935 100%) !important;
+  background: linear-gradient(135deg, var(--accent-green) 0%, var(--accent-deep) 100%) !important;
   border: none !important;
   color: #FFFFFF !important;
   box-shadow: 0 4px 18px rgba(var(--accent-rgb), 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
@@ -11008,7 +11009,7 @@ html.needs-auth .auth-gateway-screen,
 
 .search-filter-chips .chip.active,
 .search-lang-chips .lang-chip.active {
-  background: linear-gradient(135deg, var(--accent-green) 0%, #E53935 100%) !important;
+  background: linear-gradient(135deg, var(--accent-green) 0%, var(--accent-deep) 100%) !important;
   color: #FFFFFF !important;
   font-weight: 700 !important;
   border-color: transparent !important;
@@ -11050,7 +11051,7 @@ html.needs-auth .auth-gateway-screen,
 /* ================= DESIGN & MOTION UPGRADE WAVE 3 ================= */
 /* Home Coral Mini-Player Progress Bar */
 #mini-progress-line {
-  background: linear-gradient(90deg, var(--accent-green) 0%, #E53935 100%) !important;
+  background: linear-gradient(90deg, var(--accent-green) 0%, var(--accent-deep) 100%) !important;
   box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.72) !important;
   transition: width 0.25s linear !important;
 }
@@ -11083,7 +11084,7 @@ html.needs-auth .auth-gateway-screen,
 .recent-play-hover-btn,
 .daily-mix-play-btn,
 .spotlight-play-btn {
-  background: linear-gradient(135deg, var(--accent-green) 0%, #E53935 100%) !important;
+  background: linear-gradient(135deg, var(--accent-green) 0%, var(--accent-deep) 100%) !important;
   color: #FFFFFF !important;
   box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.45) !important;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease !important;
@@ -11196,7 +11197,7 @@ html.needs-auth .auth-gateway-screen,
 
 /* ================= CREATE / IMPORT PLAYLIST MODAL: HOME LUX DESIGN ================= */
 #modal-create-playlist .create-playlist-modal-card {
-  background: radial-gradient(ellipse at 85% 12%, rgba(190, 32, 48, 0.34) 0%, rgba(24, 9, 14, 0.98) 58%, #0e0508 100%) !important;
+  background: radial-gradient(ellipse at 85% 12%, rgba(var(--tint-rgb), 0.34) 0%, rgba(24, 9, 14, 0.98) 58%, #0e0508 100%) !important;
   border: 1px solid rgba(var(--accent-rgb), 0.25) !important;
   border-radius: 24px !important;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), 0 0 36px rgba(var(--accent-rgb), 0.14) !important;
@@ -11229,7 +11230,7 @@ html.needs-auth .auth-gateway-screen,
 }
 
 #modal-create-playlist .pl-tab-btn.active {
-  background: linear-gradient(135deg, var(--accent-green) 0%, #c82439 100%) !important;
+  background: linear-gradient(135deg, var(--accent-green) 0%, var(--accent-deep) 100%) !important;
   color: #ffffff !important;
   box-shadow: 0 4px 16px rgba(var(--accent-rgb), 0.38) !important;
 }
@@ -11260,7 +11261,7 @@ html.needs-auth .auth-gateway-screen,
 }
 
 #modal-create-playlist .modal-btn-confirm {
-  background: linear-gradient(135deg, var(--accent-green) 0%, #c82439 100%) !important;
+  background: linear-gradient(135deg, var(--accent-green) 0%, var(--accent-deep) 100%) !important;
   color: #ffffff !important;
   border: none !important;
   border-radius: 999px !important;
@@ -11321,7 +11322,7 @@ html.needs-auth .auth-gateway-screen,
 }
 
 #view-playlist.home-lux-view .hero-play-btn {
-  background: linear-gradient(135deg, var(--accent-green) 0%, #c82439 100%) !important;
+  background: linear-gradient(135deg, var(--accent-green) 0%, var(--accent-deep) 100%) !important;
   color: #ffffff !important;
   box-shadow: 0 8px 24px rgba(var(--accent-rgb), 0.45) !important;
   border: none !important;
@@ -11351,7 +11352,7 @@ html.needs-auth .auth-gateway-screen,
 
 /* ================= ADD TO PLAYLIST SHEET: HOME LUX DESIGN ================= */
 #modal-add-to-playlist .popup-sheet-content {
-  background: radial-gradient(ellipse at 85% 10%, rgba(190, 32, 48, 0.32) 0%, rgba(22, 8, 13, 0.98) 60%, #0d0407 100%) !important;
+  background: radial-gradient(ellipse at 85% 10%, rgba(var(--tint-rgb), 0.32) 0%, rgba(22, 8, 13, 0.98) 60%, #0d0407 100%) !important;
   border-top: 1px solid rgba(var(--accent-rgb), 0.28) !important;
 }
 
@@ -11379,7 +11380,7 @@ html.needs-auth .auth-gateway-screen,
   width: 48px;
   height: 48px;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent-green) 0%, #c82439 100%) !important;
+  background: linear-gradient(135deg, var(--accent-green) 0%, var(--accent-deep) 100%) !important;
   color: #ffffff !important;
   flex-shrink: 0;
 }

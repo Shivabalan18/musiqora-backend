@@ -1,9 +1,11 @@
-const CACHE_NAME = 'musiqora-v82-release';
+const CACHE_NAME = 'musiqora-v83-release';
 const CORE_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
   '/rooms.css',
+  '/motion.css',
+  '/motion.js',
   '/rooms.js',
   '/errorReporter.js',
   '/recommendationEngine.js',
