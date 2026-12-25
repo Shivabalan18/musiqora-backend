@@ -1,4 +1,5 @@
-const CACHE_NAME = 'musiqora-v89-release';
+const CACHE_NAME = 'musiqora-v90-release';
+const SLOW_MS = 2500;
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -49,16 +50,33 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Network-First strategy for UI & assets (prevents stale HTML/JS mismatch; falls back to cache offline)
+  if (e.request.method !== 'GET') return;
+
+  const fromNetwork = fetch(e.request).then((response) => {
+    if (response && response.status === 200) {
+      const clone = response.clone();
+      e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone)).catch(() => { }));
+    }
+    return response;
+  });
+
+  // Network first, so updates show up straight away. The server can take half a minute to
+  // wake up though, so after SLOW_MS the saved copy is used and the network refreshes it.
+  // Scripts and styles carry ?v= in their address, so a saved page only gets its own files.
+  const fromCache = () => caches.match(e.request).then((hit) =>
+    hit || (e.request.mode === 'navigate' ? caches.match('/') : undefined));
+
+  if (url.origin !== self.location.origin || e.request.headers.has('range')) {
+    e.respondWith(fromNetwork.catch(() => fromCache().then((hit) => hit || Response.error())));
+    return;
+  }
+
+  const slow = new Promise((resolve) => setTimeout(resolve, SLOW_MS)).then(fromCache);
   e.respondWith(
-    fetch(e.request)
-      .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200 && e.request.method === 'GET') {
-          const clone = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
-        }
-        return networkResponse;
-      })
-      .catch(() => caches.match(e.request))
+    Promise.race([
+      fromNetwork.catch(() => fromCache().then((hit) => hit || Response.error())),
+      slow.then((hit) => hit || fromNetwork.catch(() => Response.error()))
+    ])
   );
+  e.waitUntil(fromNetwork.catch(() => { }));
 });

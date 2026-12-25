@@ -1458,6 +1458,7 @@ class MusicRoomManager {
     if (needsReload) {
       if (this.app) {
         this.app.currentTrack = targetTrack;
+        this.app.fetchLyrics?.(targetTrack);
         try {
           if (typeof this.app.updateTrackInfoUI === 'function') this.app.updateTrackInfoUI(targetTrack);
           if (typeof this.app.updateMediaSession === 'function') this.app.updateMediaSession(targetTrack);
@@ -2303,11 +2304,30 @@ class MusicRoomManager {
     this.animFrameId = requestAnimationFrame(updateLoop);
   }
 
+  // The line being sung and the one after it, for songs with timed lyrics.
+  updateRoomLyrics(seconds) {
+    const box = document.getElementById('room-lyrics');
+    if (!box) return;
+    const lines = this.app?.hasSyncedLyrics ? this.app.lyricsLines : [];
+    box.hidden = lines.length === 0;
+    if (box.hidden) return;
+    let i = -1;
+    while (i + 1 < lines.length && lines[i + 1].time <= seconds) i++;
+    const text = (line) => line ? (this.app.isRomanScriptActive ? this.app.transliterateToRoman(line.text) : line.text) || '♪' : '';
+    const show = (id, value) => {
+      const el = document.getElementById(id);
+      if (el.textContent !== value) el.textContent = value;
+    };
+    show('room-lyric-now', i < 0 ? '♪' : text(lines[i]));
+    show('room-lyric-next', text(lines[i + 1]));
+  }
+
   updateRoomProgress() {
     const audio = this.app?.audio;
     if (!this.activeRoom || !audio) return;
 
     const cur = audio.currentTime || 0;
+    this.updateRoomLyrics(cur);
     let dur = 0;
     if (audio.duration && !isNaN(audio.duration) && isFinite(audio.duration) && audio.duration > 0) {
       dur = audio.duration;

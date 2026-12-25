@@ -11,7 +11,7 @@ import urllib.parse
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
@@ -35,6 +35,7 @@ class IsolatedServerTestCase(unittest.TestCase):
             patch.object(server, "ROOMS_STORE_FILE", os.path.join(tmp, "rooms.json")),
             patch.dict(server.ROOMS, {}, clear=True),
             patch.dict(server.AUTH_RATE_LIMITS, {}, clear=True),
+            patch.dict(server.LOGIN_FAILURES, {}, clear=True),
         ]
         for p in self._patches:
             p.start()
@@ -69,6 +70,32 @@ class AuthTests(IsolatedServerTestCase):
         login = self.client.post("/api/auth/login", json={"identifier": "alice", "password": "correct-horse"})
         self.assertEqual(login.status_code, 200)
         self.assertTrue(login.json()["token"])
+
+    def test_google_token_from_another_site_is_refused(self):
+        self.register()
+        def answer(aud):
+            body = json.dumps({"aud": aud, "email": "alice@example.com", "email_verified": "true"}).encode()
+            res = MagicMock(status=200)
+            res.read.return_value = body
+            res.__enter__.return_value = res
+            return res
+        payload = {"email": "alice@example.com", "id_token": "x" * 40}
+        for ids, aud, expected in (("", "evil", 401), ("mine", "evil", 401), ("mine", "mine", 200)):
+            with patch.dict(os.environ, {"MUSIQORA_GOOGLE_CLIENT_IDS": ids}), \
+                    patch.object(server.urllib.request, "urlopen", return_value=answer(aud)):
+                self.assertEqual(self.client.post("/api/auth/gmail", json=payload).status_code, expected, (ids, aud))
+
+    def test_guessing_one_account_is_stopped(self):
+        self.register()
+        for i in range(server.MAX_LOGIN_FAILURES):
+            server.AUTH_RATE_LIMITS.clear()  # as if every attempt came from a new address
+            who = "alice" if i % 2 else "alice@example.com"
+            self.assertEqual(self.client.post("/api/auth/login", json={"identifier": who, "password": "wrong-one"}).status_code, 401)
+        server.AUTH_RATE_LIMITS.clear()
+        right = {"identifier": "alice", "password": "correct-horse"}
+        self.assertEqual(self.client.post("/api/auth/login", json=right).status_code, 429)
+        res = self.client.post("/api/auth/gmail", json={"email": "alice@example.com", "password": "correct-horse"})
+        self.assertEqual(res.status_code, 429)
 
     def test_short_password_rejected(self):
         res = self.client.post("/api/auth/register", json={

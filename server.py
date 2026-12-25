@@ -5821,9 +5821,44 @@ def check_auth_rate_limit(request: Request, max_requests: int = 20, window_sec: 
             raise HTTPException(status_code=429, detail="Too many attempts. Please wait a minute before trying again.")
         AUTH_RATE_LIMITS[key].append(now)
 
+# Failed password attempts per account. The per-address limit above isn't enough on its own:
+# an attacker can use many addresses, and behind a proxy everyone can share one.
+MAX_LOGIN_FAILURES = 10
+LOGIN_FAILURE_WINDOW_SEC = 900
+LOGIN_FAILURES = {}
+
+def _recent_login_failures(account: str) -> list:
+    now = time.time()
+    recent = [t for t in LOGIN_FAILURES.get(account, []) if now - t < LOGIN_FAILURE_WINDOW_SEC]
+    if recent:
+        LOGIN_FAILURES[account] = recent
+    else:
+        LOGIN_FAILURES.pop(account, None)
+    return recent
+
+def check_login_failures(account: str):
+    with AUTH_RATE_LOCK:
+        if len(_recent_login_failures(account)) >= MAX_LOGIN_FAILURES:
+            raise HTTPException(status_code=429, detail="Too many wrong attempts for this account. Please try again in 15 minutes.")
+
+def record_login_failure(account: str):
+    with AUTH_RATE_LOCK:
+        if len(LOGIN_FAILURES) > 5000:
+            for key in list(LOGIN_FAILURES):
+                _recent_login_failures(key)
+        LOGIN_FAILURES.setdefault(account, []).append(time.time())
+
+def google_client_ids() -> set:
+    """Google OAuth client IDs that belong to Musiqora (comma separated in MUSIQORA_GOOGLE_CLIENT_IDS)."""
+    return {c.strip() for c in os.environ.get("MUSIQORA_GOOGLE_CLIENT_IDS", "").split(",") if c.strip()}
+
 def verify_google_id_token(id_token_str: str) -> Optional[dict]:
     """Verifies a Google OAuth ID token using Google's official public tokeninfo endpoint."""
     if not id_token_str or len(id_token_str) < 20:
+        return None
+    client_ids = google_client_ids()
+    if not client_ids:
+        logger.warning("Google sign-in refused: MUSIQORA_GOOGLE_CLIENT_IDS is not set")
         return None
     try:
         url = f"https://oauth2.googleapis.com/tokeninfo?id_token={urllib.parse.quote(id_token_str)}"
@@ -5831,7 +5866,9 @@ def verify_google_id_token(id_token_str: str) -> Optional[dict]:
         with urllib.request.urlopen(req, timeout=5) as resp:
             if resp.status == 200:
                 data = json.loads(resp.read().decode('utf-8'))
-                if str(data.get("email_verified", "")).lower() in ["true", "1"]:
+                # The token must have been issued for this app. Without this check, any other
+                # site the person signs in to with Google could use their token here.
+                if data.get("aud") in client_ids and str(data.get("email_verified", "")).lower() in ["true", "1"]:
                     return data
     except Exception as e:
         logger.warning(f"Google ID token verification notice: {e}")
@@ -6112,7 +6149,7 @@ async def auth_login(request: Request):
     
     if not identifier or not password:
         raise HTTPException(status_code=400, detail="Username/email and password required")
-        
+
     try:
         conn = get_db_connection()
         c = conn.cursor()
@@ -6123,9 +6160,17 @@ async def auth_login(request: Request):
         ''', (identifier, identifier))
         row = c.fetchone()
         
+        # Count by account, so trying the username and then the email doesn't double the allowance.
+        account = str(row[2] or row[1]).lower() if row else identifier
+        try:
+            check_login_failures(account)
+        except HTTPException:
+            conn.close()
+            raise
         # One message for both cases, so the form doesn't reveal which accounts exist.
         if not row or not verify_pw(password, row[3], row[4]):
             conn.close()
+            record_login_failure(account)
             raise HTTPException(status_code=401, detail="Incorrect username/email or password.")
 
         user_id, username, email, pw_hash, salt, display_name, avatar_url, tier = row
@@ -6197,12 +6242,19 @@ async def auth_gmail(request: Request):
         if row:
             user_id, username, email, display_name, avatar_url, tier, pw_hash, salt, auth_provider = row
             if not google_id_token:
+                if password or device_secret:
+                    try:
+                        check_login_failures(email)
+                    except HTTPException:
+                        conn.close()
+                        raise
                 if auth_provider == 'password':
                     if not password:
                         conn.close()
                         raise HTTPException(status_code=401, detail="This account is password-protected. Please enter your password to sign in.")
                     if not verify_pw(password, pw_hash, salt):
                         conn.close()
+                        record_login_failure(email)
                         raise HTTPException(status_code=401, detail="Incorrect password for this account.")
                 elif auth_provider == 'google':
                     if not password or not verify_pw(password, pw_hash, salt):
@@ -6213,6 +6265,7 @@ async def auth_gmail(request: Request):
                     if password:
                         if not verify_pw(password, pw_hash, salt):
                             conn.close()
+                            record_login_failure(email)
                             raise HTTPException(status_code=401, detail="Incorrect password for this account.")
                     elif not device_secret or not verify_pw(device_secret, pw_hash, salt):
                         conn.close()
@@ -6930,7 +6983,9 @@ def ping_server():
                 pub_url = tf.read().strip()
     except Exception:
         pass
-    return {"status": "ok", "app": "musiqora", "version": "2.0.0", "public_url": pub_url}
+    return {"status": "ok", "app": "musiqora", "version": "2.0.0", "public_url": pub_url,
+            # False on a host with a temporary disk means accounts are lost on restart.
+            "database": db.is_postgres()}
 
 @app.get("/api/network/info")
 def get_network_info():

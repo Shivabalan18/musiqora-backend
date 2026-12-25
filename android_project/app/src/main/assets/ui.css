@@ -484,3 +484,10 @@ html, body { background-color: var(--page); }
 #home-starter-section { margin: 4px 0 28px !important; }
 #opt-action-like:not(.liked) { color: inherit !important; }
 #btn-open-wrapped, #btn-profile-wrapped, .wrapped-entry-btn { background: var(--surface-2) !important; color: #fff !important; box-shadow: none !important; }
+
+/* ---------- Lyrics in a room ---------- */
+.room-lyrics { margin-top: 14px; text-align: center; min-height: 54px; }
+.room-lyrics[hidden] { display: none; }
+.room-lyrics p { margin: 0; overflow-wrap: anywhere; }
+#room-lyric-now { font-size: 18px; font-weight: 700; line-height: 1.3; color: #fff; }
+#room-lyric-next { margin-top: 4px; font-size: 14px; color: var(--text-2); }

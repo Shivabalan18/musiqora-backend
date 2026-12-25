@@ -10,8 +10,8 @@ android {
         applicationId "com.musiqora.music"
         minSdk 24
         targetSdk 34
-        versionCode 4
-        versionName "1.1.0"
+        versionCode 5
+        versionName "1.2.0"
     }
 
     // Signing secrets live in android_project/keystore.properties (not in git):
@@ -57,6 +57,8 @@ android {
 
     aaptOptions {
         noCompress "mp3", "jpg", "jpeg"
+        // Don't pack a downloaded copy of the app inside the app (the rest is Android's default list).
+        ignoreAssetsPattern "!*.apk:!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
     }
 
     lint {

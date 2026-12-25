@@ -8989,6 +8989,7 @@ class SpotifyApp {
     this.lyricsLines = [];
     this.hasSyncedLyrics = false;
     this.currentLyricIndex = -1;
+    this.lyricsTrackId = track.id;
 
     const cacheKey = `musiqora_lyrics_${track.id}`;
     let cached = null;
@@ -9017,6 +9018,7 @@ class SpotifyApp {
         return;
       }
       const data = await res.json();
+      if (this.lyricsTrackId !== track.id) return; // the song changed while this was loading
 
       if ((data.lines && data.lines.length > 0) || data.plain) {
         try {

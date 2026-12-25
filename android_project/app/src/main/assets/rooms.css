@@ -98,19 +98,6 @@
   background: rgba(255, 255, 255, 0.14);
 }
 
-.rooms-live-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(16, 185, 129, 0.32);
-  border-radius: 500px;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #34d399;
-}
-
 .pulse-dot {
   width: 7px;
   height: 7px;
@@ -287,38 +274,6 @@
 }
 
 /* Quick Start Mood Chips */
-.room-mood-chips {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: none;
-}
-
-.room-mood-chips::-webkit-scrollbar {
-  display: none;
-}
-
-.quick-mood-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 14px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 0.2s ease, transform 0.15s ease;
-}
-
-.quick-mood-chip:active {
-  transform: scale(0.95);
-  background: rgba(var(--accent-rgb), 0.2);
-}
 
 .mood-dot {
   width: 7px;
@@ -419,172 +374,7 @@
   text-align: center;
 }
 
-/* Mood Filter Chips */
-.room-filter-chips {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-  margin-bottom: 24px;
-  scrollbar-width: none;
-}
-
-.room-filter-chips::-webkit-scrollbar {
-  display: none;
-}
-
-.room-filter-chip {
-  padding: 7px 16px;
-  border-radius: 500px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.2s;
-}
-
-.room-filter-chip.active,
-.room-filter-chip:hover {
-  background: rgba(var(--accent-rgb), 0.2);
-  border-color: var(--accent-green);
-  color: #fff;
-}
-
-/* Friends Listening Shelf */
-.rooms-section-title {
-  font-size: 18px;
-  font-weight: 800;
-  color: #fff;
-  margin: 0 0 14px 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.friends-listening-row {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 12px;
-  margin-bottom: 28px;
-  scrollbar-width: none;
-}
-
-.friends-listening-row::-webkit-scrollbar {
-  display: none;
-}
-
-.friend-listen-pill {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 14px 8px 10px;
-  border-radius: 500px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.2s;
-}
-
-.friend-listen-pill:hover {
-  background: rgba(var(--accent-rgb), 0.15);
-  border-color: rgba(var(--accent-rgb), 0.4);
-}
-
-.friend-avatar-circle {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent-green), var(--accent-green));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  position: relative;
-}
-
-.friend-avatar-circle::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #10b981;
-  border: 2px solid #0a0714;
-}
-
-.friend-listen-name {
-  font-size: 13px;
-  font-weight: 700;
-  color: #fff;
-}
-
-.friend-listen-room {
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.55);
-}
-
 /* Public & Active Rooms Grid */
-.active-rooms-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
-}
-
-.active-room-card {
-  position: relative;
-  border-radius: 20px;
-  background: var(--room-surface);
-  border: 1px solid var(--room-border);
-  backdrop-filter: blur(20px);
-  overflow: hidden;
-  cursor: pointer;
-  transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-  display: flex;
-  flex-direction: column;
-}
-
-.active-room-card:hover {
-  transform: translateY(-4px);
-  border-color: var(--room-border-glow);
-  box-shadow: var(--room-glow);
-}
-
-.room-card-cover-wrap {
-  position: relative;
-  width: 100%;
-  height: 140px;
-  overflow: hidden;
-  background: #181130;
-}
-
-.room-card-cover {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.4s ease;
-}
-
-.active-room-card:hover .room-card-cover {
-  transform: scale(1.05);
-}
-
-.room-card-badge-row {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 10px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  z-index: 2;
-}
 
 .room-mood-badge {
   padding: 4px 10px;
@@ -598,122 +388,6 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-.room-card-members {
-  padding: 4px 10px;
-  border-radius: 500px;
-  background: rgba(16, 185, 129, 0.2);
-  border: 1px solid rgba(16, 185, 129, 0.4);
-  color: #34d399;
-  font-size: 11px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.room-card-body {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  justify-content: space-between;
-}
-
-.room-card-title {
-  font-size: 16px;
-  font-weight: 800;
-  color: #fff;
-  margin-bottom: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.room-card-host-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.6);
-  margin-bottom: 12px;
-}
-
-.room-now-playing-box {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.room-np-bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 2.5px;
-  height: 16px;
-}
-
-.room-np-bar {
-  width: 3px;
-  background: var(--accent-green);
-  border-radius: 2px;
-  animation: equalize 1s infinite alternate;
-}
-
-.room-np-bar:nth-child(1) {
-  height: 60%;
-  animation-delay: 0.1s;
-}
-
-.room-np-bar:nth-child(2) {
-  height: 100%;
-  animation-delay: 0.3s;
-}
-
-.room-np-bar:nth-child(3) {
-  height: 40%;
-  animation-delay: 0.2s;
-}
-
-.room-np-bar:nth-child(4) {
-  height: 80%;
-  animation-delay: 0.4s;
-}
-
-@keyframes equalize {
-  0% {
-    height: 20%;
-  }
-
-  100% {
-    height: 100%;
-  }
-}
-
-.room-np-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.room-np-track {
-  font-size: 12px;
-  font-weight: 700;
-  color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.room-np-artist {
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.5);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* ================= 2. MAIN LISTENING ROOM INTERFACE ================= */
@@ -1056,14 +730,6 @@
 }
 
 /* Visualizer Bars Canvas */
-.room-visualizer-canvas-wrap {
-  width: 100%;
-  height: 48px;
-  margin: 12px 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
 
 #room-visualizer-canvas {
   width: 100%;
@@ -1166,17 +832,6 @@
 }
 
 /* Live Emoji Reactions Toolbar */
-.room-reaction-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 500px;
-  backdrop-filter: blur(15px);
-  margin-bottom: 20px;
-}
 
 .reaction-btn {
   background: none;
@@ -1190,35 +845,6 @@
 
 .reaction-btn:hover {
   transform: scale(1.35);
-}
-
-/* Special Room Actions: Mystery DJ, Song Battle, Room Memories */
-.room-special-actions-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  justify-content: center;
-  width: 100%;
-}
-
-.btn-special-feature {
-  padding: 8px 16px;
-  border-radius: 500px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #fff;
-  font-size: 12.5px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.btn-special-feature:hover {
-  background: rgba(var(--accent-rgb), 0.25);
-  border-color: var(--accent-green);
 }
 
 /* Song battle: voting card in the room, and the song picker */

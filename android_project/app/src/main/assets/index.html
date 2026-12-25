@@ -19,15 +19,17 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=3.8.0">
-  <link rel="stylesheet" href="rooms.css?v=4.0.0">
-  <link rel="stylesheet" href="motion.css?v=3.8.0">
-  <link rel="stylesheet" href="ui.css?v=4.0.0">
+  <link rel="stylesheet" href="styles.css?v=4.1.0">
+  <link rel="stylesheet" href="rooms.css?v=4.1.0">
+  <link rel="stylesheet" href="motion.css?v=4.1.0">
+  <link rel="stylesheet" href="ui.css?v=4.1.0">
   <script>
     (function () {
       try {
         var sess = localStorage.getItem('musiqora_user_session');
         var isLogin = window.location.search.indexOf('login') !== -1 || window.location.hash.indexOf('login') !== -1;
+        // Friends opening an invite link go straight to the room, not the welcome screen.
+        if (/[?&](room|jam|invite)=/.test(window.location.search)) localStorage.setItem('musiqora_welcome_seen', '1');
         var isGuest = sess && (sess.indexOf('"id":0') !== -1 || sess.indexOf('guest@musiqora.local') !== -1);
         var seenWelcome = localStorage.getItem('musiqora_welcome_seen') === '1';
         if (((!sess || sess === 'null' || isGuest) && !seenWelcome) || isLogin) {
@@ -992,6 +994,11 @@
                   <path d="M12 5v14M5 12h14" />
                 </svg>
               </button>
+            </div>
+
+            <div id="room-lyrics" class="room-lyrics" hidden>
+              <p id="room-lyric-now"></p>
+              <p id="room-lyric-next"></p>
             </div>
 
             <div id="room-battle-banner" class="room-battle-banner" aria-live="polite" hidden></div>
@@ -2634,18 +2641,16 @@
             <div>
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                 <label for="modal-login-pwd"
-                  style="font-size: 11.5px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.5px;">Password
-                  (optional for 1-Tap)</label>
+                  style="font-size: 11.5px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.5px;">Password</label>
                 <button type="button" id="modal-login-toggle-pwd"
                   style="background: none; border: none; color: #64748B; font-size: 11px; cursor: pointer; text-decoration: underline;">Show</button>
               </div>
-              <input type="password" id="modal-login-pwd" placeholder="Leave empty for 1-Tap or enter password"
+              <input type="password" id="modal-login-pwd" placeholder="Leave empty if you never set one"
                 autocomplete="current-password"
                 style="width: 100%; height: 44px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 0 14px; color: #fff; font-size: 13.5px; outline: none; box-sizing: border-box;">
             </div>
             <button type="submit" id="btn-modal-do-login"
-              style="width: 100%; height: 46px; border-radius: 500px; background: var(--accent-green); color: #000; font-size: 14.5px; font-weight: 800; border: none; cursor: pointer; margin-top: 4px; box-shadow: 0 4px 14px rgba(var(--accent-rgb),0.35);">Sign
-              In / Instant Connect</button>
+              style="width: 100%; height: 46px; border-radius: 500px; background: var(--accent-green); color: #000; font-size: 14.5px; font-weight: 800; border: none; cursor: pointer; margin-top: 4px; box-shadow: 0 4px 14px rgba(var(--accent-rgb),0.35);">Sign In</button>
             <button type="button" id="btn-forgot-password"
               style="align-self: center; background: none; border: none; color: var(--text-muted, #94A3B8); font-size: 12.5px; text-decoration: underline; cursor: pointer; padding: 4px;">Forgot
               password?</button>
@@ -2699,7 +2704,7 @@
 
           <p
             style="font-size: 11.5px; color: #64748B; margin-top: 14px; margin-bottom: 0; line-height: 1.4; text-align: center;">
-            Instant login. Playlists and favorites sync across all your phones & devices automatically.
+            Your playlists and favorites sync across your devices.
           </p>
         </div>
 
@@ -3370,9 +3375,9 @@
   <script src="home.js?v=3.4.0"></script>
   <script src="blockedContentManager.js"></script>
   <script src="qrcode.min.js"></script>
-  <script src="rooms.js?v=4.0.0"></script>
+  <script src="rooms.js?v=4.1.0"></script>
   <script src="motion.js?v=4.0.0"></script>
-  <script src="app.js?v=4.0.0"></script>
+  <script src="app.js?v=4.1.0"></script>
 </body>
 
 </html>
