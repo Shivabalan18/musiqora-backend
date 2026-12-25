@@ -429,3 +429,58 @@ html, body { background-color: var(--page); }
 #invite-modal-room-link { padding: 10px 12px; }
 .room-search-quick-tags { flex: none; }
 .room-tag-chip { flex: none; min-height: 36px; border-color: transparent; }
+
+/* ---------- First-visit Home ---------- */
+#home-starter-section.is-done { display: none !important; }
+.starter-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.starter-tile {
+  height: 72px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: flex-end;
+  border: 0;
+  border-radius: 12px;
+  background: rgb(var(--tile));
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+.starter-tile:active { transform: scale(0.97); }
+@media (min-width: 900px) { .starter-grid { grid-template-columns: repeat(6, 1fr); } .starter-tile { height: 96px; } }
+
+/* ---------- Popups reviewed later ---------- */
+#opt-more-group[hidden], #opt-more-toggle[hidden] { display: none !important; }
+#opt-more-toggle { color: var(--text-2); }
+#opt-action-hide-song, #opt-action-block-artist { color: inherit !important; }
+.conflict-opt-icon:empty, .taste-headline-icon:empty { display: none; }
+#sleep-timer-options-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#sleep-timer-options-list .sheet-option-item { margin: 0 !important; justify-content: center; text-align: center; }
+#sleep-timer-options-list :is([data-timer="track"], [data-timer="0"], [data-timer="close"]) { grid-column: 1 / -1; }
+#sleep-timer-options-list [data-timer="0"] { order: 1; }
+#sleep-timer-options-list [data-timer="close"] { order: 2; }
+#modal-equalizer .sheet-option-item.selected { color: var(--accent-green) !important; border: 1px solid var(--accent-green) !important; box-shadow: none !important; }
+.audio-studio-tab { white-space: nowrap; }
+#modal-family-profiles p, #modal-network-info .popup-sheet-title + p { text-align: left !important; }
+#auth-view-profile button:not(.icon-btn-ghost) { min-height: 44px; }
+#auth-view-profile input { min-height: 44px; min-width: 0; font-size: 16px !important; }
+#btn-profile-logout-all { background: rgba(255, 255, 255, 0.06) !important; border-color: transparent !important; color: #fff !important; }
+#profile-stat-playlists { color: #fff !important; }
+#profile-modal-avatar { background: var(--accent-green) !important; color: var(--on-accent) !important; }
+
+/* ---------- Room on a computer: let the cover fill the space ---------- */
+.member-role-badge { display: flex; }
+@media (min-width: 900px) {
+  .room-player-card { max-width: 480px; width: 100%; margin: 0 auto; }
+  .room-player-top-row { flex-direction: column; align-items: stretch; gap: 20px; }
+  .room-artwork-stage { width: min(100%, 46vh); height: auto; aspect-ratio: 1; margin: 0 auto; }
+  .room-artwork-img { width: 100% !important; height: 100% !important; border-radius: 16px; }
+  .room-track-meta { text-align: center; }
+  .room-track-title { font-size: 26px; }
+}
+#home-starter-section { margin: 4px 0 28px !important; }
+#opt-action-like:not(.liked) { color: inherit !important; }
+#btn-open-wrapped, #btn-profile-wrapped, .wrapped-entry-btn { background: var(--surface-2) !important; color: #fff !important; box-shadow: none !important; }

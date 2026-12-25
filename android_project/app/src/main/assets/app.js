@@ -700,6 +700,9 @@ class SpotifyApp {
     this.optActionDownload = document.getElementById('opt-action-download');
     this.optActionRadio = document.getElementById('opt-action-radio');
     this.optActionViewArtist = document.getElementById('opt-action-view-artist');
+    this.optMoreToggle = document.getElementById('opt-more-toggle');
+    this.optMoreGroup = document.getElementById('opt-more-group');
+    this.optMoreToggle?.addEventListener('click', () => this.showMoreSongOptions(true));
     this.optActionShare = document.getElementById('opt-action-share');
     this.optActionMoveUp = document.getElementById('opt-action-move-up');
     this.optActionMoveDown = document.getElementById('opt-action-move-down');
@@ -851,11 +854,12 @@ class SpotifyApp {
     });
 
     // Trending Search Quick-Pills (1-tap instant search)
-    document.querySelectorAll('.trending-chip').forEach(chip => {
+    document.querySelectorAll('.trending-chip, .starter-tile').forEach(chip => {
       chip.addEventListener('click', () => {
         const query = chip.dataset.query;
         if (query && this.inputSearch) {
           this.triggerHaptic(12);
+          if (chip.classList.contains('starter-tile')) this.switchTab('search');
           this.inputSearch.value = query;
           if (this.btnSearchClear) this.btnSearchClear.style.display = 'block';
           this.performSpotifySearch(query, 'all');
@@ -4055,7 +4059,7 @@ class SpotifyApp {
       const curPwdInput = document.getElementById('input-profile-cur-pwd');
       if (curPwdInput) curPwdInput.style.display = noPassword ? 'none' : '';
       const pwdBtn = document.getElementById('btn-profile-change-pwd');
-      if (pwdBtn) pwdBtn.textContent = noPassword ? '🔒 Set password' : '🔒 Password';
+      if (pwdBtn) pwdBtn.textContent = noPassword ? 'Set password' : 'Password';
       if (avatarEl) avatarEl.textContent = name.charAt(0).toUpperCase();
       if (likedCountEl) likedCountEl.textContent = (this.likedSongs instanceof Set ? this.likedSongs.size : this.likedSongs?.length) || 0;
       if (plCountEl) plCountEl.textContent = this.customPlaylists?.length || 0;
@@ -9110,7 +9114,7 @@ class SpotifyApp {
     if (this.lyricsLines.length === 0) {
       this.lyricsScrollBox.innerHTML = `
         <div class="lyric-line active" style="text-align: center; margin-top: 40px;">
-          Enjoy the music! 320 kbps Studio Lossless Sound.
+          No lyrics for this song yet
         </div>
       `;
       return;
@@ -9983,10 +9987,10 @@ class SpotifyApp {
 
     let textLines = [];
     const activeEl = document.querySelector('#modal-lyrics .lyric-line.active');
-    if (activeEl && activeEl.innerText && !activeEl.innerText.includes('Enjoy the music')) {
+    if (activeEl && activeEl.innerText && !activeEl.innerText.includes('No lyrics for this song')) {
       textLines.push(activeEl.innerText.trim());
       const nextEl = activeEl.nextElementSibling;
-      if (nextEl && nextEl.innerText && !nextEl.innerText.includes('Enjoy the music')) {
+      if (nextEl && nextEl.innerText && !nextEl.innerText.includes('No lyrics for this song')) {
         textLines.push(nextEl.innerText.trim());
       }
     } else {
@@ -11328,7 +11332,7 @@ class SpotifyApp {
 
   showToast(msg) {
     if (!this.toastNotification) return;
-    this.toastText.innerText = msg;
+    this.toastText.innerText = String(msg ?? '').replace(/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D)+\s*/u, '');
     this.toastNotification.classList.add('show');
     clearTimeout(this.toastTimeout);
     this.toastTimeout = setTimeout(() => {
@@ -11352,6 +11356,8 @@ class SpotifyApp {
 
   renderRecentlyPlayedHome() {
     if (!this.recentlyPlayedSection || !this.recentScrollRow) return;
+    const starter = document.getElementById('home-starter-section');
+    if (starter) starter.classList.toggle('is-done', this.recentlyPlayed.length > 0);
     if (this.recentlyPlayed.length === 0) {
       this.recentlyPlayedSection.style.display = 'none';
       return;
@@ -11378,7 +11384,16 @@ class SpotifyApp {
 
   // ================= SPOTIFY SUITE: 3-DOTS SONG OPTIONS =================
 
+  showMoreSongOptions(show) {
+    if (!this.optMoreGroup || !this.optMoreToggle) return;
+    this.optMoreGroup.hidden = !show;
+    this.optMoreToggle.hidden = show;
+    this.optMoreToggle.setAttribute('aria-expanded', String(show));
+    if (show) this.optMoreGroup.querySelector('button')?.focus({ preventScroll: true });
+  }
+
   openSongOptions(track, index, isCustom = false) {
+    this.showMoreSongOptions(false);
     this.activeSongOptionTrack = track;
     this.activeSongOptionIndex = index;
     this.activeSongOptionIsCustom = isCustom;
@@ -11421,7 +11436,7 @@ class SpotifyApp {
     const optHideSongText = document.getElementById('opt-hide-song-text');
     if (optHideSongText) {
       const isHidden = this.blockedContentManager ? this.blockedContentManager.isSongHidden(track.id) : (this.hiddenSongs && this.hiddenSongs.has(track.id));
-      optHideSongText.innerText = isHidden ? 'Unhide this song' : "I don't like this song (Hide)";
+      optHideSongText.innerText = isHidden ? 'Unhide this song' : 'Hide this song';
     }
 
     const optAddRoomQueue = document.getElementById('opt-action-add-room-queue');

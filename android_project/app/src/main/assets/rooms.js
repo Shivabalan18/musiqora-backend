@@ -1390,7 +1390,7 @@ class MusicRoomManager {
         </button>`;
     };
     box.innerHTML = `
-      <div class="battle-header-title"><span>⚔️ Song battle</span><span class="battle-time"></span></div>
+      <div class="battle-header-title"><span>Song battle</span><span class="battle-time"></span></div>
       <div class="battle-matchup-row">${side('a')}<span class="battle-vs">VS</span>${side('b')}</div>`;
     box.hidden = false;
     const time = box.querySelector('.battle-time');
@@ -1826,7 +1826,7 @@ class MusicRoomManager {
           <div class="room-member-avatar-chip" title="${esc(p.name)}" data-member-index="${idx}">
             <div class="member-circle-wrap">
               <span>${esc(p.avatar || '🎧')}</span>
-              ${isHost ? '<span class="member-role-badge">👑</span>' : ''}
+              ${isHost ? '<span class="member-role-badge" title="Host"><svg width="12" height="12" viewBox="0 0 24 24" fill="#ffc93c" aria-label="Host"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg></span>' : ''}
             </div>
             <span>${esc(p.name)}${isYou ? ' (You)' : ''}</span>
             ${isDj ? '<span class="dj-active-indicator">DJ</span>' : ''}
@@ -1935,9 +1935,9 @@ class MusicRoomManager {
             </div>
           </div>
           <div class="room-queue-actions-row">
-            ${canReorder && idx > 0 ? `<button class="btn-room-q-act" title="Move Up" onclick="window.musicRooms.reorderQueue(${idx}, ${idx - 1})">▲</button>` : ''}
-            ${canReorder && idx < queue.length - 1 ? `<button class="btn-room-q-act" title="Move Down" onclick="window.musicRooms.reorderQueue(${idx}, ${idx + 1})">▼</button>` : ''}
-            ${canDelete ? `<button class="btn-room-q-act btn-q-del" title="Remove" onclick="window.musicRooms.removeFromQueue(${idx})">🗑️</button>` : ''}
+            ${canReorder && idx > 0 ? `<button class="btn-room-q-act" title="Move Up" onclick="window.musicRooms.reorderQueue(${idx}, ${idx - 1})"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg></button>` : ''}
+            ${canReorder && idx < queue.length - 1 ? `<button class="btn-room-q-act" title="Move Down" onclick="window.musicRooms.reorderQueue(${idx}, ${idx + 1})"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button>` : ''}
+            ${canDelete ? `<button class="btn-room-q-act btn-q-del" title="Remove" onclick="window.musicRooms.removeFromQueue(${idx})"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>` : ''}
           </div>
         </div>
       `;
@@ -2188,7 +2188,7 @@ class MusicRoomManager {
           <span class="chat-time">${esc(dateStr)}</span>
         </div>
         <div class="chat-text">
-          ${esc(msg.text)}
+          ${esc(isSystem ? String(msg.text || '').replace(/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D)+\s*/u, '') : msg.text)}
           ${recCard}
         </div>
       </div>

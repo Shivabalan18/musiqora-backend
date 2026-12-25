@@ -383,7 +383,7 @@
     btn.type = 'button';
     btn.className = 'wrapped-share';
     btn.style.cssText = 'width:100%;border:0;border-radius:999px;padding:12px;font-weight:800;margin:-8px 0 16px;cursor:pointer;background:linear-gradient(135deg,#ff3d6e,#8a2be2);color:#fff;';
-    btn.textContent = `🎁 Your ${new Date().getFullYear()} in music`;
+    btn.textContent = `Your ${new Date().getFullYear()} in music`;
     btn.addEventListener('click', openWrapped);
     grid.parentNode.insertBefore(btn, grid.nextSibling);
   }

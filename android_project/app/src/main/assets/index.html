@@ -20,9 +20,9 @@
     href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=3.8.0">
-  <link rel="stylesheet" href="rooms.css?v=3.9.0">
+  <link rel="stylesheet" href="rooms.css?v=4.0.0">
   <link rel="stylesheet" href="motion.css?v=3.8.0">
-  <link rel="stylesheet" href="ui.css?v=3.9.0">
+  <link rel="stylesheet" href="ui.css?v=4.0.0">
   <script>
     (function () {
       try {
@@ -264,6 +264,19 @@
           <div id="recently-played-section" class="home-shelf" data-home-group="all" style="display: none;">
             <div class="home-lux-section-header"><h2 class="home-lux-title">Jump back in</h2></div>
             <div id="recent-scroll-row" class="home-shelf-row"></div>
+          </div>
+
+          <!-- Shown until there is something to jump back into -->
+          <div id="home-starter-section" class="home-shelf" data-home-group="all">
+            <div class="home-lux-section-header"><h2 class="home-lux-title">What are you in the mood for?</h2></div>
+            <div class="starter-grid">
+              <button type="button" class="starter-tile" data-query="Love songs" style="--tile: 168, 45, 84">Love</button>
+              <button type="button" class="starter-tile" data-query="Party hits" style="--tile: 176, 82, 28">Party</button>
+              <button type="button" class="starter-tile" data-query="Chill songs" style="--tile: 32, 104, 128">Chill</button>
+              <button type="button" class="starter-tile" data-query="Workout songs" style="--tile: 122, 48, 150">Workout</button>
+              <button type="button" class="starter-tile" data-query="Melody songs" style="--tile: 38, 112, 78">Melody</button>
+              <button type="button" class="starter-tile" data-query="Ilaiyaraaja" style="--tile: 126, 92, 40">Classics</button>
+            </div>
           </div>
 
           <!-- Top chart: filled by home.js with today's top chart in the user's languages -->
@@ -1011,7 +1024,7 @@
               <div class="queue-header-actions">
                 <span style="font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.7);">Upcoming Tracks</span>
                 <button type="button" class="btn-room-pill" id="btn-room-song-battle"
-                  style="padding: 5px 12px; font-size: 11.5px; margin-left: auto; margin-right: 8px;" hidden>⚔️ Battle</button>
+                  style="padding: 5px 12px; font-size: 11.5px; margin-left: auto; margin-right: 8px;" hidden>Battle</button>
                 <button type="button" class="btn-room-pill" style="padding: 5px 12px; font-size: 11.5px;"
                   onclick="window.musicRooms.promptAddSongToRoomQueue()">+ Add Song</button>
               </div>
@@ -1039,7 +1052,7 @@
         <div class="preview-pulse-dot"></div>
         <img id="preview-bar-thumb" src="icon.png" alt="Preview">
         <div class="preview-bar-info">
-          <div class="preview-bar-label">🎧 30s Quick Preview</div>
+          <div class="preview-bar-label">30s Quick Preview</div>
           <div id="preview-bar-title" class="preview-bar-title">Song Title</div>
         </div>
       </div>
@@ -1051,7 +1064,7 @@
       </div>
       <div class="preview-bar-actions">
         <button id="btn-preview-play-full" class="preview-action-btn primary" title="Play Full Track">▶ Full</button>
-        <button id="btn-preview-queue-next" class="preview-action-btn" title="Play Next">⏭️ Next</button>
+        <button id="btn-preview-queue-next" class="preview-action-btn" title="Play Next">⏭Next</button>
         <button id="btn-preview-stop" class="preview-action-btn close" title="Stop Preview">✕</button>
       </div>
     </div>
@@ -1258,7 +1271,7 @@
         <div class="sheet-lyrics-live-strip" id="sheet-lyrics-preview-card" role="button" tabindex="0"
           title="Tap to open full-screen karaoke lyrics">
           <div class="lyrics-strip-header">
-            <span class="lyrics-strip-badge">🎤 LYRICS</span>
+            <span class="lyrics-strip-badge">LYRICS</span>
             <span class="lyrics-strip-expand">Full Screen ↗</span>
           </div>
           <div class="lyrics-strip-curr" id="lyrics-prev-curr">Tap to open synchronized lyrics</div>
@@ -1298,7 +1311,7 @@
       <div class="car-mode-top">
         <button type="button" class="car-mode-exit-btn" id="btn-exit-car-mode">✕ Exit Car Mode</button>
         <div class="car-mode-badge">
-          <span>🚗</span> CAR DRIVING MODE
+          CAR DRIVING MODE
         </div>
       </div>
 
@@ -1377,9 +1390,9 @@
 
         <!-- Studio Navigation Tabs -->
         <div class="audio-studio-tabs">
-          <button class="audio-studio-tab active" id="tab-btn-eq">Equalizer (5-Band)</button>
-          <button class="audio-studio-tab" id="tab-btn-playback">Playback Settings</button>
-          <button class="audio-studio-tab" id="tab-btn-blocked">Blocked Content (<span
+          <button class="audio-studio-tab active" id="tab-btn-eq">Equalizer</button>
+          <button class="audio-studio-tab" id="tab-btn-playback">Playback</button>
+          <button class="audio-studio-tab" id="tab-btn-blocked">Blocked (<span
               id="blocked-items-badge">0</span>)</button>
         </div>
 
@@ -1509,7 +1522,7 @@
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
               <div
                 style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #ef4444; display: flex; align-items: center; gap: 5px;">
-                <span>🚫</span> Blocked Artists (<span id="blocked-artists-count">0</span>)
+                Blocked Artists (<span id="blocked-artists-count">0</span>)
               </div>
             </div>
             <div id="blocked-artists-list" class="blocked-items-container">
@@ -1522,7 +1535,7 @@
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
               <div
                 style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #f59e0b; display: flex; align-items: center; gap: 5px;">
-                <span>⛔</span> Hidden Songs (<span id="hidden-songs-count">0</span>)
+                Hidden Songs (<span id="hidden-songs-count">0</span>)
               </div>
             </div>
             <div id="hidden-songs-list" class="blocked-items-container">
@@ -1569,11 +1582,11 @@
           </div>
           <div class="lyrics-controls" style="display: flex; gap: 6px; align-items: center;">
             <button type="button" id="btn-lyrics-share" class="lyrics-toggle-btn" title="Create Lyrics Story Card"
-              aria-label="Share Story Card">✨ Card</button>
+              aria-label="Share Story Card">Card</button>
             <button type="button" id="btn-lyrics-sing" class="lyrics-toggle-btn"
-              title="Karaoke Sing Mode (Reduce Vocals)" aria-label="Sing Mode">🎤 Sing</button>
+              title="Karaoke Sing Mode (Reduce Vocals)" aria-label="Sing Mode">Sing</button>
             <button type="button" id="btn-lyrics-script" class="lyrics-toggle-btn"
-              title="Toggle Tanglish / Roman Script" aria-label="Script Toggle">🔤 Script</button>
+              title="Toggle Tanglish / Roman Script" aria-label="Script Toggle">Script</button>
             <button type="button" id="btn-lyrics-font-dec" class="lyrics-font-btn" title="Decrease font size"
               aria-label="Decrease text size">A−</button>
             <button type="button" id="btn-lyrics-font-inc" class="lyrics-font-btn" title="Increase font size"
@@ -1582,7 +1595,7 @@
         </div>
 
         <div class="lyrics-scroll-container" id="lyrics-scroll-box" style="position: relative; z-index: 1;">
-          <div class="lyric-line active">Enjoy the music! 320 kbps Studio Sound</div>
+          <div class="lyric-line active">No lyrics for this song yet</div>
         </div>
 
         <!-- Floating "Jump to Playing / Sync" Pill -->
@@ -1628,7 +1641,7 @@
     <div class="popup-sheet-overlay dialog-centered-modal" id="modal-lyrics-card">
       <div class="popup-sheet-content">
         <div class="sheet-drag-handle"></div>
-        <div class="popup-sheet-title">Lyrics Story Card ✨</div>
+        <div class="popup-sheet-title">Lyrics Story Card </div>
         <div style="font-size: 12px; color: var(--text-subdued); margin-bottom: 12px;">Tap lines to select quotes, then
           save or share!</div>
 
@@ -1638,10 +1651,10 @@
 
         <div class="lyrics-card-actions">
           <button type="button" class="lyrics-card-btn-download" id="btn-card-download">
-            <span>⬇️</span> Save PNG
+            Save PNG
           </button>
           <button type="button" class="lyrics-card-btn-share" id="btn-card-share">
-            <span>📤</span> Share Story
+            Share Story
           </button>
         </div>
       </div>
@@ -1679,12 +1692,6 @@
             </svg>
             <span>Queue in Live Music Room</span>
           </button>
-          <button class="song-opt-item" id="opt-action-preview-audio">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 3v9.28a4.39 4.39 0 0 0-1.5-.28 4.41 4.41 0 1 0 4.41 4.41V7h4V3h-6.91z" />
-            </svg>
-            <span id="opt-preview-text">Quick 30s Audio Preview</span>
-          </button>
           <button class="song-opt-item" id="opt-action-play-next">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
               <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
@@ -1704,12 +1711,32 @@
             </svg>
             <span id="opt-download-text">Download for Offline</span>
           </button>
+          <button class="song-opt-item" id="opt-action-share">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92c0-1.61-1.31-2.92-2.92-2.92z" />
+            </svg>
+            <span>Share Song</span>
+          </button>
+          <button class="song-opt-item" id="opt-action-remove-custom" style="display: none; color: #ff6b6b;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+            </svg>
+            <span>Remove from Playlist</span>
+          </button>
+          <button class="song-opt-item" id="opt-more-toggle" type="button" aria-expanded="false" aria-controls="opt-more-group">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z" />
+            </svg>
+            <span>More options</span>
+          </button>
+          <div id="opt-more-group" hidden>
           <button class="song-opt-item" id="opt-action-radio">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
               <path
                 d="M12 11c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 2c0-3.31-2.69-6-6-6s-6 2.69-6 6c0 2.22 1.21 4.15 3 5.19l1-1.73c-1.19-.7-2-1.97-2-3.46 0-2.21 1.79-4 4-4s4 1.79 4 4c0 1.49-.81 2.77-2 3.46l1 1.73c1.79-1.04 3-2.97 3-5.19zm3 0c0 4.97-4.03 9-9 9s-9-4.03-9-9 4.03-9 9-9 9 4.03 9 9zm-2 0c0-3.87-3.13-7-7-7s-7 3.13-7 7 3.13 7 7 7 7-3.13 7-7z" />
             </svg>
-            <span>Go to Song Radio (Similar Songs)</span>
+            <span>Play similar songs</span>
           </button>
           <button class="song-opt-item" id="opt-action-view-artist">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
@@ -1718,27 +1745,11 @@
             </svg>
             <span>View Artist</span>
           </button>
-          <button class="song-opt-item" id="opt-action-share">
+          <button class="song-opt-item" id="opt-action-preview-audio">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-              <path
-                d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92c0-1.61-1.31-2.92-2.92-2.92z" />
+              <path d="M12 3v9.28a4.39 4.39 0 0 0-1.5-.28 4.41 4.41 0 1 0 4.41 4.41V7h4V3h-6.91z" />
             </svg>
-            <span>Share Song</span>
-          </button>
-          <button class="song-opt-item" id="opt-action-hide-song" style="color: #ff9f43;">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-              <path
-                d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z" />
-              <line x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2" />
-            </svg>
-            <span id="opt-hide-song-text">I don't like this song (Hide)</span>
-          </button>
-          <button class="song-opt-item" id="opt-action-block-artist" style="color: #ff5252;">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-              <path
-                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.42 0 8 3.58 8 8 0 1.85-.63 3.55-1.69 4.9z" />
-            </svg>
-            <span id="opt-block-artist-text">Don't play this artist</span>
+            <span id="opt-preview-text">Preview 30 seconds</span>
           </button>
           <button class="song-opt-item" id="opt-action-move-up" style="display: none;">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
@@ -1752,12 +1763,22 @@
             </svg>
             <span>Move Down in Playlist</span>
           </button>
-          <button class="song-opt-item" id="opt-action-remove-custom" style="display: none; color: #ff6b6b;">
+          <button class="song-opt-item" id="opt-action-hide-song" style="color: #ff9f43;">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+              <path
+                d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z" />
+              <line x1="3" y1="3" x2="21" y2="21" stroke="currentColor" stroke-width="2" />
             </svg>
-            <span>Remove from Playlist</span>
+            <span id="opt-hide-song-text">Hide this song</span>
           </button>
+          <button class="song-opt-item" id="opt-action-block-artist" style="color: #ff5252;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.42 0 8 3.58 8 8 0 1.85-.63 3.55-1.69 4.9z" />
+            </svg>
+            <span id="opt-block-artist-text">Don't play this artist</span>
+          </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1946,7 +1967,7 @@
             <span>▶ Play Playlist</span>
           </button>
           <button class="import-report-btn-dl" id="btn-report-download" type="button">
-            <span>📥 Download Offline</span>
+            <span>Download Offline</span>
           </button>
           <button class="import-report-btn-lib" id="btn-report-view-library" type="button">
             <span>Open in Library</span>
@@ -2265,7 +2286,7 @@
     <div class="popup-sheet-overlay dialog-centered-modal" id="modal-playlist-conflict" style="display: none;">
       <div class="popup-sheet-content playlist-conflict-modal-card">
         <div class="playlist-conflict-header">
-          <div style="font-size: 32px; margin-bottom: 6px;">📂</div>
+
           <h3 class="playlist-conflict-title">Playlist Already Exists</h3>
           <p class="playlist-conflict-sub">
             A playlist named <b id="conflict-playlist-name" style="color: #fff;">Playlist</b> is already in your
@@ -2278,7 +2299,7 @@
             <span class="conflict-side-badge">In Library</span>
             <span class="conflict-side-val" id="conflict-existing-count">0 songs</span>
           </div>
-          <div class="conflict-divider">⚡</div>
+          <div class="conflict-divider"></div>
           <div class="conflict-side">
             <span class="conflict-side-badge conflict-incoming">Incoming Import</span>
             <span class="conflict-side-val" id="conflict-incoming-count">0 songs</span>
@@ -2288,7 +2309,7 @@
         <div class="conflict-options-list">
           <!-- Option 1: Merge -->
           <button type="button" class="conflict-option-btn primary-merge" id="btn-conflict-merge">
-            <div class="conflict-opt-icon">🔀</div>
+            <div class="conflict-opt-icon"></div>
             <div class="conflict-opt-info">
               <div class="conflict-opt-title">Merge Songs <span class="conflict-rec-tag">Recommended</span></div>
               <div class="conflict-opt-desc">Add new songs into existing playlist, skipping duplicate tracks</div>
@@ -2297,7 +2318,7 @@
 
           <!-- Option 2: Create New Copy -->
           <button type="button" class="conflict-option-btn" id="btn-conflict-copy">
-            <div class="conflict-opt-icon">📋</div>
+            <div class="conflict-opt-icon"></div>
             <div class="conflict-opt-info">
               <div class="conflict-opt-title" id="conflict-copy-title">Save as New Copy</div>
               <div class="conflict-opt-desc">Keep both playlists separate under distinct names</div>
@@ -2306,7 +2327,7 @@
 
           <!-- Option 3: Replace -->
           <button type="button" class="conflict-option-btn" id="btn-conflict-replace">
-            <div class="conflict-opt-icon">🔄</div>
+            <div class="conflict-opt-icon"></div>
             <div class="conflict-opt-info">
               <div class="conflict-opt-title" style="color: #FCA5A5;">Replace & Overwrite</div>
               <div class="conflict-opt-desc">Overwrite existing playlist with the newly imported one</div>
@@ -2325,7 +2346,7 @@
       <div class="popup-sheet-content" style="max-width: 380px;">
         <div class="sheet-drag-handle"></div>
         <div style="text-align: center; padding: 12px 6px;">
-          <div style="font-size: 32px; margin-bottom: 8px;">⚠️</div>
+
           <div class="popup-sheet-title" style="margin-bottom: 6px;" id="dup-modal-title">Song Already in Playlist</div>
           <div style="font-size: 13px; color: var(--text-subdued); line-height: 1.5; margin-bottom: 20px;"
             id="dup-modal-desc">
@@ -2386,7 +2407,7 @@
         style="max-height: 80vh; background: #07090b; border-top: 1px solid var(--glass-border-light);">
         <div class="sheet-drag-handle"></div>
         <div class="popup-sheet-title" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-          <span>🎨</span> App Color Themes
+          App Color Themes
         </div>
         <p style="text-align: center; color: var(--text-muted); font-size: 12.5px; margin-bottom: 18px;">Changes the colours across the whole app</p>
 
@@ -2607,7 +2628,7 @@
               <label for="modal-login-id"
                 style="font-size: 11.5px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px; text-align: left;">Email
                 or Username</label>
-              <input type="text" id="modal-login-id" placeholder="e.g. shiva@gmail.com or shiva" autocomplete="username"
+              <input type="text" id="modal-login-id" placeholder="you@example.com or username" autocomplete="username"
                 style="width: 100%; height: 44px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 0 14px; color: #fff; font-size: 13.5px; outline: none; box-sizing: border-box;">
             </div>
             <div>
@@ -2678,7 +2699,7 @@
 
           <p
             style="font-size: 11.5px; color: #64748B; margin-top: 14px; margin-bottom: 0; line-height: 1.4; text-align: center;">
-            ✨ Instant login. Playlists and favorites sync across all your phones & devices automatically.
+            Instant login. Playlists and favorites sync across all your phones & devices automatically.
           </p>
         </div>
 
@@ -2713,7 +2734,7 @@
             style="display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 16px; background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); margin-bottom: 16px;">
             <div id="profile-modal-avatar"
               style="width: 54px; height: 54px; border-radius: 50%; background: var(--rgb-gradient); display: flex; align-items: center; justify-content: center; font-size: 24px; color: #03070E; font-weight: 900; box-shadow: 0 0 16px rgba(var(--accent-rgb),0.4);">
-              👤
+
             </div>
             <div style="flex: 1; min-width: 0;">
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -2752,21 +2773,21 @@
           <div style="display: flex; flex-direction: column; gap: 8px;">
             <div id="profile-no-password-note"
               style="display: none; padding: 10px 12px; border-radius: 10px; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); color: #FCD34D; font-size: 12.5px; line-height: 1.45;">
-              ⚠️ This account has no password yet. Set one with "Set password" below, or you can't get back in after
+              This account has no password yet. Set one with "Set password" below, or you can't get back in after
               reinstalling the app or on another phone.</div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
               <button type="button" id="btn-profile-edit-name"
                 style="height: 40px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer;">
-                ✏️ Edit Name
+                Edit Name
               </button>
               <button type="button" id="btn-profile-change-pwd"
                 style="height: 40px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer;">
-                🔒 Password
+                Password
               </button>
             </div>
             <button type="button" id="btn-open-theme-modal"
               style="height: 40px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer;">
-              🎨 App theme
+              App theme
             </button>
 
             <!-- Inline Edit Display Name Form -->
@@ -2798,23 +2819,23 @@
 
             <button type="button" id="btn-profile-sync-cloud"
               style="height: 40px; border-radius: 10px; background: rgba(var(--accent-rgb), 0.10); border: 1px solid rgba(var(--accent-rgb), 0.35); color: var(--accent-green); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;">
-              <span>☁️</span> Sync Cloud Library Now
+              Sync Cloud Library Now
             </button>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
               <button type="button" id="btn-profile-signout"
                 style="height: 40px; border-radius: 10px; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.3); color: #FCA5A5; font-size: 12.5px; font-weight: 700; cursor: pointer;">
-                🚪 Sign Out
+                Sign Out
               </button>
               <button type="button" id="btn-profile-logout-all"
                 style="height: 40px; border-radius: 10px; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3); color: #FCD34D; font-size: 12.5px; font-weight: 700; cursor: pointer;">
-                📱 Sign Out All
+                Sign Out All
               </button>
             </div>
 
             <button type="button" id="btn-profile-delete-account"
               style="height: 36px; border-radius: 10px; background: transparent; border: 1px dashed rgba(239, 68, 68, 0.25); color: rgba(252, 165, 165, 0.75); font-size: 11.5px; font-weight: 600; cursor: pointer; margin-top: 2px;">
-              🗑️ Permanently Delete Account
+              Permanently Delete Account
             </button>
           </div>
         </div>
@@ -2869,7 +2890,7 @@
           <!-- PAGE 1: LANGUAGES -->
           <div class="taste-step-container active" id="taste-step-view-1">
             <div class="taste-step-headline">
-              <div class="taste-headline-icon">🌐</div>
+              <div class="taste-headline-icon"></div>
               <h2 class="taste-headline-title">What languages do you like?</h2>
               <p class="taste-headline-sub">Select one or more languages to personalize your music and recommendations.
               </p>
@@ -2880,7 +2901,7 @@
           <!-- PAGE 2: KIND OF SONGS (VIBE, SAD, ROMANCE, ETC.) -->
           <div class="taste-step-container" id="taste-step-view-2" style="display: none;">
             <div class="taste-step-headline">
-              <div class="taste-headline-icon">🎧</div>
+              <div class="taste-headline-icon"></div>
               <h2 class="taste-headline-title">What kind of songs do you like?</h2>
               <p class="taste-headline-sub">Pick your favorite vibes and moods to match your listening feeling.</p>
             </div>
@@ -2890,7 +2911,7 @@
           <!-- PAGE 3: FAVORITE ARTISTS ONLY -->
           <div class="taste-step-container" id="taste-step-view-3" style="display: none;">
             <div class="taste-step-headline">
-              <div class="taste-headline-icon">🎙️</div>
+              <div class="taste-headline-icon"></div>
               <h2 class="taste-headline-title">Who are your favorite artists?</h2>
               <p class="taste-headline-sub">Pick your top singers, composers, and bands to tune your daily mixes.</p>
             </div>
@@ -2938,7 +2959,7 @@
     <div class="popup-sheet-overlay" id="modal-family-profiles">
       <div class="popup-sheet-content" style="max-height: 85vh; overflow-y: auto;">
         <div class="sheet-drag-handle"></div>
-        <div class="popup-sheet-title" style="margin-bottom: 4px;">Who's Listening? 👨‍👩‍👧‍👦</div>
+        <div class="popup-sheet-title" style="margin-bottom: 4px;">Who's Listening? </div>
         <p style="color: var(--text-secondary); font-size: 13px; text-align: center; margin-bottom: 20px;">Switch
           profiles for separate Liked Songs, History & Personalized Taste</p>
 
@@ -2961,8 +2982,8 @@
 
         <!-- Jam View Tabs -->
         <div class="audio-studio-tabs" style="margin-bottom: 16px;">
-          <button class="audio-studio-tab active" id="tab-jam-host">Host a Jam ⚡</button>
-          <button class="audio-studio-tab" id="tab-jam-guest">Join a Jam 📱</button>
+          <button class="audio-studio-tab active" id="tab-jam-host">Host a Jam </button>
+          <button class="audio-studio-tab" id="tab-jam-guest">Join a Jam </button>
         </div>
 
         <!-- HOST VIEW -->
@@ -2970,13 +2991,13 @@
           <!-- Session Preset: Living Room vs Car Road Trip DJ vs Peacekeeper -->
           <div style="display: flex; gap: 6px; margin-bottom: 12px;">
             <button id="btn-jam-preset-living" class="text-action-btn"
-              style="flex: 1; padding: 7px 8px; border-radius: 12px; background: rgba(var(--accent-rgb), 0.15); border: 1px solid var(--accent-green); color: var(--accent-green); font-size: 11px; font-weight: 700; cursor: pointer;">🏠
+              style="flex: 1; padding: 7px 8px; border-radius: 12px; background: rgba(var(--accent-rgb), 0.15); border: 1px solid var(--accent-green); color: var(--accent-green); font-size: 11px; font-weight: 700; cursor: pointer;">
               Living Room</button>
             <button id="btn-jam-preset-cardj" class="text-action-btn"
-              style="flex: 1; padding: 7px 8px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-border); color: #fff; font-size: 11px; font-weight: 700; cursor: pointer;">🚗
+              style="flex: 1; padding: 7px 8px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-border); color: #fff; font-size: 11px; font-weight: 700; cursor: pointer;">
               Car DJ</button>
             <button id="btn-jam-preset-peacekeeper" class="text-action-btn"
-              style="flex: 1; padding: 7px 8px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-border); color: #fff; font-size: 11px; font-weight: 700; cursor: pointer;">⚖️
+              style="flex: 1; padding: 7px 8px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-border); color: #fff; font-size: 11px; font-weight: 700; cursor: pointer;">
               Peacekeeper</button>
           </div>
 
@@ -2992,10 +3013,10 @@
               Wi-Fi can join with this 4-digit PIN</div>
             <div style="display: flex; justify-content: center; gap: 8px; margin-top: 12px;">
               <button class="text-action-btn" id="btn-jam-copy-link"
-                style="padding: 6px 14px; border-radius: 20px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">📋
+                style="padding: 6px 14px; border-radius: 20px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">
                 Copy Join Link</button>
               <button class="text-action-btn" id="btn-jam-show-qr"
-                style="padding: 6px 14px; border-radius: 20px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">📷
+                style="padding: 6px 14px; border-radius: 20px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">
                 Show QR</button>
             </div>
             <div id="jam-qr-container" style="display: none; margin-top: 14px; text-align: center;">
@@ -3018,7 +3039,7 @@
               <div style="font-size: 12px; font-weight: 700; color: var(--text-secondary);">SHARED JAM QUEUE</div>
               <div style="display: flex; align-items: center; gap: 8px;">
                 <span id="jam-peacekeeper-status-tag"
-                  style="display: none; font-size: 10px; padding: 2px 8px; border-radius: 10px; background: rgba(255, 193, 7, 0.2); color: #ffc107; font-weight: 700; border: 1px solid rgba(255, 193, 7, 0.4);">⚖️
+                  style="display: none; font-size: 10px; padding: 2px 8px; border-radius: 10px; background: rgba(255, 193, 7, 0.2); color: #ffc107; font-weight: 700; border: 1px solid rgba(255, 193, 7, 0.4);">
                   Round-Robin ON</span>
                 <button id="btn-jam-host-add-song"
                   style="background: none; border: none; color: var(--accent-green); font-size: 12px; font-weight: 700; cursor: pointer;">+
@@ -3032,10 +3053,10 @@
           <!-- Host Actions -->
           <div style="display: flex; gap: 8px; margin-top: 20px;">
             <button class="outline-action-btn" id="btn-jam-host-veto"
-              style="flex: 1.2; padding: 10px; border-radius: 10px; background: rgba(255, 193, 7, 0.15); border: 1px solid rgba(255, 193, 7, 0.4); color: #ffc107; font-size: 11.5px; font-weight: 700; cursor: pointer;">🙅‍♂️
+              style="flex: 1.2; padding: 10px; border-radius: 10px; background: rgba(255, 193, 7, 0.15); border: 1px solid rgba(255, 193, 7, 0.4); color: #ffc107; font-size: 11.5px; font-weight: 700; cursor: pointer;">
               Aux Veto (<span id="host-veto-badge">1 Left</span>)</button>
             <button class="outline-action-btn" id="btn-jam-host-skip"
-              style="flex: 1; padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--glass-border); color: #fff; font-size: 11.5px; font-weight: 700; cursor: pointer;">⏭️
+              style="flex: 1; padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--glass-border); color: #fff; font-size: 11.5px; font-weight: 700; cursor: pointer;">⏭
               Skip</button>
             <button class="outline-action-btn" id="btn-jam-end-session"
               style="flex: 1; padding: 10px; border-radius: 10px; background: rgba(255, 75, 75, 0.15); border: 1px solid rgba(255, 75, 75, 0.35); color: #ff6b6b; font-size: 11.5px; font-weight: 700; cursor: pointer;">End
@@ -3047,7 +3068,7 @@
         <div id="jam-view-guest" class="jam-tab-panel" style="display: none;">
           <div id="jam-guest-disconnected">
             <div style="text-align: center; padding: 20px 0;">
-              <div style="font-size: 40px; margin-bottom: 10px;">⚡</div>
+
               <div style="font-size: 16px; font-weight: 700; margin-bottom: 6px;">Join Living Room Jam</div>
               <div style="font-size: 13px; color: var(--text-secondary); margin-bottom: 18px;">Enter the 4-digit PIN
                 shown on the host device</div>
@@ -3116,10 +3137,10 @@
                 Add Song to Jam</button>
               <div style="display: flex; gap: 8px;">
                 <button id="btn-jam-guest-veto"
-                  style="flex: 1.2; padding: 10px; border-radius: 12px; background: rgba(255, 193, 7, 0.15); border: 1px solid rgba(255, 193, 7, 0.4); color: #ffc107; font-size: 11.5px; font-weight: 700; cursor: pointer;">🙅‍♂️
+                  style="flex: 1.2; padding: 10px; border-radius: 12px; background: rgba(255, 193, 7, 0.15); border: 1px solid rgba(255, 193, 7, 0.4); color: #ffc107; font-size: 11.5px; font-weight: 700; cursor: pointer;">
                   Aux Veto (<span id="guest-veto-badge">1 Left</span>)</button>
                 <button id="btn-jam-guest-vote-skip"
-                  style="flex: 1; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.1); border: 1px solid var(--glass-border); color: #fff; font-size: 11.5px; font-weight: 700; cursor: pointer;">⏭️
+                  style="flex: 1; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.1); border: 1px solid var(--glass-border); color: #fff; font-size: 11.5px; font-weight: 700; cursor: pointer;">⏭
                   Vote Skip (<span id="jam-vote-count">0</span>)</button>
               </div>
             </div>
@@ -3136,7 +3157,7 @@
     <div class="popup-sheet-overlay" id="modal-network-info">
       <div class="popup-sheet-content">
         <div class="sheet-drag-handle"></div>
-        <div class="popup-sheet-title" style="margin-bottom: 4px;">Home Wi-Fi Connect 📶</div>
+        <div class="popup-sheet-title" style="margin-bottom: 4px;">Home Wi-Fi Connect </div>
         <p style="color: var(--text-secondary); font-size: 13px; text-align: center; margin-bottom: 20px;">Open Musiqora
           on any phone, tablet, or TV in the house</p>
 
@@ -3176,7 +3197,7 @@
 
           <button id="btn-discover-server"
             style="margin-top: 4px; width: 100%; padding: 12px; border-radius: 12px; background: rgba(var(--accent-rgb), 0.12); border: 1px solid var(--accent-green); color: var(--accent-green); font-size: 13px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
-            <span>🔄 Auto-Discover Server on Wi-Fi</span>
+            <span>Auto-Discover Server on Wi-Fi</span>
           </button>
         </div>
       </div>
@@ -3305,7 +3326,7 @@
           style="width: 100%; box-sizing: border-box; padding-left: 36px;"
           placeholder="Search song title, artist, or YouTube link...">
         <span
-          style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 14px; opacity: 0.5;">🔍</span>
+          style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 14px; opacity: 0.6; display: flex;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg></span>
       </div>
 
       <div class="room-search-quick-tags"
@@ -3349,9 +3370,9 @@
   <script src="home.js?v=3.4.0"></script>
   <script src="blockedContentManager.js"></script>
   <script src="qrcode.min.js"></script>
-  <script src="rooms.js?v=3.9.0"></script>
-  <script src="motion.js?v=3.9.0"></script>
-  <script src="app.js?v=3.9.0"></script>
+  <script src="rooms.js?v=4.0.0"></script>
+  <script src="motion.js?v=4.0.0"></script>
+  <script src="app.js?v=4.0.0"></script>
 </body>
 
 </html>
