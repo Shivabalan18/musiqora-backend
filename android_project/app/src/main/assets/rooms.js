@@ -187,6 +187,7 @@ class MusicRoomManager {
     this.btnRoomMemories = document.getElementById('btn-room-save-memories');
     this.btnRoomHistory = document.getElementById('btn-room-history');
     this.roomBattleBanner = document.getElementById('room-battle-banner');
+    this.btnSongBattle?.addEventListener('click', () => this.openBattlePicker());
 
     // Search input inside Search Drawer
     this.inputRoomSongSearch = document.getElementById('input-room-song-search');
@@ -1000,6 +1001,8 @@ class MusicRoomManager {
     }).catch(() => { });
 
     this.activeRoom = null;
+    this.showBattle(null);
+    this.modalRoomSongBattle?.classList.remove('open');
     if (!this.viewActiveRoom) {
       this.viewActiveRoom = document.getElementById('view-active-room');
     }
@@ -1194,7 +1197,15 @@ class MusicRoomManager {
       case 'queue_updated':
         if (this.activeRoom) {
           this.activeRoom.queue = msg.queue || [];
-          if (msg.current_track) this.activeRoom.current_track = msg.current_track;
+          if (msg.current_track) {
+            if (msg.current_track.id !== this.activeRoom.current_track?.id) {
+              // A new song started: count its position from now, not from the previous song.
+              this.activeRoom.position_ms = 0;
+              if (msg.server_timestamp) this.activeRoom.server_timestamp = msg.server_timestamp;
+              if (msg.scheduled_start) this.activeRoom.scheduled_start = msg.scheduled_start;
+            }
+            this.activeRoom.current_track = msg.current_track;
+          }
           this.activeRoom.is_playing = msg.is_playing ?? true;
         }
         this.renderQueueList(this.activeRoom?.queue || []);
@@ -1263,15 +1274,151 @@ class MusicRoomManager {
         this.spawnFloatingReaction(msg.emoji, msg.sender_name);
         break;
 
+      case 'battle_voted':
+        this.showBattle(msg.battle);
+        break;
+
+      case 'battle_ended':
+        this.showBattle(msg.battle, msg.winner || 'none');
+        break;
+
       case 'battle_started':
-        this.renderSongBattleBanner(msg.battle);
+        this.showBattle(msg.battle);
         if (msg.system_message) this.appendChatMessage(msg.system_message);
         break;
 
-      case 'battle_voted':
-        this.updateSongBattleVotes(msg);
-        break;
     }
+  }
+
+  // ================= SONG BATTLE =================
+
+  // Songs to choose from: the room's queue first, then what this person played lately.
+  openBattlePicker() {
+    if (!this.modalRoomSongBattle) return;
+    if (this.activeBattle) {
+      this.app?.showToast?.('A song battle is already running');
+      return;
+    }
+    const playing = this.activeRoom?.current_track?.id;
+    const seen = new Set([playing]);
+    const songs = [...(this.activeRoom?.queue || []), ...(this.app?.recentlyPlayed || [])]
+      .filter(t => t && t.id && !seen.has(t.id) && seen.add(t.id)).slice(0, 40);
+    const esc = roomEscapeHtml;
+    const list = document.getElementById('battle-picker-list');
+    const start = document.getElementById('btn-battle-start');
+    const picked = [];
+    list.innerHTML = songs.length < 2
+      ? '<div class="battle-picker-hint">Add at least two songs to the queue first.</div>'
+      : songs.map((t, i) => `
+        <button type="button" class="battle-pick" data-i="${i}" aria-pressed="false">
+          <img src="${esc(t.cover_url || 'icon.png')}" alt="" onerror="this.onerror=null;this.src='icon.png'">
+          <span class="battle-pick-meta"><b>${esc(t.title)}</b><span>${esc(t.artist || 'Unknown')}</span></span>
+          <span class="battle-pick-mark"></span>
+        </button>`).join('');
+    const refresh = () => {
+      list.querySelectorAll('.battle-pick').forEach(el => {
+        const at = picked.indexOf(Number(el.dataset.i));
+        el.setAttribute('aria-pressed', String(at !== -1));
+        el.querySelector('.battle-pick-mark').textContent = at === -1 ? '' : 'AB'[at];
+      });
+      start.disabled = picked.length !== 2;
+      start.textContent = picked.length === 2 ? 'Start battle' : `Pick ${2 - picked.length} song${picked.length ? '' : 's'}`;
+    };
+    list.querySelectorAll('.battle-pick').forEach(el => el.addEventListener('click', () => {
+      const i = Number(el.dataset.i);
+      const at = picked.indexOf(i);
+      if (at !== -1) picked.splice(at, 1);
+      else {
+        if (picked.length === 2) picked.pop();
+        picked.push(i);
+      }
+      refresh();
+    }));
+    start.onclick = async () => {
+      start.disabled = true;
+      const ok = await this.battleRequest('start', { caller_id: this.clientId, track_a: songs[picked[0]], track_b: songs[picked[1]] });
+      if (ok) this.modalRoomSongBattle.classList.remove('open');
+      else refresh();
+    };
+    refresh();
+    this.modalRoomSongBattle.classList.add('open');
+  }
+
+  async battleRequest(action, body) {
+    if (!this.activeRoom) return false;
+    const baseUrl = this.activeServerUrl || this.getServerBaseUrl();
+    try {
+      const res = await fetch(`${baseUrl}/api/rooms/${encodeURIComponent(this.activeRoom.id)}/battle/${action}`, {
+        method: 'POST', headers: this.roomHeaders(), body: JSON.stringify(body)
+      });
+      if (res.ok) return true;
+      const err = await res.json().catch(() => ({}));
+      this.app?.showToast?.(err.detail || 'The song battle request failed');
+    } catch (e) {
+      this.app?.showToast?.('Could not reach the room');
+    }
+    return false;
+  }
+
+  // Draws the battle for everyone in the room. winner: 'a', 'b' or 'none' once it's over.
+  showBattle(battle, winner = null) {
+    const box = this.roomBattleBanner;
+    if (!box) return;
+    clearInterval(this.battleTimer);
+    clearTimeout(this.battleHideTimer);
+    const left = () => Math.ceil(battle.created_at + battle.duration_seconds - this.getServerTime());
+    if (!battle || !battle.track_a || !battle.track_b || (!winner && left() <= -5)) {
+      this.activeBattle = null;
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    this.activeBattle = winner ? null : battle;
+    const votes = { a: battle.votes_a || [], b: battle.votes_b || [] };
+    const total = votes.a.length + votes.b.length;
+    const esc = roomEscapeHtml;
+    const side = (key) => {
+      const track = battle[`track_${key}`];
+      const pct = total ? Math.round(votes[key].length / total * 100) : 0;
+      const mine = votes[key].includes(this.clientId);
+      return `
+        <button type="button" class="battle-track-choice ${mine ? 'voted' : ''} ${winner === key ? 'won' : ''}" data-choice="${key}" aria-pressed="${mine}" ${winner ? 'disabled' : ''}>
+          <span class="battle-fill" style="transform: scaleX(${pct / 100})"></span>
+          <img src="${esc(track.cover_url || 'icon.png')}" alt="" onerror="this.onerror=null;this.src='icon.png'">
+          <span class="battle-choice-title">${esc(track.title)}</span>
+          <span class="battle-choice-pct">${winner === key ? '🏆 ' : ''}${votes[key].length} vote${votes[key].length === 1 ? '' : 's'}</span>
+        </button>`;
+    };
+    box.innerHTML = `
+      <div class="battle-header-title"><span>⚔️ Song battle</span><span class="battle-time"></span></div>
+      <div class="battle-matchup-row">${side('a')}<span class="battle-vs">VS</span>${side('b')}</div>`;
+    box.hidden = false;
+    const time = box.querySelector('.battle-time');
+    if (winner) {
+      time.textContent = winner === 'none' ? 'No votes' : 'Plays next';
+      this.battleHideTimer = setTimeout(() => this.showBattle(null), 6000);
+      return;
+    }
+    const tick = () => {
+      if (left() <= -5) return this.showBattle(null); // the result never arrived
+      time.textContent = left() > 0 ? `${left()}s left` : 'Counting votes…';
+    };
+    tick();
+    this.battleTimer = setInterval(tick, 500);
+    box.querySelectorAll('[data-choice]').forEach(el => el.addEventListener('click', () => {
+      this.battleRequest('vote', { user_id: this.clientId, choice: el.dataset.choice });
+    }));
+  }
+
+  spawnFloatingReaction(emoji) {
+    const stage = document.getElementById('floating-reactions-canvas')?.parentElement;
+    if (!stage || !emoji) return;
+    const el = document.createElement('div');
+    el.className = 'floating-reaction-emoji';
+    el.textContent = emoji;
+    el.style.left = `${15 + Math.random() * 70}%`;
+    stage.appendChild(el);
+    setTimeout(() => el.remove(), 2200);
   }
 
   isMasterClock() {
@@ -1319,7 +1466,7 @@ class MusicRoomManager {
       }
       if (window.AndroidBridge && typeof window.AndroidBridge.updatePlaybackState === 'function') {
         try {
-          window.AndroidBridge.updatePlaybackState(targetTrack.title || 'Room Song', targetTrack.artist || 'Musiqora Room', targetTrack.cover_url || '', !!state.is_playing);
+          window.AndroidBridge.updatePlaybackState(!!state.is_playing, targetTrack.title || 'Room Song', targetTrack.artist || 'Musiqora Room', targetTrack.cover_url || '');
         } catch (e) { }
       }
 
@@ -1643,9 +1790,7 @@ class MusicRoomManager {
     this.updatePlayerCard(room);
     this.renderQueueList(room.queue || []);
     this.renderChatMessages(room.chat_messages || []);
-    if (room.active_battle) {
-      this.renderSongBattleBanner(room.active_battle);
-    }
+    this.showBattle(room.active_battle || null);
   }
 
   applyRoomMoodTheme(mood) {
@@ -1660,6 +1805,7 @@ class MusicRoomManager {
   }
 
   updateHeaderAndMembers(room) {
+    if (this.btnSongBattle) this.btnSongBattle.hidden = !this.canControlPlayback();
     if (this.roomTitleEl) this.roomTitleEl.innerText = room.name || 'Music Room';
     if (this.roomCodeEl) this.roomCodeEl.innerText = room.id || room.code;
     if (this.roomPrivacyBadge) {

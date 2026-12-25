@@ -5,6 +5,8 @@ import io
 import copy
 import json
 import base64
+import asyncio
+import random
 import time
 from datetime import datetime, timedelta, timezone
 import urllib.request
@@ -2112,22 +2114,42 @@ def online_song_details(song_id: str):
     SEARCH_LRU_CACHE.set(cache_key, dict(song), ttl=3600)
     return song
 
+# Codes get typed by hand, so: capitals and digits only, without the look-alikes 0/O and 1/I.
+SHARE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+def new_share_code() -> str:
+    return "".join(secrets.choice(SHARE_CODE_ALPHABET) for _ in range(8))
+
 @app.post("/api/playlist/share")
 async def share_playlist(request: Request):
-    """Stores a shared playlist snapshot and returns a share_code."""
+    """Stores a shared playlist and returns its share_code.
+
+    Everyone who gets the link knows the code, so a playlist shared by a signed-in user can
+    only be changed by that user. Anyone else sharing it gets a new code for their own copy.
+    With update_only, nothing new is ever created (used to keep shared copies up to date).
+    """
     user = get_current_user_from_request(request)
     try:
         data = await request.json()
         playlist = data.get("playlist")
+        update_only = data.get("update_only") is True
     except Exception:
         playlist = None
     if not isinstance(playlist, dict):
         raise HTTPException(status_code=400, detail="Invalid playlist payload")
 
-    share_code = playlist.get("share_code") or secrets.token_urlsafe(6)
+    share_code = str(playlist.get("share_code") or "").strip() or new_share_code()
     try:
         conn = get_db_connection()
         c = conn.cursor()
+        c.execute("SELECT owner_id FROM shared_playlists WHERE share_code = ?", (share_code,))
+        existing = c.fetchone()
+        not_owner = bool(existing and existing[0] is not None and (not user or user["id"] != existing[0]))
+        if update_only and (not existing or not_owner):
+            conn.close()
+            raise HTTPException(status_code=403 if existing else 404, detail="This shared playlist can't be updated")
+        if not_owner:
+            share_code = new_share_code()
         c.execute(
             """INSERT INTO shared_playlists
                (share_code, playlist_id, name, description, cover_url, songs, owner_id, owner_name)
@@ -2150,6 +2172,8 @@ async def share_playlist(request: Request):
         conn.commit()
         conn.close()
         return {"success": True, "share_code": share_code}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to share playlist: {str(e)}")
 
@@ -2164,6 +2188,16 @@ def get_shared_playlist(share_code: str):
             (share_code.strip(),)
         )
         row = c.fetchone()
+        if not row:
+            # Older apps send the code in capitals, and people type it in any case.
+            c.execute(
+                "SELECT playlist_id, name, description, cover_url, songs, owner_name, share_code FROM shared_playlists WHERE UPPER(share_code) = ?",
+                (share_code.strip().upper(),)
+            )
+            matches = c.fetchall()
+            if len(matches) == 1:
+                row = matches[0]
+                share_code = row[6]
         conn.close()
         if not row:
             raise HTTPException(status_code=404, detail="Shared playlist not found")
@@ -7601,6 +7635,7 @@ async def add_to_room_queue(room_id: str, request: Request):
 
     await room.broadcast({
         "type": "queue_updated",
+        "added_song": track,
         "queue": room.queue,
         "current_track": room.current_track,
         "is_playing": room.is_playing,
@@ -7873,6 +7908,60 @@ async def select_mystery_dj(room_id: str, request: Request):
     })
     return {"success": True, "room": room.to_dict()}
 
+SONG_BATTLE_SECONDS = 45
+BATTLE_TASKS: set = set()  # keeps the timers from being garbage collected
+
+async def finish_song_battle(room: "MusicRoom", battle_id: str, delay: float = 0):
+    """When time is up, the song with the most votes plays next. No votes: nothing is queued."""
+    await asyncio.sleep(delay)
+    battle = room.active_battle
+    if not battle or battle["id"] != battle_id:
+        return
+    room.active_battle = None
+    a, b = len(battle["votes_a"]), len(battle["votes_b"])
+    winner_key = None
+    if a or b:
+        winner_key = "a" if a > b else "b" if b > a else random.choice("ab")
+    winner = battle[f"track_{winner_key}"] if winner_key else None
+
+    if not winner:
+        text = "⚔️ The song battle ended without any votes."
+    else:
+        text = f"🏆 {winner.get('title', 'Song')} wins the battle {max(a, b)}–{min(a, b)} and plays next!"
+        if a == b:
+            text = f"🏆 It's a tie! {winner.get('title', 'Song')} was picked at random and plays next."
+        room.queue = [t for t in room.queue if t.get("id") != winner["id"]]
+        if not room.current_track:
+            room.current_track = winner
+            room.is_playing = True
+            room.position_ms = 0
+            room.server_timestamp = time.time()
+            room.scheduled_start = room.server_timestamp + 0.18
+        else:
+            room.queue.insert(0, winner)
+    message = {
+        "id": secrets.token_hex(4),
+        "user_id": "system",
+        "user_name": "Battle Arena",
+        "user_avatar": "🏆",
+        "text": text,
+        "type": "battle",
+        "timestamp": time.time()
+    }
+    room.chat_messages.append(message)
+    persist_rooms_to_disk()
+    await room.broadcast({"type": "battle_ended", "battle": battle, "winner": winner_key})
+    await room.broadcast({
+        "type": "queue_updated",
+        "queue": room.queue,
+        "current_track": room.current_track,
+        "is_playing": room.is_playing,
+        "scheduled_start": getattr(room, "scheduled_start", room.server_timestamp),
+        "server_timestamp": room.server_timestamp,
+        "system_message": message,
+        "room": room.to_dict()
+    })
+
 @app.post("/api/rooms/{room_id}/battle/start")
 async def start_song_battle(room_id: str, request: Request):
     room = get_room_by_id_or_code(room_id)
@@ -7884,8 +7973,12 @@ async def start_song_battle(room_id: str, request: Request):
         raise HTTPException(status_code=403, detail="Only the Host or Active DJ can start a song battle.")
     track_a = data.get("track_a")
     track_b = data.get("track_b")
-    if not track_a or not track_b:
+    if not isinstance(track_a, dict) or not isinstance(track_b, dict) or not track_a.get("id") or not track_b.get("id"):
         raise HTTPException(status_code=400, detail="Song battle requires two tracks")
+    if track_a["id"] == track_b["id"]:
+        raise HTTPException(status_code=400, detail="Pick two different songs")
+    if room.active_battle and time.time() < room.active_battle["created_at"] + room.active_battle["duration_seconds"]:
+        raise HTTPException(status_code=409, detail="A song battle is already running")
 
     battle_id = secrets.token_hex(4)
     room.active_battle = {
@@ -7895,7 +7988,7 @@ async def start_song_battle(room_id: str, request: Request):
         "votes_a": [],
         "votes_b": [],
         "created_at": time.time(),
-        "duration_seconds": 45
+        "duration_seconds": SONG_BATTLE_SECONDS
     }
 
     battle_msg = {
@@ -7914,6 +8007,9 @@ async def start_song_battle(room_id: str, request: Request):
         "battle": room.active_battle,
         "system_message": battle_msg
     })
+    task = asyncio.create_task(finish_song_battle(room, battle_id, SONG_BATTLE_SECONDS))
+    BATTLE_TASKS.add(task)
+    task.add_done_callback(BATTLE_TASKS.discard)
     return {"success": True, "battle": room.active_battle}
 
 @app.post("/api/rooms/{room_id}/battle/vote")
@@ -7923,7 +8019,9 @@ async def vote_song_battle(room_id: str, request: Request):
         raise HTTPException(status_code=400, detail="No active song battle in this room")
     data = await request.json()
     user_id = require_room_member(room, data.get("user_id"), request, data)
-    choice = (data.get("choice") or "").lower() # 'a' or 'b'
+    choice = str(data.get("choice") or "").lower()
+    if choice not in ("a", "b"):
+        raise HTTPException(status_code=400, detail="Vote for song a or b")
 
     # Remove previous vote from user
     if user_id in room.active_battle["votes_a"]:

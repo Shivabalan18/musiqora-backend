@@ -19,9 +19,9 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=3.5.0">
-  <link rel="stylesheet" href="rooms.css?v=3.5.0">
-  <link rel="stylesheet" href="motion.css?v=3.5.0">
+  <link rel="stylesheet" href="styles.css?v=3.8.0">
+  <link rel="stylesheet" href="rooms.css?v=3.8.0">
+  <link rel="stylesheet" href="motion.css?v=3.8.0">
   <script>
     (function () {
       try {
@@ -831,7 +831,9 @@
         <!-- Hero Card: Create a Music Room -->
         <div class="room-hero-card" id="btn-open-create-room" onclick="window.musicRooms?.openCreateRoomModal?.()">
           <div class="room-hero-body">
+            <div class="room-hero-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
             <div class="room-action-card-title">Host a Listening Room</div>
+            <div class="room-hero-sub">Play music in sync with friends, wherever they are.</div>
           </div>
           <div class="room-hero-footer">
             <span class="room-hero-cta">
@@ -860,6 +862,18 @@
             <input type="text" id="fast-join-code-input" class="fast-join-input" placeholder="E.G. 774012"
               maxlength="10" autocomplete="off">
             <button type="button" id="btn-fast-join-room" class="fast-join-btn">Join</button>
+          </div>
+        </div>
+
+        <!-- Live public rooms: filled by loadDiscovery() in rooms.js -->
+        <div class="rooms-section-block">
+          <div class="rooms-section-header-row">
+            <div class="rooms-section-label rooms-live-label"><span class="live-dot"></span>Live now</div>
+            <button type="button" class="btn-rooms-refresh" onclick="window.musicRooms?.loadDiscovery?.()">Refresh</button>
+          </div>
+          <div class="rooms-public-list" id="rooms-public-list" aria-live="polite">
+            <div class="room-row-skeleton"></div>
+            <div class="room-row-skeleton"></div>
           </div>
         </div>
       </section>
@@ -963,6 +977,8 @@
                 </svg>
               </button>
             </div>
+
+            <div id="room-battle-banner" class="room-battle-banner" aria-live="polite" hidden></div>
           </div>
 
           <!-- Right Column: Shared Queue & Live Room Chat Tabs -->
@@ -991,6 +1007,8 @@
               </div>
               <div class="queue-header-actions">
                 <span style="font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.7);">Upcoming Tracks</span>
+                <button type="button" class="btn-room-pill" id="btn-room-song-battle"
+                  style="padding: 5px 12px; font-size: 11.5px; margin-left: auto; margin-right: 8px;" hidden>⚔️ Battle</button>
                 <button type="button" class="btn-room-pill" style="padding: 5px 12px; font-size: 11.5px;"
                   onclick="window.musicRooms.promptAddSongToRoomQueue()">+ Add Song</button>
               </div>
@@ -3320,6 +3338,20 @@
     </div>
   </div>
 
+  <!-- 5. Song Battle Picker -->
+  <div class="modal-room-sheet" id="modal-room-song-battle">
+    <div class="modal-room-content" style="max-height: 85vh; display: flex; flex-direction: column;">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h3 class="modal-room-title">Song Battle</h3>
+        <button type="button" class="btn-room-back" style="width: 32px; height: 32px;" aria-label="Close"
+          onclick="document.getElementById('modal-room-song-battle').classList.remove('open')">✕</button>
+      </div>
+      <p class="battle-picker-hint">Pick two songs. The room votes for 45 seconds and the winner plays next.</p>
+      <div id="battle-picker-list" class="battle-picker-list"></div>
+      <button type="button" id="btn-battle-start" class="fast-join-btn battle-start-btn" disabled>Pick 2 songs</button>
+    </div>
+  </div>
+
   <!-- Audio Elements (Dual-Deck Engine for Crossfade & Pre-Buffering) -->
   <audio id="global-audio-player" preload="metadata" crossorigin="anonymous" playsinline></audio>
   <audio id="secondary-audio-player" preload="auto" crossorigin="anonymous" playsinline></audio>
@@ -3330,9 +3362,9 @@
   <script src="home.js?v=3.4.0"></script>
   <script src="blockedContentManager.js"></script>
   <script src="qrcode.min.js"></script>
-  <script src="rooms.js?v=3.3.0"></script>
-  <script src="motion.js?v=3.5.0"></script>
-  <script src="app.js?v=3.5.0"></script>
+  <script src="rooms.js?v=3.8.0"></script>
+  <script src="motion.js?v=3.8.0"></script>
+  <script src="app.js?v=3.8.0"></script>
 </body>
 
 </html>

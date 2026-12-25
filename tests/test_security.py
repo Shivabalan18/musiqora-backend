@@ -3,6 +3,7 @@
 Every test uses a throwaway database and rooms file, so the real
 musiqora_auth.db and musiqora_rooms.json are never touched.
 """
+import asyncio
 import json
 import os
 import time
@@ -125,6 +126,27 @@ class RoomPermissionTests(IsolatedServerTestCase):
         self.assertNotIn(token, payload)
         self.assertNotIn("1234", payload.replace('"passcode"', ""))
         self.assertNotIn("member_secret_hashes", payload)
+
+    def test_song_battle_winner_plays_next(self):
+        room_id, token = self.create_room()
+        guest = self.join(room_id, "guest").json()["member_token"]
+        headers = {"X-Room-Token": token}
+        a, b = {"id": "a", "title": "A"}, {"id": "b", "title": "B"}
+        url = f"/api/rooms/{room_id}/battle"
+        start = {"caller_id": "host1", "track_a": a, "track_b": b}
+        self.assertEqual(self.client.post(f"{url}/start", headers=headers, json={**start, "track_b": a}).status_code, 400)
+        self.assertEqual(self.client.post(f"{url}/start", headers={"X-Room-Token": guest}, json={**start, "caller_id": "guest"}).status_code, 403)
+        battle = self.client.post(f"{url}/start", headers=headers, json=start).json()["battle"]
+        self.assertEqual(self.client.post(f"{url}/start", headers=headers, json=start).status_code, 409)
+        self.assertEqual(self.client.post(f"{url}/vote", headers=headers, json={"user_id": "host1", "choice": "x"}).status_code, 400)
+        self.client.post(f"{url}/vote", headers=headers, json={"user_id": "host1", "choice": "a"})
+        self.client.post(f"{url}/vote", headers=headers, json={"user_id": "host1", "choice": "b"})
+        room = server.ROOMS[room_id]
+        room.current_track = {"id": "now"}
+        room.queue = [{"id": "a"}, {"id": "b"}]
+        asyncio.run(server.finish_song_battle(room, battle["id"]))
+        self.assertEqual([t["id"] for t in room.queue], ["b", "a"])
+        self.assertIsNone(room.active_battle)
 
     def test_cannot_join_as_host_without_host_token(self):
         room_id, _ = self.create_room()
@@ -271,6 +293,28 @@ class StorageTests(IsolatedServerTestCase):
         got = self.client.get("/api/playlist/shared/abc123").json()["playlist"]
         self.assertEqual(got["name"], "Second")
         self.assertEqual(got["songs"], [{"id": "s1"}])
+
+    def test_share_code_is_found_in_any_case(self):
+        code = self.client.post("/api/playlist/share", json={"playlist": {"id": "p1", "name": "Mix", "songs": []}}).json()["share_code"]
+        self.assertEqual(code, code.upper())
+        self.assertEqual(self.client.get(f"/api/playlist/shared/{code.lower()}").status_code, 200)
+        self.client.post("/api/playlist/share", json={"playlist": {"id": "p2", "share_code": "aB-c_9xZ", "name": "Old", "songs": []}})
+        got = self.client.get("/api/playlist/shared/AB-C_9XZ")
+        self.assertEqual(got.json()["playlist"]["share_code"], "aB-c_9xZ")
+
+    def test_only_the_owner_can_change_a_shared_playlist(self):
+        def share(user, name, **extra):
+            with patch.object(server, "get_current_user_from_request", return_value=user):
+                return self.client.post("/api/playlist/share", json={"playlist": {"id": "p", "share_code": "OWNED234", "name": name, "songs": []}, **extra})
+        owner = {"id": 1, "display_name": "Owner"}
+        friend = {"id": 2, "display_name": "Friend"}
+        self.assertEqual(share(owner, "Mine").json()["share_code"], "OWNED234")
+        self.assertEqual(share(friend, "Taken", update_only=True).status_code, 403)
+        self.assertEqual(share(None, "Taken", update_only=True).status_code, 403)
+        self.assertNotEqual(share(friend, "Copy").json()["share_code"], "OWNED234")
+        self.assertEqual(self.client.get("/api/playlist/shared/OWNED234").json()["playlist"]["name"], "Mine")
+        self.assertEqual(share(owner, "Renamed", update_only=True).status_code, 200)
+        self.assertEqual(self.client.get("/api/playlist/shared/OWNED234").json()["playlist"]["name"], "Renamed")
 
     def test_library_sync_round_trip(self):
         reg = self.client.post("/api/auth/register", json={"username": "carol", "email": "carol@example.com", "password": "long-enough"})

@@ -41,12 +41,7 @@
       }
 
       // Filter out from current playlist
-      if (this.app.currentPlaylistSongs) {
-        this.app.currentPlaylistSongs = this.app.currentPlaylistSongs.filter(s =>
-          !(s.artist || '').toLowerCase().includes(primary.toLowerCase())
-        );
-        this.app.renderPlaylistTracklist(this.app.currentPlaylistSongs);
-      }
+      this.app.dropSongs(s => (s.artist || '').toLowerCase().includes(primary.toLowerCase()));
 
       this.app.renderDailyMixesShelf(true);
       this.app.renderSpotlightDiscovery(true);
@@ -87,10 +82,7 @@
         this.app.playNext(true);
       }
 
-      if (this.app.currentPlaylistSongs) {
-        this.app.currentPlaylistSongs = this.app.currentPlaylistSongs.filter(s => s.id !== trackId);
-        this.app.renderPlaylistTracklist(this.app.currentPlaylistSongs);
-      }
+      this.app.dropSongs(s => s.id === trackId);
 
       this.renderUI();
       this.app.showToast(`⛔ Hidden "${track.title}". You won't hear this in mixes.`);

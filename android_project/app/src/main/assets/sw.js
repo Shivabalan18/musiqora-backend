@@ -1,4 +1,4 @@
-const CACHE_NAME = 'musiqora-v83-release';
+const CACHE_NAME = 'musiqora-v86-release';
 const CORE_ASSETS = [
   '/',
   '/index.html',
