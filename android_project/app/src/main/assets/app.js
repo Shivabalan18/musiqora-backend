@@ -965,6 +965,11 @@ class SpotifyApp {
         const target = tab.dataset.target;
         this.switchTab(target);
       });
+      tab.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        this.switchTab(tab.dataset.target);
+      });
     });
 
 
@@ -5207,6 +5212,61 @@ class SpotifyApp {
     `;
   }
 
+  // Reorder a playlist by finger: the row follows, the others make room, and the page
+  // scrolls when the finger nears an edge. (Mouse uses the drag events in attachTracklistEvents.)
+  bindTouchReorder(handle, row, container) {
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || !e.isPrimary) return;
+      e.preventDefault();
+      const rows = [...container.querySelectorAll('.song-row')];
+      const from = rows.indexOf(row);
+      const height = rows.length > 1 ? rows[1].offsetTop - rows[0].offsetTop : row.offsetHeight;
+      const startY = e.clientY;
+      const startScroll = this.viewport.scrollTop;
+      let y = startY;
+      let to = from;
+      let frame = 0;
+      handle.setPointerCapture(e.pointerId);
+      row.classList.add('touch-dragging');
+      container.classList.add('is-reordering');
+      this.triggerHaptic(20);
+
+      const step = () => {
+        // Only scroll once the finger has headed for that edge, not just because it started there.
+        if (y < 100 && y < startY - 10) this.viewport.scrollTop -= 7;
+        else if (y > window.innerHeight - 150 && y > startY + 10) this.viewport.scrollTop += 7;
+        const moved = y - startY + this.viewport.scrollTop - startScroll;
+        row.style.transform = `translateY(${moved}px)`;
+        const target = Math.max(0, Math.min(rows.length - 1, from + Math.round(moved / height)));
+        if (target !== to) this.triggerHaptic(8);
+        to = target;
+        rows.forEach((r, i) => {
+          if (r === row) return;
+          const shift = i > from && i <= to ? -height : i < from && i >= to ? height : 0;
+          r.style.transform = shift ? `translateY(${shift}px)` : '';
+        });
+        frame = requestAnimationFrame(step);
+      };
+      const move = (ev) => { y = ev.clientY; };
+      const end = (ev) => {
+        cancelAnimationFrame(frame);
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', end);
+        handle.removeEventListener('pointercancel', end);
+        row.classList.remove('touch-dragging');
+        container.classList.remove('is-reordering');
+        rows.forEach(r => { r.style.transform = ''; });
+        if (ev.type === 'pointerup' && to !== from) {
+          this.reorderCustomPlaylistSong(this.currentCustomPlaylistId, from, to);
+        }
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', end);
+      handle.addEventListener('pointercancel', end);
+      frame = requestAnimationFrame(step);
+    });
+  }
+
   attachTracklistEvents(container, songs, isCustom = false) {
     if (!container) return;
     let draggedIndex = null;
@@ -5285,6 +5345,7 @@ class SpotifyApp {
       if (isCustom) {
         const handle = row.querySelector('.custom-pl-drag-handle');
         if (handle) {
+          this.bindTouchReorder(handle, row, container);
           handle.addEventListener('dragstart', (e) => {
             draggedIndex = parseInt(row.dataset.index);
             row.classList.add('custom-pl-dragging');
@@ -5362,6 +5423,12 @@ class SpotifyApp {
 
   renderPlaylistTracklist(songs) {
     this._viewedSongs = songs;
+    const total = document.getElementById('playlist-hero-duration');
+    if (total) {
+      const minutes = Math.round((songs || []).reduce((sum, s) => sum + (this.getTrackDurationSeconds(s) || 0), 0) / 60);
+      const time = minutes >= 60 ? `${Math.floor(minutes / 60)} hr ${minutes % 60} min` : `${minutes} min`;
+      total.textContent = minutes > 0 ? ` • ${time}` : '';
+    }
     this.updateShuffleUI();
     const isCustom = !!this.currentCustomPlaylistId;
     if (!songs || songs.length === 0) {
@@ -5903,7 +5970,7 @@ class SpotifyApp {
           <div class="top-result-title">${topTitle}</div>
           <div class="top-result-meta">
             <span class="top-result-badge">${badgeLabel}</span>
-            <span class="top-result-subtitle">${escapeHtml(effectiveTopResult.subtitle || '')}</span>
+            <span class="top-result-subtitle">${(effectiveTopResult.subtitle || '').toUpperCase() === badgeLabel ? '' : escapeHtml(effectiveTopResult.subtitle || '')}</span>
           </div>
           <button class="top-result-play-btn" title="Play ${escapeHtml(effectiveTopResult.title)}" aria-label="Play">
             <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
@@ -10856,7 +10923,7 @@ class SpotifyApp {
     }
 
     if (this.queueCountSub) {
-      this.queueCountSub.innerText = `${totalUpcoming} upcoming track${totalUpcoming === 1 ? '' : 's'} • Drag (⋮⋮) or swipe left to remove`;
+      this.queueCountSub.innerText = `${totalUpcoming} song${totalUpcoming === 1 ? '' : 's'}`;
     }
 
     let html = '';

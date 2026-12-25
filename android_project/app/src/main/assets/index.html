@@ -20,8 +20,9 @@
     href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=3.8.0">
-  <link rel="stylesheet" href="rooms.css?v=3.8.0">
+  <link rel="stylesheet" href="rooms.css?v=3.9.0">
   <link rel="stylesheet" href="motion.css?v=3.8.0">
+  <link rel="stylesheet" href="ui.css?v=3.9.0">
   <script>
     (function () {
       try {
@@ -259,6 +260,12 @@
             <button type="button" class="cat-pill" data-filter="playlists">Playlists</button>
           </div>
 
+          <!-- Jump back in: up to 6 recent songs -->
+          <div id="recently-played-section" class="home-shelf" data-home-group="all" style="display: none;">
+            <div class="home-lux-section-header"><h2 class="home-lux-title">Jump back in</h2></div>
+            <div id="recent-scroll-row" class="home-shelf-row"></div>
+          </div>
+
           <!-- Top chart: filled by home.js with today's top chart in the user's languages -->
           <div class="home-lux-section" data-home-group="charts">
             <div class="home-lux-section-header">
@@ -297,10 +304,6 @@
           </div>
 
           <!-- Shelves (shown when they have content) -->
-          <div id="recently-played-section" class="home-shelf" data-home-group="all" style="display: none;">
-            <div class="home-lux-section-header"><h2 class="home-lux-title">Recently played</h2></div>
-            <div id="recent-scroll-row" class="home-shelf-row"></div>
-          </div>
           <div id="made-for-you-section" class="home-shelf" data-home-group="all" style="display: none;">
             <div class="home-lux-section-header"><h2 class="home-lux-title">Made for you</h2></div>
             <div id="daily-mixes-scroll-row" class="home-shelf-row"></div>
@@ -382,7 +385,7 @@
 
           <h2 class="hero-title" id="playlist-hero-title">Playlist Title</h2>
           <div class="hero-meta" id="playlist-hero-meta">
-            <span id="playlist-hero-stats">0 songs</span>
+            <span id="playlist-hero-stats">0 songs</span><span id="playlist-hero-duration"></span>
           </div>
 
           <div class="hero-actions-bar">
@@ -542,7 +545,7 @@
 
         <!-- Language Filter Chips -->
         <div class="search-lang-chips" id="search-lang-chips" style="display: flex; margin-bottom: 16px;">
-          <button class="lang-chip active" data-lang-filter="all">🌐 All</button>
+          <button class="lang-chip active" data-lang-filter="all">All languages</button>
           <button class="lang-chip" data-lang-filter="english">English</button>
           <button class="lang-chip" data-lang-filter="hindi">Hindi</button>
           <button class="lang-chip" data-lang-filter="tamil">Tamil</button>
@@ -555,7 +558,7 @@
         <!-- Trending Quick-Search Pills Section (Shows when search is empty) -->
         <div id="search-trending-pills-section" class="search-trending-pills-section">
           <div class="search-trending-header">
-            <span class="search-trending-title">🔥 Trending Searches</span>
+            <span class="search-trending-title">Trending searches</span>
           </div>
           <div class="search-trending-chips" id="search-trending-chips">
             <button type="button" class="trending-chip" data-query="Top 50 Tamil">Tamil Top 50</button>
@@ -1087,33 +1090,25 @@
     </div>
 
     <!-- ================= FLOATING CAPSULE NAVIGATION DOCK (MATCHING SCREENSHOT) ================= -->
-    <nav class="bottom-nav-bar floating-dock" id="bottom-nav">
-      <div class="nav-tab active" id="nav-tab-home" data-target="home">
-        <svg viewBox="0 0 24 24" fill="currentColor">
-          <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
-        </svg>
+    <nav class="bottom-nav-bar floating-dock" id="bottom-nav" aria-label="Main">
+      <div class="nav-tab active" id="nav-tab-home" data-target="home" role="button" tabindex="0">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" /></svg>
         <span>Home</span>
       </div>
-      <div class="nav-tab" id="nav-tab-rooms" data-target="rooms" title="Rooms & Jam">
-        <svg viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
-        </svg>
-        <span>Rooms</span>
-      </div>
-      <div class="nav-tab" id="nav-tab-library" data-target="library" title="Your Library">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <path
-            d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-        </svg>
-        <span>Library</span>
-      </div>
-      <!-- Backward compatibility hidden tabs -->
-      <div class="nav-tab" id="nav-tab-search" data-target="search" style="display: none !important;">
+      <div class="nav-tab" id="nav-tab-search" data-target="search" role="button" tabindex="0">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 21 21" /></svg>
         <span>Search</span>
       </div>
-      <div class="nav-tab" id="nav-tab-create" data-target="create" style="display: none !important;">
-        <span>Create</span>
+      <div class="nav-tab" id="nav-tab-rooms" data-target="rooms" role="button" tabindex="0">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 3-1.34 3-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" /></svg>
+        <span>Rooms</span>
       </div>
+      <div class="nav-tab" id="nav-tab-library" data-target="library" role="button" tabindex="0">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 4v16M9.5 4v16M15 4.5l5 15" /></svg>
+        <span>Library</span>
+      </div>
+      <!-- Kept for older scripts; not shown -->
+      <div class="nav-tab" id="nav-tab-create" data-target="create" style="display: none !important;"></div>
     </nav>
 
     <!-- ================= FULL SCREEN NOW PLAYING SHEET (NEW VINYL DIAL & WAVEFORM GLASS UI) ================= -->
@@ -1545,12 +1540,11 @@
         <div
           style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08);">
           <div>
-            <div class="popup-sheet-title" id="queue-title" style="margin-bottom: 2px;">Up Next Queue</div>
+            <div class="popup-sheet-title" id="queue-title" style="margin-bottom: 2px;">Up next</div>
             <div style="font-size: 12px; color: var(--text-subdued);" id="queue-count-sub">Drag rows (⋮⋮) to reorder
               playback</div>
           </div>
-          <button class="clear-cache-btn" id="btn-queue-clear" style="padding: 6px 14px; font-size: 12px;">Clear
-            Queue</button>
+          <button class="clear-cache-btn" id="btn-queue-clear" style="padding: 6px 14px; font-size: 12px;">Clear</button>
         </div>
         <div id="queue-list" class="tracklist-container queue-drag-container"
           style="padding: 0; overflow-y: auto; flex: 1;"></div>
@@ -2394,8 +2388,7 @@
         <div class="popup-sheet-title" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
           <span>🎨</span> App Color Themes
         </div>
-        <p style="text-align: center; color: var(--text-muted); font-size: 12.5px; margin-bottom: 18px;">Pick your
-          favorite luxury aesthetic</p>
+        <p style="text-align: center; color: var(--text-muted); font-size: 12.5px; margin-bottom: 18px;">Changes the colours across the whole app</p>
 
         <div class="theme-options-grid" id="theme-options-grid"
           style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px;">
@@ -3279,10 +3272,9 @@
         <div style="font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.6); text-transform: uppercase;">ROOM
           INVITE CODE</div>
         <div id="invite-modal-room-code"
-          style="font-size: 32px; font-weight: 900; letter-spacing: 2px; color: #a78bfa; margin: 4px 0 8px 0; font-family: monospace;">
+          style="font-size: 32px; font-weight: 900; letter-spacing: 2px; color: var(--accent-green); margin: 4px 0 8px 0; font-family: monospace;">
           RM-000000</div>
-        <button type="button" id="btn-copy-invite-code" class="btn-room-pill" style="margin: 0 auto;">📋 Copy
-          Code</button>
+        <button type="button" id="btn-copy-invite-code" class="btn-room-pill" style="margin: 0 auto;">Copy code</button>
       </div>
 
       <!-- High-Res QR Container -->
@@ -3318,16 +3310,11 @@
 
       <div class="room-search-quick-tags"
         style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 8px;">
-        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Trending Hits')">🔥
-          Trending</button>
-        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Lo-Fi Chill')">🌙
-          Lo-Fi</button>
-        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Party EDM')">🎉
-          Party</button>
-        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Romantic Sunset')">💖
-          Romantic</button>
-        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Cyber Focus')">🧠
-          Focus</button>
+        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Trending Hits')">Trending</button>
+        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Lo-Fi Chill')">Lo-Fi</button>
+        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Party EDM')">Party</button>
+        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Romantic Sunset')">Romantic</button>
+        <button type="button" class="room-tag-chip" onclick="window.musicRooms.quickSearchTag('Cyber Focus')">Focus</button>
       </div>
 
       <div id="room-song-search-results"
@@ -3362,9 +3349,9 @@
   <script src="home.js?v=3.4.0"></script>
   <script src="blockedContentManager.js"></script>
   <script src="qrcode.min.js"></script>
-  <script src="rooms.js?v=3.8.0"></script>
-  <script src="motion.js?v=3.8.0"></script>
-  <script src="app.js?v=3.8.0"></script>
+  <script src="rooms.js?v=3.9.0"></script>
+  <script src="motion.js?v=3.9.0"></script>
+  <script src="app.js?v=3.9.0"></script>
 </body>
 
 </html>

@@ -9,12 +9,12 @@
   --room-surface-hover: rgba(35, 26, 68, 0.85);
   --room-border: rgba(255, 255, 255, 0.1);
   --room-border-glow: rgba(147, 51, 234, 0.35);
-  --room-accent-purple: #8b5cf6;
+  --room-accent-purple: var(--accent-green);
   --room-accent-indigo: #6366f1;
   --room-accent-cyan: #06b6d4;
-  --room-accent-pink: #ec4899;
+  --room-accent-pink: var(--accent-green);
   --room-accent-emerald: #10b981;
-  --room-glow: 0 0 35px rgba(139, 92, 246, 0.25);
+  --room-glow: 0 0 35px rgba(var(--accent-rgb), 0.25);
 }
 
 /* ================= 1. ROOM DISCOVERY VIEW ================= */
@@ -317,7 +317,7 @@
 
 .quick-mood-chip:active {
   transform: scale(0.95);
-  background: rgba(139, 92, 246, 0.2);
+  background: rgba(var(--accent-rgb), 0.2);
 }
 
 .mood-dot {
@@ -358,7 +358,7 @@
   height: 46px;
   border-radius: 12px;
   object-fit: cover;
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.35), rgba(6, 182, 212, 0.3));
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.35), rgba(6, 182, 212, 0.3));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -448,8 +448,8 @@
 
 .room-filter-chip.active,
 .room-filter-chip:hover {
-  background: rgba(139, 92, 246, 0.2);
-  border-color: #8b5cf6;
+  background: rgba(var(--accent-rgb), 0.2);
+  border-color: var(--accent-green);
   color: #fff;
 }
 
@@ -491,15 +491,15 @@
 }
 
 .friend-listen-pill:hover {
-  background: rgba(139, 92, 246, 0.15);
-  border-color: rgba(139, 92, 246, 0.4);
+  background: rgba(var(--accent-rgb), 0.15);
+  border-color: rgba(var(--accent-rgb), 0.4);
 }
 
 .friend-avatar-circle {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #ec4899, #8b5cf6);
+  background: linear-gradient(135deg, var(--accent-green), var(--accent-green));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -659,7 +659,7 @@
 
 .room-np-bar {
   width: 3px;
-  background: #8b5cf6;
+  background: var(--accent-green);
   border-radius: 2px;
   animation: equalize 1s infinite alternate;
 }
@@ -764,7 +764,7 @@
 /* Mood Themes for the entire room */
 .mood-chill .room-ambient-glow {
   background: radial-gradient(circle at 50% 20%, rgba(99, 102, 241, 0.28), transparent 70%),
-    radial-gradient(circle at 10% 80%, rgba(139, 92, 246, 0.2), transparent 60%);
+    radial-gradient(circle at 10% 80%, rgba(var(--accent-rgb), 0.2), transparent 60%);
 }
 
 .mood-party .room-ambient-glow {
@@ -938,7 +938,7 @@
 }
 
 .room-member-avatar-chip:hover {
-  background: rgba(139, 92, 246, 0.2);
+  background: rgba(var(--accent-rgb), 0.2);
 }
 
 .member-circle-wrap {
@@ -963,7 +963,7 @@
 .dj-active-indicator {
   padding: 2px 7px;
   border-radius: 500px;
-  background: #ec4899;
+  background: var(--accent-green);
   color: #fff;
   font-size: 9.5px;
   font-weight: 800;
@@ -1217,8 +1217,8 @@
 }
 
 .btn-special-feature:hover {
-  background: rgba(139, 92, 246, 0.25);
-  border-color: #8b5cf6;
+  background: rgba(var(--accent-rgb), 0.25);
+  border-color: var(--accent-green);
 }
 
 /* Song battle: voting card in the room, and the song picker */
@@ -1490,7 +1490,7 @@
 
 .room-queue-item:hover {
   background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(139, 92, 246, 0.3);
+  border-color: rgba(var(--accent-rgb), 0.3);
 }
 
 .room-queue-thumb {
@@ -1522,7 +1522,7 @@
 }
 
 .queue-added-by {
-  color: #c4b5fd;
+  color: var(--accent-green);
   font-weight: 600;
 }
 
@@ -1616,7 +1616,7 @@
 .chat-author-name {
   font-size: 12.5px;
   font-weight: 700;
-  color: #c4b5fd;
+  color: var(--accent-green);
 }
 
 .chat-time {
@@ -1636,8 +1636,8 @@
 
 /* System Message inside Chat */
 .chat-bubble.system-msg .chat-text {
-  background: rgba(139, 92, 246, 0.15);
-  border: 1px solid rgba(139, 92, 246, 0.3);
+  background: rgba(var(--accent-rgb), 0.15);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
   color: #ddd6fe;
   font-style: italic;
   font-size: 12px;
@@ -1651,14 +1651,14 @@
   padding: 10px;
   background: rgba(0, 0, 0, 0.4);
   border-radius: 12px;
-  border: 1px solid rgba(139, 92, 246, 0.4);
+  border: 1px solid rgba(var(--accent-rgb), 0.4);
   margin-top: 6px;
 }
 
 .chat-rec-btn-add {
   padding: 6px 12px;
   border-radius: 8px;
-  background: #8b5cf6;
+  background: var(--accent-green);
   border: none;
   color: #fff;
   font-size: 11px;
@@ -1687,11 +1687,11 @@
 }
 
 .chat-input-field:focus {
-  border-color: #8b5cf6;
+  border-color: var(--accent-green);
 }
 
 .btn-chat-send {
-  background: #8b5cf6;
+  background: var(--accent-green);
   border: none;
   border-radius: 12px;
   padding: 10px 16px;
@@ -1761,8 +1761,8 @@
 
 .mood-select-pill.selected,
 .mood-select-pill:hover {
-  background: rgba(139, 92, 246, 0.25);
-  border-color: #8b5cf6;
+  background: rgba(var(--accent-rgb), 0.25);
+  border-color: var(--accent-green);
   color: #fff;
 }
 
@@ -2051,8 +2051,8 @@
 }
 
 .btn-room-q-act:hover {
-  background: rgba(139, 92, 246, 0.3);
-  border-color: #8b5cf6;
+  background: rgba(var(--accent-rgb), 0.3);
+  border-color: var(--accent-green);
   color: #fff;
   transform: scale(1.05);
 }
@@ -2077,8 +2077,8 @@
 }
 
 .room-tag-chip:hover {
-  background: rgba(139, 92, 246, 0.3);
-  border-color: #8b5cf6;
+  background: rgba(var(--accent-rgb), 0.3);
+  border-color: var(--accent-green);
   color: #fff;
 }
 
@@ -2131,9 +2131,9 @@
 .btn-room-q-add {
   padding: 6px 14px;
   border-radius: 10px;
-  background: rgba(139, 92, 246, 0.25);
-  border: 1px solid rgba(139, 92, 246, 0.45);
-  color: #c4b5fd;
+  background: rgba(var(--accent-rgb), 0.25);
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  color: var(--accent-green);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -2142,7 +2142,7 @@
 }
 
 .btn-room-q-add:hover {
-  background: #8b5cf6;
+  background: var(--accent-green);
   color: #fff;
   transform: scale(1.04);
 }

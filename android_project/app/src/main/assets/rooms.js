@@ -1593,7 +1593,7 @@ class MusicRoomManager {
         bottom: 84px;
         left: 50%;
         transform: translateX(-50%);
-        background: linear-gradient(135deg, #8b5cf6, #06b6d4);
+        background: var(--accent-green);
         color: #fff;
         padding: 12px 24px;
         border-radius: 50px;
@@ -1601,7 +1601,7 @@ class MusicRoomManager {
         font-weight: 700;
         cursor: pointer;
         z-index: 9999;
-        box-shadow: 0 8px 30px rgba(139, 92, 246, 0.6);
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
         display: flex;
         align-items: center;
         gap: 10px;
@@ -2213,10 +2213,7 @@ class MusicRoomManager {
     };
 
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({
-        type: 'chat',
-        ...payload
-      }));
+      this.ws.send(JSON.stringify({ ...payload, type: 'chat', message_type: payload.type }));
     } else {
       const baseUrl = this.activeServerUrl || this.getServerBaseUrl();
       fetch(`${baseUrl}/api/rooms/${encodeURIComponent(this.activeRoom.id)}/chat`, {
@@ -2245,10 +2242,7 @@ class MusicRoomManager {
     };
 
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({
-        type: 'chat',
-        ...payload
-      }));
+      this.ws.send(JSON.stringify({ ...payload, type: 'chat', message_type: payload.type }));
     } else {
       const baseUrl = this.activeServerUrl || this.getServerBaseUrl();
       fetch(`${baseUrl}/api/rooms/${encodeURIComponent(this.activeRoom.id)}/chat`, {

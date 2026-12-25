@@ -25,7 +25,8 @@
       const wasHidden = pill.style.opacity !== '1';
       if (wasHidden) pill.classList.remove('ready'); // appear in place, don't slide from afar
       pill.style.width = tab.offsetWidth + 'px';
-      pill.style.transform = `translateX(${tab.offsetLeft}px)`;
+      pill.style.height = tab.offsetHeight + 'px';
+      pill.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`;
       if (wasHidden) void pill.offsetWidth;
       pill.classList.add('ready');
       pill.style.opacity = '1';

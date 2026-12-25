@@ -127,6 +127,29 @@ class RoomPermissionTests(IsolatedServerTestCase):
         self.assertNotIn("1234", payload.replace('"passcode"', ""))
         self.assertNotIn("member_secret_hashes", payload)
 
+    def test_chat_reaches_the_room_from_old_and_new_apps(self):
+        room_id, token = self.create_room()
+        with self.client.websocket_connect(f"/ws/room/{room_id}/host1?token={token}") as ws:
+            self.assertEqual(ws.receive_json()["type"], "init_state")
+            for sent in ({"type": "chat", "message_type": "message", "text": "new"}, {"type": "message", "text": "old"}):
+                ws.send_json(sent)
+                got = ws.receive_json()
+                self.assertEqual((got["type"], got["message"]["text"]), ("chat_message", sent["text"]))
+
+    def test_reconnecting_does_not_remove_the_member(self):
+        room_id, _ = self.create_room()
+        token = self.join(room_id, "guest").json()["member_token"]
+        url = f"/ws/room/{room_id}/guest?token={token}"
+        with self.client.websocket_connect(url) as old:
+            old.receive_json()
+            with self.client.websocket_connect(url) as new:
+                new.receive_json()
+                old.close()
+                new.send_json({"type": "ping"})
+                self.assertEqual(new.receive_json()["type"], "pong")
+                self.assertIn("guest", server.ROOMS[room_id].participants)
+                self.assertIn("guest", server.ROOMS[room_id].connections)
+
     def test_song_battle_winner_plays_next(self):
         room_id, token = self.create_room()
         guest = self.join(room_id, "guest").json()["member_token"]

@@ -8235,7 +8235,8 @@ async def room_websocket_endpoint(websocket: WebSocket, room_id: str, client_id:
                         "queue": room.queue
                     }, exclude_client_id=client_id)
                     persist_rooms_to_disk()
-            elif msg_type == "chat":
+            elif msg_type in ("chat", "message", "recommendation"):  # app versions up to 4 send the last two
+                kind = data.get("message_type") or msg_type
                 ws_name, ws_avatar = room_member_display(room, client_id)
                 msg = {
                     "id": secrets.token_hex(4),
@@ -8243,7 +8244,7 @@ async def room_websocket_endpoint(websocket: WebSocket, room_id: str, client_id:
                     "user_name": ws_name,
                     "user_avatar": ws_avatar,
                     "text": clip_text(data.get("text"), 500),
-                    "type": data.get("message_type") if data.get("message_type") in ("message", "recommendation") else "message",
+                    "type": kind if kind in ("message", "recommendation") else "message",
                     "song": data.get("song") if isinstance(data.get("song"), dict) else None,
                     "timestamp": time.time()
                 }
@@ -8255,6 +8256,8 @@ async def room_websocket_endpoint(websocket: WebSocket, room_id: str, client_id:
         import traceback
         traceback.print_exc()
     finally:
+        if room.connections.get(client_id) is not websocket:
+            return  # they reconnected already: this is only the old connection closing
         room.connections.pop(client_id, None)
         if client_id != room.host_id:
             room.participants.pop(client_id, None)
