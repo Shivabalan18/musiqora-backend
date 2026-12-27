@@ -3063,7 +3063,27 @@ class SpotifyApp {
       if (!box) return;
       const show = box.style.display === 'none';
       box.style.display = show ? 'flex' : 'none';
-      if (show) document.getElementById('input-reset-code')?.focus();
+    });
+
+    document.getElementById('btn-email-reset-code')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      const identifier = (document.getElementById('modal-login-id')?.value || '').trim();
+      if (!identifier) return this.showAuthModalAlert('Enter your email or username in the box above first.', true);
+      btn.disabled = true;
+      try {
+        const res = await this.authFetch(`${this.getServerBaseUrl()}/api/auth/reset-code`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identifier })
+        });
+        const data = await res.json().catch(() => ({}));
+        this.showAuthModalAlert(data.message || data.detail || 'Something went wrong. Please try again.', !res.ok);
+        if (res.ok) document.getElementById('input-reset-code')?.focus();
+      } catch (_) {
+        this.showAuthModalAlert("Can't reach the server. Check your internet connection and try again.", true);
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     document.getElementById('btn-reset-password')?.addEventListener('click', async (ev) => {
@@ -3459,6 +3479,67 @@ class SpotifyApp {
     }
   }
 
+  /** Asks for the emailed code and repeats the request with it, until it works or is cancelled (null). */
+  async confirmEmailCode(url, payload, answer) {
+    this.hideAuthGateway();
+    this.openModal(this.modalAuth);
+    let failed = false;
+    while (answer && answer.needs_code) {
+      this.showAuthModalAlert(answer.detail, failed);
+      const code = await this.askEmailCode();
+      if (code === null) {
+        this.hideAuthModalAlert();
+        return null;
+      }
+      failed = code !== '';
+      try {
+        const res = await this.authFetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, email_code: code })
+        });
+        const next = await res.json().catch(() => ({}));
+        // Too many tries or a mail problem: say so and let them try again
+        answer = next.success || next.needs_code || res.status === 409
+          ? next : { needs_code: true, detail: next.detail || 'Something went wrong. Please try again.' };
+        if (!next.success && !next.needs_code) failed = true;
+      } catch (_) {
+        failed = true;
+        answer = { needs_code: true, detail: "Can't reach the server. Check your internet connection and try again." };
+      }
+    }
+    return answer;
+  }
+
+  /** Resolves with the typed code, '' to send another one, or null when cancelled. */
+  askEmailCode() {
+    this.answerEmailCode?.(null);
+    const view = document.getElementById('auth-view-guest');
+    const box = document.getElementById('auth-code-box');
+    const input = document.getElementById('input-email-code');
+    return new Promise(resolve => {
+      const done = (value) => {
+        this.answerEmailCode = null;
+        box.hidden = true;
+        view.classList.remove('awaiting-code');
+        resolve(value);
+      };
+      this.answerEmailCode = done;
+      input.value = '';
+      box.hidden = false;
+      view.classList.add('awaiting-code');
+      box.onsubmit = (e) => {
+        e.preventDefault();
+        const code = input.value.replace(/\D/g, '');
+        if (code.length === 6) done(code);
+        else this.showAuthModalAlert('Enter all 6 digits.', true);
+      };
+      document.getElementById('btn-email-code-resend').onclick = () => done('');
+      document.getElementById('btn-email-code-cancel').onclick = () => done(null);
+      setTimeout(() => input.focus(), 300);
+    });
+  }
+
   // Errors from the welcome screen: its own alert area is hidden, so show them in the
   // sign-in sheet, with the email filled in and the password box ready.
   showSignInProblem(message, email = '') {
@@ -3507,7 +3588,9 @@ class SpotifyApp {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       }, btn);
-      const data = await res.json().catch(() => ({}));
+      let data = await res.json().catch(() => ({}));
+      if (data.needs_code) data = await this.confirmEmailCode(`${this.getServerBaseUrl()}/api/auth/gmail`, payload, data);
+      if (!data) return; // cancelled
       if (!res.ok || !data.success) {
         const err = new Error(data.detail || data.message || 'Login failed');
         err.isAuthError = true;
@@ -3694,6 +3777,7 @@ class SpotifyApp {
       const devCreds = this.getDeviceCredentials();
       const payload = {
         email: this.currentUser.email.trim().toLowerCase(),
+        renew_only: true,
         device_id: devCreds.device_id,
         device_secret: devCreds.device_secret,
         device_name: devCreds.device_name
@@ -4161,7 +4245,9 @@ class SpotifyApp {
         throw new Error("Can't reach the server. Check your internet connection and try again.");
       }
 
-      const data = await res.json().catch(() => ({}));
+      let data = await res.json().catch(() => ({}));
+      if (data.needs_code) data = await this.confirmEmailCode(endpoint, payload, data);
+      if (!data) return; // cancelled
       if (!res.ok || !data.success) {
         throw new Error(data.detail || data.message || 'Authentication failed');
       }
@@ -10283,6 +10369,7 @@ class SpotifyApp {
 
   closeModal(modal) {
     if (modal) {
+      if (modal === this.modalAuth) this.answerEmailCode?.(null);
       modal.classList.remove('active', 'open');
       modal.style.display = 'none';
       if (modal === this.modalLyrics) {

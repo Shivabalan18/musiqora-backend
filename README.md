@@ -242,6 +242,7 @@ Settings are read from environment variables or a `.env` file next to `server.py
 | `MUSIQORA_DATA_DIR` | Folder for the SQLite file when `DATABASE_URL` is not set. Defaults to the code folder. On Render's free plan this folder is wiped on every restart, so don't rely on SQLite there. |
 | `DATABASE_POOL_SIZE` | Maximum PostgreSQL connections (default 10). Free database tiers often allow only a few dozen. |
 | `MUSIQORA_ADMIN_TOKEN` | Lets you call `POST /api/cache/clear` and `POST /api/admin/password-reset-code` remotely with an `X-Admin-Token` header. Without it, they only work from the server machine. |
+| `BREVO_API_KEY` / `MUSIQORA_MAIL_FROM` | Optional. A [Brevo](https://www.brevo.com) API key and a sender address verified there. When both are set, new accounts must enter a 6-digit code sent to their email, and forgotten passwords can be reset by email. |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | Optional, for more accurate Spotify playlist imports. |
 
 ### Moving to PostgreSQL
@@ -289,7 +290,7 @@ This project is for educational and personal use only. Audio streams and metadat
 
 ## Forgotten passwords
 
-There's no email service, so a forgotten password is reset with a one-time code that the server owner makes:
+When email is set up (`BREVO_API_KEY`), people can get a code themselves in the app. Without it, a forgotten password is reset with a one-time code that the server owner makes:
 
 ```bash
 python scripts/password_reset_code.py someone@gmail.com              # reads the database directly (local SQLite, or DATABASE_URL in .env)

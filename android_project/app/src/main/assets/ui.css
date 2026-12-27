@@ -665,3 +665,12 @@ html, body { background-color: var(--page); }
 #view-playlist.home-lux-view .hero-back-bar .icon-btn { background: rgba(0, 0, 0, 0.28) !important; border: 0 !important; box-shadow: none !important; }
 #view-playlist.home-lux-view #btn-playlist-like:not(.liked, .active) svg { stroke: #fff !important; color: #fff !important; }
 .room-hero-card, .welcome-screen { background: var(--surface) !important; }
+
+/* ---------- Code sent by email: takes the place of the sign-in form ---------- */
+#auth-view-guest.awaiting-code > :not(:first-child, #auth-modal-alert, #auth-code-box) { display: none !important; }
+#auth-code-box:not([hidden]) { display: flex; flex-direction: column; gap: 12px; }
+#auth-code-box label { font-size: 14px; font-weight: 600; }
+#input-email-code { height: 56px; border: 0; border-radius: 12px; background: var(--surface-2); color: #fff; font: 700 26px/1 inherit; font-family: inherit; letter-spacing: 8px; text-align: center; }
+#btn-email-code-ok { height: 48px; border: 0; border-radius: 24px; background: var(--accent-green); color: var(--on-accent); font-size: 15px; font-weight: 700; cursor: pointer; }
+.auth-code-links { display: flex; justify-content: space-between; }
+.auth-code-links button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--text-2); font-size: 14px; cursor: pointer; }

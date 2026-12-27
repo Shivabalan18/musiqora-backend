@@ -36,6 +36,9 @@ class IsolatedServerTestCase(unittest.TestCase):
             patch.dict(server.ROOMS, {}, clear=True),
             patch.dict(server.AUTH_RATE_LIMITS, {}, clear=True),
             patch.dict(server.LOGIN_FAILURES, {}, clear=True),
+            patch.dict(server.EMAIL_CODES, {}, clear=True),
+            patch.dict(server.EMAILS_SENT, {}, clear=True),
+            patch.dict(os.environ, {"BREVO_API_KEY": "", "MUSIQORA_MAIL_FROM": ""}),
         ]
         for p in self._patches:
             p.start()
@@ -52,6 +55,77 @@ class IsolatedServerTestCase(unittest.TestCase):
         for p in reversed(self._patches):
             p.stop()
         self._tmp.cleanup()
+
+
+class EmailCodeTests(IsolatedServerTestCase):
+    def setUp(self):
+        super().setUp()
+        self.sent = []
+        extra = [
+            patch.dict(os.environ, {"BREVO_API_KEY": "test", "MUSIQORA_MAIL_FROM": "app@example.com"}),
+            patch.object(server, "send_email", lambda to, subject, text: self.sent.append((to, text)) or True),
+        ]
+        for p in extra:
+            p.start()
+        self._patches += extra
+
+    def sign_up(self, path="register", **more):
+        return self.client.post(f"/api/auth/{path}", json={
+            "username": "alice", "email": "alice@example.com", "password": "correct-horse", **more})
+
+    def code(self):
+        return server.EMAIL_CODES["alice@example.com"]["code"]
+
+    def test_account_needs_the_emailed_code(self):
+        for path in ("register", "gmail"):
+            with self.subTest(path):
+                self.assertTrue(self.sign_up(path).json()["needs_code"])
+        self.assertEqual(len(self.sent), 1)  # the second request came within a minute
+        self.assertIn(self.code(), self.sent[0][1])
+        self.assertTrue(self.sign_up(email_code="x").json()["needs_code"])
+        self.assertTrue(self.sign_up(email_code=self.code()).json()["success"])
+        self.assertNotIn("alice@example.com", server.EMAIL_CODES)
+
+    def test_code_cannot_be_guessed_or_used_for_another_address(self):
+        self.sign_up()
+        right = self.code()
+        self.assertTrue(self.sign_up(email="bob@example.com", email_code=right).json()["needs_code"])
+        for _ in range(server.EMAIL_CODE_TRIES):
+            self.sign_up(email_code="wrong!")
+        self.assertFalse(self.sign_up(email_code=right).json()["success"])
+
+    def test_expired_code_is_refused(self):
+        self.sign_up()
+        server.EMAIL_CODES["alice@example.com"]["expires"] = 0
+        self.assertFalse(self.sign_up(email_code="000000").json()["success"])
+
+    def test_silent_renewal_sends_no_email(self):
+        self.assertEqual(self.sign_up("gmail", renew_only=True).status_code, 401)
+        self.assertEqual(self.sent, [])
+
+    def test_mail_failure_is_reported(self):
+        with patch.object(server, "send_email", lambda *a: False):
+            self.assertEqual(self.sign_up().status_code, 502)
+        self.assertTrue(self.sign_up().json()["needs_code"])
+
+    def test_reset_code_by_email(self):
+        self.sign_up()
+        self.sign_up(email_code=self.code())
+        server.EMAILS_SENT.clear()
+        self.sent.clear()
+        known = self.client.post("/api/auth/reset-code", json={"identifier": "alice"})
+        unknown = self.client.post("/api/auth/reset-code", json={"identifier": "nobody"})
+        self.assertEqual(known.json(), unknown.json())
+        self.assertEqual(len(self.sent), 1)
+        code = self.sent[0][1].split("code is ")[1].split()[0]
+        res = self.client.post("/api/auth/reset-password", json={
+            "identifier": "alice", "code": code, "new_password": "brand-new-pass"})
+        self.assertTrue(res.json()["success"], res.text)
+
+    def test_reset_code_without_email_service(self):
+        with patch.dict(os.environ, {"BREVO_API_KEY": ""}):
+            res = self.client.post("/api/auth/reset-code", json={"identifier": "alice"})
+        self.assertEqual(res.status_code, 503)
 
 
 class AuthTests(IsolatedServerTestCase):

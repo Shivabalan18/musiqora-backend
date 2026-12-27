@@ -22,6 +22,11 @@ services:
         value: 3.12.4
       - key: DATABASE_URL
         sync: false   # paste your Neon/Supabase connection string in the dashboard
+      # Optional: email codes at sign-up and for forgotten passwords (see README).
+      # - key: BREVO_API_KEY
+      #   sync: false
+      # - key: MUSIQORA_MAIL_FROM
+      #   sync: false
       # - key: MUSIQORA_DATA_DIR
       #   value: /var/data
       # Optional: lets you call POST /api/cache/clear remotely with an X-Admin-Token header.

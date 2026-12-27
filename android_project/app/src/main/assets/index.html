@@ -19,10 +19,10 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.0.0">
-  <link rel="stylesheet" href="rooms.css?v=5.0.0">
-  <link rel="stylesheet" href="motion.css?v=5.0.0">
-  <link rel="stylesheet" href="ui.css?v=5.0.0">
+  <link rel="stylesheet" href="styles.css?v=5.1.0">
+  <link rel="stylesheet" href="rooms.css?v=5.1.0">
+  <link rel="stylesheet" href="motion.css?v=5.1.0">
+  <link rel="stylesheet" href="ui.css?v=5.1.0">
   <script>
     (function () {
       try {
@@ -2491,6 +2491,17 @@
             style="display: none; padding: 10px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 600; margin-bottom: 14px;">
           </div>
 
+          <!-- Asked for only when the server can send email -->
+          <form id="auth-code-box" hidden>
+            <label for="input-email-code">6-digit code from your email</label>
+            <input type="text" id="input-email-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456">
+            <button type="submit" id="btn-email-code-ok">Continue</button>
+            <div class="auth-code-links">
+              <button type="button" id="btn-email-code-resend">Send another code</button>
+              <button type="button" id="btn-email-code-cancel">Cancel</button>
+            </div>
+          </form>
+
           <!-- Email sign-in -->
           <div style="margin-bottom: 16px;">
             <!-- Device / Saved Accounts List (Dynamic) -->
@@ -2547,8 +2558,10 @@
               password?</button>
             <div id="forgot-password-box"
               style="display: none; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1);">
-              <p style="margin: 0; font-size: 12px; color: #94A3B8; line-height: 1.45; text-align: left;">Ask whoever runs
-                your Musiqora server for a reset code. Put your email or username in the box above, then:</p>
+              <p style="margin: 0; font-size: 12px; color: #94A3B8; line-height: 1.45; text-align: left;">Put your email or
+                username in the box above, then get a code.</p>
+              <button type="button" id="btn-email-reset-code"
+                style="height: 40px; border-radius: 500px; background: rgba(255,255,255,0.12); border: none; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;">Email me a code</button>
               <input type="text" id="input-reset-code" placeholder="Reset code, e.g. ABCDE-FGH23" autocapitalize="characters"
                 autocomplete="one-time-code" style="height: 40px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 0 12px; font-size: 13px; box-sizing: border-box; width: 100%;">
               <input type="password" id="input-reset-new-pwd" placeholder="New password (at least 8 characters)"
@@ -3263,12 +3276,12 @@
   <script src="errorReporter.js?v=3.3.0"></script>
   <script src="recommendationEngine.js"></script>
   <script src="wrapped.js?v=3.3.0"></script>
-  <script src="home.js?v=5.0.0"></script>
+  <script src="home.js?v=5.1.0"></script>
   <script src="blockedContentManager.js"></script>
   <script src="qrcode.min.js"></script>
-  <script src="rooms.js?v=5.0.0"></script>
-  <script src="motion.js?v=5.0.0"></script>
-  <script src="app.js?v=5.0.0"></script>
+  <script src="rooms.js?v=5.1.0"></script>
+  <script src="motion.js?v=5.1.0"></script>
+  <script src="app.js?v=5.1.0"></script>
 </body>
 
 </html>

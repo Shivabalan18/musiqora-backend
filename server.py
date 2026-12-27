@@ -32,7 +32,7 @@ import yt_dlp
 import socket
 import threading
 from zeroconf import IPVersion, ServiceInfo, Zeroconf
-from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse, RedirectResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -5709,7 +5709,8 @@ def download_apk():
             filename="Musiqora.apk",
             media_type="application/vnd.android.package-archive"
         )
-    for name in ["Musiqora.apk", "SpotifyFamily.apk", "SpotifyOffline.apk"]:
+    # downloads/ holds the released app; it's the only copy that reaches the live server
+    for name in ["downloads/musiqora-android.apk", "Musiqora.apk", "SpotifyFamily.apk", "SpotifyOffline.apk"]:
         apk_path = os.path.join(BASE_DIR, name)
         if os.path.exists(apk_path):
             return FileResponse(
@@ -5826,6 +5827,85 @@ def check_auth_rate_limit(request: Request, max_requests: int = 20, window_sec: 
 MAX_LOGIN_FAILURES = 10
 LOGIN_FAILURE_WINDOW_SEC = 900
 LOGIN_FAILURES = {}
+
+# ---------------------------------------------------------------------------
+# Email codes (optional)
+#
+# With BREVO_API_KEY and MUSIQORA_MAIL_FROM set, a new account needs a 6-digit code
+# sent to its address, and forgotten passwords can be reset by email. Without them,
+# everything works as before and no email is ever sent. Mail goes over HTTPS because
+# hosts such as Render's free plan block SMTP.
+# ---------------------------------------------------------------------------
+EMAIL_CODE_TTL_SEC = 900
+EMAIL_CODE_TRIES = 5
+EMAIL_RESEND_SEC = 60
+EMAILS_PER_HOUR = 5
+EMAIL_CODES: Dict[str, dict] = {}
+EMAILS_SENT: Dict[str, List[float]] = {}
+
+def mail_enabled() -> bool:
+    return bool(os.environ.get("BREVO_API_KEY", "").strip() and os.environ.get("MUSIQORA_MAIL_FROM", "").strip())
+
+def send_email(to: str, subject: str, text: str) -> bool:
+    body = {
+        "sender": {"name": "Musiqora", "email": os.environ["MUSIQORA_MAIL_FROM"].strip()},
+        "to": [{"email": to}], "subject": subject, "textContent": text,
+    }
+    req = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email", data=json.dumps(body).encode(), method="POST",
+        headers={"api-key": os.environ["BREVO_API_KEY"].strip(), "Content-Type": "application/json", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return 200 <= resp.status < 300
+    except Exception as e:
+        logger.error("Sending email failed: %s", e)  # never log the address or the text
+        return False
+
+def _may_email(address: str) -> bool:
+    """At most one message a minute and a few an hour to one address."""
+    now = time.time()
+    with AUTH_RATE_LOCK:
+        for key in [k for k, v in EMAILS_SENT.items() if now - v[-1] > 3600]:
+            EMAILS_SENT.pop(key, None)
+        sent = [t for t in EMAILS_SENT.get(address, []) if now - t < 3600]
+        if len(sent) >= EMAILS_PER_HOUR or (sent and now - sent[-1] < EMAIL_RESEND_SEC):
+            return False
+        EMAILS_SENT[address] = sent + [now]
+        return True
+
+async def email_code_problem(email: str, code: str) -> Optional[JSONResponse]:
+    """None if this address may get an account now, else the answer to send back."""
+    if not mail_enabled():
+        return None
+    def ask(detail):
+        return JSONResponse({"success": False, "needs_code": True, "detail": detail})
+    now = time.time()
+    if code:
+        with AUTH_RATE_LOCK:
+            entry = EMAIL_CODES.get(email)
+            if not entry or now > entry["expires"] or entry["tries"] >= EMAIL_CODE_TRIES:
+                EMAIL_CODES.pop(email, None)
+                return ask("That code has expired. Ask for a new one.")
+            entry["tries"] += 1
+            if not hmac.compare_digest(code.encode(), entry["code"].encode()):
+                return ask("That code isn't right. Check the email and try again.")
+            return None  # stays valid until the account exists, in case creating it fails
+    if not _may_email(email):
+        return ask("We already sent a code. Check your email, or wait a minute to ask for another.")
+    new_code = f"{secrets.randbelow(10 ** 6):06d}"
+    with AUTH_RATE_LOCK:
+        for key in [k for k, v in EMAIL_CODES.items() if now > v["expires"]]:
+            EMAIL_CODES.pop(key, None)
+        EMAIL_CODES[email] = {"code": new_code, "expires": now + EMAIL_CODE_TTL_SEC, "tries": 0}
+    sent = await asyncio.to_thread(
+        send_email, email, f"{new_code} is your Musiqora code",
+        f"Your Musiqora code is {new_code}\n\nIt works for 15 minutes. If you didn't ask for it, ignore this email.")
+    if not sent:
+        with AUTH_RATE_LOCK:
+            EMAIL_CODES.pop(email, None)
+            EMAILS_SENT.pop(email, None)
+        raise HTTPException(status_code=502, detail="We couldn't send the email. Check the address and try again.")
+    return ask(f"We sent a 6-digit code to {email}.")
 
 def _recent_login_failures(account: str) -> list:
     now = time.time()
@@ -6103,6 +6183,11 @@ async def auth_register(request: Request):
         if c.fetchone():
             conn.close()
             raise HTTPException(status_code=409, detail="Username or email already in use")
+
+        problem = await email_code_problem(email, str(data.get("email_code", "")).strip())
+        if problem:
+            conn.close()
+            return problem
             
         hashed, salt = hash_pw(password)
         c.execute('''
@@ -6115,6 +6200,7 @@ async def auth_register(request: Request):
         token = create_user_session(c, user_id)
         conn.commit()
         conn.close()
+        EMAIL_CODES.pop(email, None)
         
         return {
             "success": True,
@@ -6271,6 +6357,15 @@ async def auth_gmail(request: Request):
                         conn.close()
                         raise HTTPException(status_code=401, detail="Device verification required. Please sign in with Google or your account password.")
         else:
+            if not google_id_token:
+                if data.get("renew_only") and mail_enabled():
+                    # The app renewing a sign-in by itself must not send anyone an email
+                    conn.close()
+                    raise HTTPException(status_code=401, detail="Please sign in again.")
+                problem = await email_code_problem(email, str(data.get("email_code", "")).strip())
+                if problem:
+                    conn.close()
+                    return problem
             base_username = email.split("@")[0].lower().replace(".", "_")[:20]
             username = base_username
             c.execute('SELECT id FROM users WHERE username = ?', (username,))
@@ -6295,6 +6390,7 @@ async def auth_gmail(request: Request):
         token = create_user_session(c, user_id)
         conn.commit()
         conn.close()
+        EMAIL_CODES.pop(email, None)
         
         return {
             "success": True,
@@ -6516,7 +6612,7 @@ async def auth_delete_account(request: Request):
 # ---------------------------------------------------------------------------
 # Password reset with a code made by the server owner
 #
-# There is no email service, so the owner makes a code (scripts/password_reset_code.py,
+# Without email (see mail_enabled), the owner makes a code (scripts/password_reset_code.py,
 # or POST /api/admin/password-reset-code with the admin token) and passes it on.
 # The code is an HMAC keyed with the account's current password hash, so it needs no
 # storage, can't be guessed without database access, stops working once used (the
@@ -6564,6 +6660,27 @@ async def admin_password_reset_code(request: Request):
     if not result:
         raise HTTPException(status_code=404, detail="No account with that username or email")
     return {"success": True, **result}
+
+
+@app.post("/api/auth/reset-code")
+async def auth_email_reset_code(request: Request, background: BackgroundTasks):
+    """Emails a password reset code. The answer never says whether the account exists."""
+    check_auth_rate_limit(request, max_requests=5, bucket="reset-code")
+    try:
+        data = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+    identifier = str(data.get("identifier", "")).strip()
+    if not identifier:
+        raise HTTPException(status_code=400, detail="Enter your email or username first.")
+    if not mail_enabled():
+        raise HTTPException(status_code=503, detail="This server can't send emails yet. Ask whoever runs it for a reset code.")
+    result = make_password_reset_code(identifier)
+    if result and _may_email(result["email"]):
+        background.add_task(
+            send_email, result["email"], "Your Musiqora password reset code",
+            f"Your reset code is {result['code']}\n\nIt works once, for about an hour. If you didn't ask for it, ignore this email.")
+    return {"success": True, "message": "If that account exists, a code is on its way to its email address."}
 
 
 @app.post("/api/auth/reset-password")
@@ -6987,7 +7104,7 @@ def ping_server():
         pass
     return {"status": "ok", "app": "musiqora", "version": "2.0.0", "public_url": pub_url,
             # False on a host with a temporary disk means accounts are lost on restart.
-            "database": db.is_postgres()}
+            "database": db.is_postgres(), "email": mail_enabled()}
 
 @app.get("/api/network/info")
 def get_network_info():
