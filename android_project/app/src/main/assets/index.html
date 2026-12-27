@@ -19,10 +19,10 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.1.0">
-  <link rel="stylesheet" href="rooms.css?v=5.1.0">
-  <link rel="stylesheet" href="motion.css?v=5.1.0">
-  <link rel="stylesheet" href="ui.css?v=5.1.0">
+  <link rel="stylesheet" href="styles.css?v=5.2.0">
+  <link rel="stylesheet" href="rooms.css?v=5.2.0">
+  <link rel="stylesheet" href="motion.css?v=5.2.0">
+  <link rel="stylesheet" href="ui.css?v=5.2.0">
   <script>
     (function () {
       try {
@@ -864,6 +864,11 @@
             </span>
           </div>
         </div>
+
+        <button type="button" class="btn-whatsapp" id="btn-whatsapp-room" onclick="window.musicRooms?.inviteOnWhatsApp?.()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.7A8.4 8.4 0 1 1 21 11.5z"/></svg>
+          <span>Start a room and invite on WhatsApp</span>
+        </button>
 
         <!-- Compact Inline Join Bar -->
         <div class="rooms-section-block">
@@ -3207,6 +3212,11 @@
         <button type="button" id="btn-copy-invite-code" class="btn-room-pill" style="margin: 0 auto;">Copy code</button>
       </div>
 
+      <button type="button" class="btn-whatsapp" id="btn-invite-whatsapp" onclick="window.musicRooms?.inviteOnWhatsApp?.()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.7A8.4 8.4 0 1 1 21 11.5z"/></svg>
+        <span>Send on WhatsApp</span>
+      </button>
+
       <!-- High-Res QR Container -->
       <div class="room-invite-qr-box">
         <div id="invite-modal-qr-container"></div>
@@ -3276,12 +3286,12 @@
   <script src="errorReporter.js?v=3.3.0"></script>
   <script src="recommendationEngine.js"></script>
   <script src="wrapped.js?v=3.3.0"></script>
-  <script src="home.js?v=5.1.0"></script>
+  <script src="home.js?v=5.2.0"></script>
   <script src="blockedContentManager.js"></script>
   <script src="qrcode.min.js"></script>
-  <script src="rooms.js?v=5.1.0"></script>
-  <script src="motion.js?v=5.1.0"></script>
-  <script src="app.js?v=5.1.0"></script>
+  <script src="rooms.js?v=5.2.0"></script>
+  <script src="motion.js?v=5.2.0"></script>
+  <script src="app.js?v=5.2.0"></script>
 </body>
 
 </html>

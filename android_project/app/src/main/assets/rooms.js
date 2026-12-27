@@ -666,6 +666,96 @@ class MusicRoomManager {
     if (this.modalCreateRoom) this.modalCreateRoom.classList.remove('open');
   }
 
+  /** Asks the server for a new room, trying again if the network has changed. */
+  async requestNewRoom(payload) {
+    const doCreate = async (url) => {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 8000);
+      const r = await fetch(`${url}/api/rooms/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: ctrl.signal
+      });
+      clearTimeout(tid);
+      return r;
+    };
+
+    let baseUrl = await this.getFastestServerUrl();
+    let res;
+    try {
+      res = await doCreate(baseUrl);
+    } catch (firstErr) {
+      // Network switched (e.g. Wi-Fi -> 4G/5G): clear cached server and re-discover
+      this.activeServerUrl = null;
+      baseUrl = await this.getFastestServerUrl();
+      res = await doCreate(baseUrl);
+    }
+    return { data: await res.json(), baseUrl };
+  }
+
+  /** One tap: opens a room only people with the link can find, then WhatsApp with the invite ready. */
+  async inviteOnWhatsApp() {
+    if (this.creatingInvite) return;
+    if (this.activeRoom) {
+      this.openWhatsApp(this.inviteText());
+      return;
+    }
+    this.creatingInvite = true;
+    const btn = document.getElementById('btn-whatsapp-room');
+    if (btn) btn.disabled = true;
+    // Browsers only allow a new tab during the tap itself, so open it now and fill it in later
+    const tab = window.AndroidBridge ? null : window.open('', '_blank');
+    try {
+      const { data, baseUrl } = await this.requestNewRoom({
+        name: `${this.userName}'s Music Room`,
+        host_id: this.clientId,
+        host_name: this.userName,
+        host_avatar: this.userAvatar,
+        privacy: 'private',
+        mood: 'chill',
+        room_type: 'collaborative',
+        passcode: '',
+        current_track: this.app?.currentTrack || null,
+        is_playing: this.app?.isPlaying || false,
+        position_ms: Math.round((this.app?.audio?.currentTime || 0) * 1000)
+      });
+      if (!data.success) throw new Error(data.detail || 'Could not create room');
+      this.activeServerUrl = baseUrl;
+      this.setRoomToken(data.room, data.member_token);
+      this.enterRoom(data.room);
+      this.openWhatsApp(this.inviteText(), tab);
+    } catch (e) {
+      tab?.close();
+      console.error('WhatsApp invite error:', e);
+      this.app?.showToast?.("Couldn't start the room. Check your connection and try again.");
+    } finally {
+      this.creatingInvite = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  inviteText() {
+    const track = this.app?.currentTrack;
+    const song = track?.title ? `I'm playing "${track.title}". ` : '';
+    return `${song}Listen with me on Musiqora: ${this.inviteLink()}`;
+  }
+
+  openWhatsApp(text, tab = null) {
+    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    if (window.AndroidBridge) {
+      window.location.href = url; // the app hands outside links to Android, which opens WhatsApp
+      return;
+    }
+    const target = tab && !tab.closed ? tab : window.open('', '_blank');
+    if (target) {
+      target.opener = null;
+      target.location.href = url;
+    } else {
+      this.openInviteModal(); // new tabs are blocked: the button there works with a fresh tap
+    }
+  }
+
   async submitCreateRoom() {
     const btnSubmit = document.getElementById('btn-submit-create-room');
     const origText = btnSubmit ? btnSubmit.innerText : 'Create & Start Listening';
@@ -698,31 +788,7 @@ class MusicRoomManager {
     };
 
     try {
-      const doCreate = async (url) => {
-        const ctrl = new AbortController();
-        const tid = setTimeout(() => ctrl.abort(), 8000);
-        const r = await fetch(`${url}/api/rooms/create`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: ctrl.signal
-        });
-        clearTimeout(tid);
-        return r;
-      };
-
-      let baseUrl = await this.getFastestServerUrl();
-      let res;
-      try {
-        res = await doCreate(baseUrl);
-      } catch (firstErr) {
-        // Network switched (e.g. Wi-Fi -> 4G/5G): clear cached server and re-discover
-        this.activeServerUrl = null;
-        baseUrl = await this.getFastestServerUrl();
-        res = await doCreate(baseUrl);
-      }
-
-      const data = await res.json();
+      const { data, baseUrl } = await this.requestNewRoom(payload);
       if (!data.success) {
         this.app?.showToast?.(data.detail || 'Could not create room');
         return;
@@ -2362,6 +2428,16 @@ class MusicRoomManager {
   }
 
   // ================= 10. INVITE FRIENDS MODAL & CLIPBOARD =================
+  inviteLink() {
+    let inviteOrigin = window.location.origin;
+    if (inviteOrigin && !inviteOrigin.includes('localhost') && !inviteOrigin.includes('127.0.0.1') && !inviteOrigin.includes('appassets.androidplatform.net') && !inviteOrigin.includes('192.168.')) {
+      // Current origin is public cloud URL
+    } else {
+      inviteOrigin = localStorage.getItem('musiqora_public_tunnel_url') || 'https://musiqora-backend.onrender.com';
+    }
+    return `${inviteOrigin}/?room=${encodeURIComponent(this.activeRoom.id)}`;
+  }
+
   openInviteModal() {
     if (!this.activeRoom || !this.modalRoomInvite) return;
     this.modalRoomInvite.classList.add('open');
@@ -2370,13 +2446,7 @@ class MusicRoomManager {
     const linkEl = document.getElementById('invite-modal-room-link');
     const qrContainer = document.getElementById('invite-modal-qr-container');
 
-    let inviteOrigin = window.location.origin;
-    if (inviteOrigin && !inviteOrigin.includes('localhost') && !inviteOrigin.includes('127.0.0.1') && !inviteOrigin.includes('appassets.androidplatform.net') && !inviteOrigin.includes('192.168.')) {
-      // Current origin is public cloud URL
-    } else {
-      inviteOrigin = localStorage.getItem('musiqora_public_tunnel_url') || 'https://musiqora-backend.onrender.com';
-    }
-    const fullUrl = `${inviteOrigin}/?room=${encodeURIComponent(this.activeRoom.id)}`;
+    const fullUrl = this.inviteLink();
     if (codeEl) codeEl.innerText = this.activeRoom.id || this.activeRoom.code;
     if (linkEl) linkEl.value = fullUrl;
 
