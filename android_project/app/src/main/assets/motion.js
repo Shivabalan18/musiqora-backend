@@ -166,11 +166,67 @@
     ));
   }
 
+  // ---------- home shelves: cards slide in when you scroll to them ----------
+  function initShelves() {
+    const home = $('view-home');
+    if (!home || typeof IntersectionObserver !== 'function') return;
+    const scroller = $('view-viewport');
+    const known = new WeakSet();
+    const watcher = new IntersectionObserver(entries => entries.forEach(({ target, isIntersecting }) => {
+      if (!isIntersecting || !target.children.length) return;
+      watcher.unobserve(target);
+      if (!scroller?.scrollTop || !canAnimate()) return; // not reached by scrolling: the page intro covers it
+      Array.from(target.children).slice(0, 5).forEach((card, i) => card.animate(
+        [{ opacity: 0, transform: 'translateX(48px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 520, delay: i * 60, easing: EASE, fill: 'backwards' }
+      ));
+    }));
+    const find = () => home.querySelectorAll('.home-shelf-row, .top-playlists-list').forEach(row => {
+      if (known.has(row)) return;
+      known.add(row);
+      watcher.observe(row);
+    });
+    new MutationObserver(find).observe(home, { childList: true, subtree: true });
+    find();
+  }
+
+  // ---------- covers fade in the first time they load ----------
+  const shownCovers = new Set();
+  document.addEventListener('load', e => {
+    const img = e.target;
+    if (img.tagName !== 'IMG' || !img.closest('.view-viewport') || shownCovers.has(img.src)) return;
+    shownCovers.add(img.src);
+    if (canAnimate()) img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
+  }, true);
+
+  // ---------- rooms: people pop in as they join ----------
+  function initRoomMembers() {
+    const row = $('room-members-row');
+    if (!row) return;
+    let before = new Set();
+    new MutationObserver(() => {
+      const chips = Array.from(row.children);
+      const fresh = chips.filter(chip => !before.has(chip.title));
+      before = new Set(chips.map(chip => chip.title));
+      if (!canAnimate()) return;
+      fresh.slice(0, 8).forEach((chip, i) => chip.animate(
+        [{ opacity: 0, transform: 'scale(0.5)' }, { opacity: 1, transform: 'none' }],
+        { duration: 420, delay: i * 60, easing: 'cubic-bezier(0.34, 1.4, 0.64, 1)', fill: 'backwards' }
+      ));
+    }).observe(row, { childList: true });
+  }
+
+  function init() {
+    initDock();
+    initShelves();
+    initRoomMembers();
+  }
+
   window.musiqoraMotion = {
     tabChanged, playlistShown, trackChanged, liked, playStateChanged,
     sheetOpening: () => flyArtwork(true),
     sheetClosing: () => flyArtwork(false)
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initDock);
-  else initDock();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();

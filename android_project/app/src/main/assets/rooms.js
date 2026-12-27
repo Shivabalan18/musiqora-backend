@@ -434,10 +434,93 @@ class MusicRoomManager {
       const roomCode = params.get('room') || params.get('jam') || params.get('invite');
       if (roomCode) {
         setTimeout(() => {
-          this.joinRoomByCode(roomCode);
-        }, 600);
+          this.showInvitation(roomCode);
+        }, 300);
       }
     } catch (e) { }
+  }
+
+  /** Greets someone who opened an invite link. Their tap on Join also lets the browser play sound. */
+  async showInvitation(code) {
+    const clean = String(code || '').trim().toUpperCase().replace(/^#/, '');
+    const sheet = document.getElementById('modal-room-welcome');
+    if (!clean || !sheet) return;
+    const bare = c => String(c || '').toUpperCase().replace(/^RM-/, '');
+    if (this.activeRoom && bare(this.activeRoom.id) === bare(clean)) return;
+    // Someone returning to a room they're already in needs no introduction
+    if (!this.activeRoom && this.getRoomToken(clean)) {
+      if (await this.joinRoomByCode(clean)) return;
+    }
+
+    const $ = id => document.getElementById(id);
+    const visit = this.invitationVisit = (this.invitationVisit || 0) + 1;
+    const current = () => visit === this.invitationVisit && sheet.classList.contains('open');
+    const show = (state, title, detail) => {
+      sheet.dataset.state = state;
+      $('room-welcome-title').textContent = title;
+      $('room-welcome-detail').textContent = detail;
+    };
+    $('btn-room-welcome-close').onclick = () => sheet.classList.remove('open');
+    $('btn-room-welcome-retry').onclick = () => this.showInvitation(clean);
+    $('btn-room-welcome-own').onclick = () => {
+      sheet.classList.remove('open');
+      this.openCreateRoomModal();
+    };
+    show('loading', "You're invited to listen together", 'Finding the room...');
+    sheet.classList.add('open');
+
+    // A sleeping server can take half a minute to wake up
+    let match = null;
+    const giveUp = Date.now() + 45000;
+    while (current()) {
+      match = await this.resolveRoomServer(clean);
+      if (match?.room || this.roomMissing || Date.now() > giveUp) break;
+      await new Promise(done => setTimeout(done, 1500));
+    }
+    if (!current()) return;
+    if (!match?.room) {
+      if (this.roomMissing) show('ended', 'This room has ended', 'Ask your friend for a new link, or start your own room.');
+      else show('offline', "Couldn't reach the room", 'Check your internet connection, then try again.');
+      return;
+    }
+
+    const room = match.room;
+    const count = room.member_count || 0;
+    show('ready', "You're invited to listen together",
+      `Hosted by ${room.host_name}${count ? ` · ${count} listening` : ''}`);
+    $('room-welcome-name').textContent = room.name;
+    const track = room.current_track;
+    $('room-welcome-song').hidden = !track?.title;
+    if (track?.title) {
+      $('room-welcome-song-title').textContent = track.title;
+      $('room-welcome-song-artist').textContent = track.artist || '';
+      const cover = $('room-welcome-cover');
+      cover.onerror = () => { cover.hidden = true; };
+      cover.hidden = !track.cover_url;
+      if (track.cover_url) cover.src = track.cover_url;
+    }
+
+    let signedIn = false;
+    try { signedIn = !!JSON.parse(localStorage.getItem('musiqora_user_session') || '{}')?.username; } catch (e) { }
+    const nameInput = $('input-room-welcome-name');
+    $('room-welcome-name-field').hidden = signedIn;
+    nameInput.value = this.userName;
+
+    const join = $('btn-room-welcome-join');
+    join.onclick = async () => {
+      const name = nameInput.value.trim().slice(0, 40);
+      if (!signedIn && name) {
+        this.userName = name;
+        localStorage.setItem('musiqora_room_user_name', name);
+      }
+      join.disabled = true;
+      join.textContent = 'Joining...';
+      if (this.activeRoom) this.leaveRoom();
+      const joined = await this.joinRoomByCode(clean, match);
+      join.disabled = false;
+      join.textContent = 'Join and listen';
+      if (joined) sheet.classList.remove('open');
+    };
   }
 
   // ================= 1. NTP TIME SYNCHRONIZATION =================
@@ -853,6 +936,7 @@ class MusicRoomManager {
   }
 
   async resolveRoomServer(code) {
+    this.roomMissing = false;
     const candidates = this.getServerCandidates();
     const cleanCode = code.trim().toUpperCase().replace(/^#/, '');
 
@@ -884,6 +968,7 @@ class MusicRoomManager {
         const tid = setTimeout(() => ctrl.abort(), 8000);
         const res = await fetch(`${pubUrl}/api/rooms/${encodeURIComponent(cleanCode)}`, { signal: ctrl.signal });
         clearTimeout(tid);
+        this.roomMissing = res.status === 404;
         if (res.ok) {
           const data = await res.json();
           if (data && data.success && data.room) {
@@ -941,7 +1026,7 @@ class MusicRoomManager {
     }
   }
 
-  async joinRoomByCode(code) {
+  async joinRoomByCode(code, knownMatch = null) {
     if (!code) return;
     const cleanCode = code.trim().toUpperCase().replace(/^#/, '');
     if (!cleanCode) return;
@@ -953,7 +1038,7 @@ class MusicRoomManager {
     this.app?.showToast?.(`🔍 Connecting to room ${cleanCode}...`);
 
     try {
-      const match = await this.resolveRoomServer(cleanCode);
+      const match = knownMatch || await this.resolveRoomServer(cleanCode);
       if (!match || match.baseUrl === null || match.baseUrl === undefined || !match.room) {
         this.app?.showToast?.(`❌ Room "${cleanCode}" not found or session ended.`);
         return;
@@ -994,6 +1079,7 @@ class MusicRoomManager {
       if (this.fastJoinInput) this.fastJoinInput.value = '';
       this.enterRoom(data.room);
       this.app?.showToast?.(`🎧 Joined "${data.room.name}"!`);
+      return true;
     } catch (e) {
       console.error('Room join error:', e);
       this.app?.showToast?.('Failed to connect to room: ' + e.message);
@@ -2435,7 +2521,8 @@ class MusicRoomManager {
     } else {
       inviteOrigin = localStorage.getItem('musiqora_public_tunnel_url') || 'https://musiqora-backend.onrender.com';
     }
-    return `${inviteOrigin}/?room=${encodeURIComponent(this.activeRoom.id)}`;
+    // /r/ links open the Android app when it's installed, and the website otherwise
+    return `${inviteOrigin}/r/${encodeURIComponent(this.activeRoom.id)}`;
   }
 
   openInviteModal() {

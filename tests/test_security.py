@@ -393,6 +393,21 @@ class RoomPermissionTests(IsolatedServerTestCase):
         member = self.client.get(f"/api/rooms/{room_id}?user_id=host1", headers={"X-Room-Token": token}).json()["room"]
         self.assertIn("queue", member)
 
+    def test_invite_shows_the_song_only_when_the_link_is_enough_to_join(self):
+        for passcode, title in (("", "Hello"), ("1234", None)):
+            room_id, _ = self.create_room(privacy="private", passcode=passcode, current_track={"title": "Hello"})
+            track = self.client.get(f"/api/rooms/{room_id}").json()["room"]["current_track"]
+            self.assertEqual((track or {}).get("title"), title)
+
+    def test_invite_links(self):
+        res = self.client.get("/r/RM-123456", follow_redirects=False)
+        self.assertEqual(res.headers["location"], "/?room=RM-123456")
+        res = self.client.get("/r/a%26x=1", follow_redirects=False)
+        self.assertEqual(res.headers["location"], "/?room=a%26x%3D1")
+        links = self.client.get("/.well-known/assetlinks.json")
+        self.assertEqual(links.status_code, 200)
+        self.assertEqual(links.json()[0]["target"]["package_name"], "com.musiqora.music")
+
     def test_private_rooms_not_listed(self):
         self.create_room(privacy="private", passcode="1234")
         res = self.client.get("/api/rooms/list?user_id=host1").json()

@@ -258,6 +258,49 @@ button, input, select, textarea { font-family: inherit; }
   .popup-sheet-overlay:not(.dialog-centered-modal) > .popup-sheet-content { max-width: 560px; }
 }
 
+/* ---------- Player: song name and lyrics rise in ----------
+   The seek bar and buttons only fade, so they never move away from a finger. */
+.now-playing-sheet.open :is(.np-meta, .np-lyrics) { animation: riseIn 0.45s var(--ease-out) backwards 60ms; }
+.now-playing-sheet.open .np-lyrics { animation-delay: 160ms; }
+.now-playing-sheet.open :is(.np-seek, .np-times, .np-controls, .np-tools) { animation: sheetFade 0.35s ease-out; }
+
+/* Skip buttons lean the way they go */
+.np-icon-btn svg { transition: transform 0.2s var(--ease-spring); }
+#btn-ctrl-next:active svg, #btn-ctrl-ff10:active svg { transform: translateX(5px); }
+#btn-ctrl-prev:active svg, #btn-ctrl-rw10:active svg { transform: translateX(-5px); }
+
+/* ---------- Room windows ---------- */
+@keyframes sheetFade { from { opacity: 0; } }
+@keyframes sheetPop { from { opacity: 0; transform: translateY(28px) scale(0.94); } }
+.modal-room-sheet.open { animation: sheetFade 0.22s ease-out; }
+.modal-room-sheet:not(.modal-room-bottom).open > .modal-room-content { animation: sheetPop 0.42s var(--ease-spring); }
+@supports (transition-behavior: allow-discrete) {
+  .modal-room-sheet { transition: opacity 0.2s ease, display 0.2s allow-discrete; }
+  .modal-room-sheet:not(.open) { opacity: 0; pointer-events: none; }
+}
+.btn-whatsapp, .btn-room-own, .btn-room-wide, .btn-create-submit { transition: transform 0.18s var(--ease-out), opacity 0.2s ease; }
+.btn-whatsapp:active, .btn-room-own:active, .btn-room-wide:active, .btn-create-submit:active { transform: scale(0.97); }
+.room-invite-more[open] > :not(summary) { animation: riseIn 0.4s var(--ease-out) backwards; }
+
+/* Invitation: moving bars while the room is found, then its details arrive in turn */
+.room-welcome-eq { display: none; align-items: flex-end; justify-content: center; gap: 5px; height: 44px; margin: 24px 0 8px; }
+#modal-room-welcome[data-state="loading"] .room-welcome-eq { display: flex; }
+.room-welcome-eq i { width: 6px; height: 100%; border-radius: 6px; background: var(--accent-green); transform-origin: bottom; animation: heroEq 0.7s ease-in-out infinite alternate; }
+.room-welcome-eq i:nth-child(2) { animation-delay: -0.45s; }
+.room-welcome-eq i:nth-child(3) { animation-delay: -0.2s; }
+.room-welcome-eq i:nth-child(4) { animation-delay: -0.6s; }
+.room-welcome-eq i:nth-child(5) { animation-delay: -0.3s; }
+#modal-room-welcome[data-state="ready"] .room-welcome-ready > * { animation: riseIn 0.45s var(--ease-out) backwards; }
+#modal-room-welcome[data-state="ready"] .room-welcome-ready > :nth-child(2) { animation-delay: 60ms; }
+#modal-room-welcome[data-state="ready"] .room-welcome-ready > :nth-child(3) { animation-delay: 120ms; }
+#modal-room-welcome[data-state="ready"] .room-welcome-ready > :nth-child(4) { animation-delay: 180ms; }
+
+/* ---------- Mouse: covers come forward ---------- */
+@media (hover: hover) {
+  .home-shelf-row img, .top-playlist-item img, .shelf-card img { transition: scale 0.35s var(--ease-out); }
+  .home-shelf-row > :hover img, .top-playlist-item:hover img, .shelf-card:hover img { scale: 1.05; }
+}
+
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

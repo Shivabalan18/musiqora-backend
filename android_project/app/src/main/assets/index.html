@@ -14,15 +14,11 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap"
-    rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.2.0">
-  <link rel="stylesheet" href="rooms.css?v=5.2.0">
-  <link rel="stylesheet" href="motion.css?v=5.2.0">
-  <link rel="stylesheet" href="ui.css?v=5.2.0">
+  <link rel="preload" href="figtree.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=5.3.0">
+  <link rel="stylesheet" href="rooms.css?v=5.3.0">
+  <link rel="stylesheet" href="motion.css?v=5.3.0">
+  <link rel="stylesheet" href="ui.css?v=5.3.0">
   <script>
     (function () {
       try {
@@ -847,28 +843,18 @@
         </div>
 
         <!-- Hero Card: Create a Music Room -->
-        <div class="room-hero-card" id="btn-open-create-room" onclick="window.musicRooms?.openCreateRoomModal?.()">
+        <div class="room-hero-card">
           <div class="room-hero-body">
             <div class="room-hero-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-            <div class="room-action-card-title">Host a Listening Room</div>
-            <div class="room-hero-sub">Play music in sync with friends, wherever they are.</div>
+            <div class="room-action-card-title">Listen together</div>
+            <div class="room-hero-sub">Start a room, send the link, and hear the same song at the same time.</div>
           </div>
-          <div class="room-hero-footer">
-            <span class="room-hero-cta">
-              <span>Start Hosting</span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M5 12h14"></path>
-                <path d="M12 5l7 7-7 7"></path>
-              </svg>
-            </span>
-          </div>
+          <button type="button" class="btn-whatsapp" id="btn-whatsapp-room" onclick="window.musicRooms?.inviteOnWhatsApp?.()">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.7A8.4 8.4 0 1 1 21 11.5z"/></svg>
+            <span>Invite on WhatsApp</span>
+          </button>
+          <button type="button" class="btn-room-own" id="btn-open-create-room">Set up a room yourself</button>
         </div>
-
-        <button type="button" class="btn-whatsapp" id="btn-whatsapp-room" onclick="window.musicRooms?.inviteOnWhatsApp?.()">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.7A8.4 8.4 0 1 1 21 11.5z"/></svg>
-          <span>Start a room and invite on WhatsApp</span>
-        </button>
 
         <!-- Compact Inline Join Bar -->
         <div class="rooms-section-block">
@@ -3197,37 +3183,61 @@
   <!-- 2. Invite Friends Modal -->
   <div class="modal-room-sheet" id="modal-room-invite">
     <div class="modal-room-content">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-        <h3 class="modal-room-title">Invite Friends</h3>
-        <button type="button" class="btn-room-back" style="width: 32px; height: 32px;"
+      <div class="room-sheet-head">
+        <h3 class="modal-room-title">Invite friends</h3>
+        <button type="button" class="btn-room-back" aria-label="Close"
           onclick="document.getElementById('modal-room-invite').classList.remove('open')">✕</button>
       </div>
-
-      <div style="text-align: center; margin-bottom: 16px;">
-        <div style="font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.6); text-transform: uppercase;">ROOM
-          INVITE CODE</div>
-        <div id="invite-modal-room-code"
-          style="font-size: 32px; font-weight: 900; letter-spacing: 2px; color: var(--accent-green); margin: 4px 0 8px 0; font-family: monospace;">
-          RM-000000</div>
-        <button type="button" id="btn-copy-invite-code" class="btn-room-pill" style="margin: 0 auto;">Copy code</button>
-      </div>
+      <p class="room-sheet-text">Anyone with the link can join and hear what you hear.</p>
 
       <button type="button" class="btn-whatsapp" id="btn-invite-whatsapp" onclick="window.musicRooms?.inviteOnWhatsApp?.()">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.7A8.4 8.4 0 1 1 21 11.5z"/></svg>
         <span>Send on WhatsApp</span>
       </button>
+      <button type="button" class="btn-room-wide" id="btn-copy-invite-link">Copy link</button>
 
-      <!-- High-Res QR Container -->
-      <div class="room-invite-qr-box">
-        <div id="invite-modal-qr-container"></div>
-        <div style="font-size: 11px; color: #555; margin-top: 8px; font-weight: 700;">Scan with phone to join instantly
+      <details class="room-invite-more">
+        <summary>More ways to invite</summary>
+        <div class="room-invite-qr-box">
+          <div id="invite-modal-qr-container"></div>
+          <div class="room-invite-qr-note">Scan with a phone camera to join</div>
         </div>
-      </div>
+        <div class="room-invite-code">
+          <div>
+            <div class="room-sheet-text">Room code</div>
+            <div id="invite-modal-room-code">RM-000000</div>
+          </div>
+          <button type="button" id="btn-copy-invite-code" class="btn-room-pill">Copy code</button>
+        </div>
+        <input type="text" id="invite-modal-room-link" class="fast-join-input" readonly aria-label="Invite link">
+      </details>
+    </div>
+  </div>
 
-      <div style="display: flex; gap: 8px; margin-top: 16px;">
-        <input type="text" id="invite-modal-room-link" class="fast-join-input" readonly style="font-size: 11.5px;">
-        <button type="button" id="btn-copy-invite-link" class="fast-join-btn">Copy Link</button>
+  <!-- 3. Welcome for someone who opened an invite link -->
+  <div class="modal-room-sheet" id="modal-room-welcome" role="dialog" aria-modal="true" aria-labelledby="room-welcome-title">
+    <div class="modal-room-content">
+      <h3 class="modal-room-title" id="room-welcome-title"></h3>
+      <p class="room-sheet-text" id="room-welcome-detail" aria-live="polite"></p>
+      <div class="room-welcome-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="room-welcome-ready">
+        <div id="room-welcome-name"></div>
+        <div id="room-welcome-song">
+          <img id="room-welcome-cover" alt="" width="56" height="56">
+          <div>
+            <div id="room-welcome-song-title"></div>
+            <div class="room-sheet-text" id="room-welcome-song-artist"></div>
+          </div>
+        </div>
+        <label id="room-welcome-name-field">
+          <span class="room-sheet-text">Your name in the room</span>
+          <input type="text" id="input-room-welcome-name" class="fast-join-input" maxlength="40" autocomplete="nickname">
+        </label>
+        <button type="button" class="btn-create-submit" id="btn-room-welcome-join">Join and listen</button>
       </div>
+      <button type="button" class="btn-create-submit" id="btn-room-welcome-retry">Try again</button>
+      <button type="button" class="btn-create-submit" id="btn-room-welcome-own">Start my own room</button>
+      <button type="button" class="btn-room-wide" id="btn-room-welcome-close">Not now</button>
     </div>
   </div>
 
@@ -3286,12 +3296,12 @@
   <script src="errorReporter.js?v=3.3.0"></script>
   <script src="recommendationEngine.js"></script>
   <script src="wrapped.js?v=3.3.0"></script>
-  <script src="home.js?v=5.2.0"></script>
+  <script src="home.js?v=5.3.0"></script>
   <script src="blockedContentManager.js"></script>
   <script src="qrcode.min.js"></script>
-  <script src="rooms.js?v=5.2.0"></script>
-  <script src="motion.js?v=5.2.0"></script>
-  <script src="app.js?v=5.2.0"></script>
+  <script src="rooms.js?v=5.3.0"></script>
+  <script src="motion.js?v=5.3.0"></script>
+  <script src="app.js?v=5.3.0"></script>
 </body>
 
 </html>

@@ -1,3 +1,11 @@
+/* Kept in the app so text looks right offline and never waits for another website */
+@font-face {
+  font-family: 'Figtree';
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('figtree.woff2') format('woff2');
+}
+
 /* Musiqora Obsidian Aurora Design System */
 
 /* Main View Visibility Rules */

@@ -571,7 +571,9 @@ public class MainActivity extends AppCompatActivity {
 
         // Clear stale WebView cache across APK updates and load the Spotify Liquid UI
         clearWebCacheAfterUpdate();
-        webView.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+        String invite = savedInstanceState == null ? inviteCode(getIntent()) : null;
+        webView.loadUrl("https://appassets.androidplatform.net/assets/index.html"
+                + (invite != null ? "?room=" + invite : ""));
 
         // Proactively discover server on local network / Wi-Fi if IP has changed
         startServerDiscovery(false);
@@ -583,6 +585,21 @@ public class MainActivity extends AppCompatActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handlePlaybackIntent(intent);
+        String invite = inviteCode(intent);
+        if (invite != null && webView != null) {
+            webView.evaluateJavascript("window.musicRooms && window.musicRooms.showInvitation('" + invite + "')", null);
+        }
+    }
+
+    /** The room code of a Music Room invite link, or null. Only letters, digits and dashes get through. */
+    private static String inviteCode(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null
+                || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0)
+            return null;
+        java.util.List<String> path = intent.getData().getPathSegments();
+        if (path.size() != 2 || !"r".equals(path.get(0)) || !path.get(1).matches("[A-Za-z0-9-]{3,16}"))
+            return null;
+        return path.get(1);
     }
 
     private void handlePlaybackIntent(Intent intent) {
@@ -2732,7 +2749,9 @@ public class MainActivity extends AppCompatActivity {
                     InputStream is = getAssets().open(cleanPath);
                     String mime = "text/plain";
                     String encoding = "UTF-8";
-                    if (cleanPath.endsWith(".css"))
+                    if (cleanPath.endsWith(".woff2"))
+                        mime = "font/woff2";
+                    else if (cleanPath.endsWith(".css"))
                         mime = "text/css";
                     else if (cleanPath.endsWith(".js"))
                         mime = "application/javascript";

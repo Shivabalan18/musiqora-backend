@@ -121,7 +121,7 @@ class ProtectionMiddleware:
                 if message["status"] in (200, 304) and not path.startswith("/api/"):
                     if path.endswith((".js", ".css")) and b"v=" in scope.get("query_string", b""):
                         headers.setdefault("Cache-Control", "public, max-age=604800")
-                    elif path.endswith((".png", ".jpg", ".svg", ".webp")):
+                    elif path.endswith((".png", ".jpg", ".svg", ".webp", ".woff2")):
                         headers.setdefault("Cache-Control", "public, max-age=86400")
                     else:  # pages and the service worker: check for a new version every time
                         headers.setdefault("Cache-Control", "no-cache")
@@ -7147,6 +7147,28 @@ def login_route():
     return RedirectResponse(url="/?login=true")
 
 
+@app.get("/r/{code}")
+@app.head("/r/{code}")
+def room_invite_link(code: str):
+    """Invite links. Phones with the Android app open them there; everyone else gets the website."""
+    return RedirectResponse(url=f"/?room={urllib.parse.quote(code[:20], safe='')}")
+
+
+@app.get("/.well-known/assetlinks.json")
+def android_asset_links():
+    """Lets Android open this site's /r/ links in the app signed with this certificate."""
+    return [{
+        "relation": ["delegate_permission/common.handle_all_urls"],
+        "target": {
+            "namespace": "android_app",
+            "package_name": "com.musiqora.music",
+            "sha256_cert_fingerprints": [
+                "A1:81:D2:11:3B:73:A2:63:89:29:3C:7D:CD:89:BA:F1:91:7F:04:02:E8:8E:E6:C7:43:24:7F:ED:C8:9E:80:56"
+            ],
+        },
+    }]
+
+
 # =========================================================================
 # OPTION D: ZERO-CONFIG MDNS / ZEROCONF BROADCAST (musiqora.local)
 # =========================================================================
@@ -7361,7 +7383,8 @@ class MusicRoom:
             "cover_url": self.cover_url,
             "has_passcode": bool(self.passcode),
             "member_count": len(self.participants),
-            "current_track": self.current_track if self.privacy != "private" else None,
+            # Without a passcode the link alone lets people in, so it may show the song too
+            "current_track": self.current_track if self.privacy != "private" or not self.passcode else None,
             "created_at": self.created_at,
         }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'musiqora-v93-release';
+const CACHE_NAME = 'musiqora-v94-release';
 const SLOW_MS = 2500;
 const CORE_ASSETS = [
   '/',
@@ -7,6 +7,7 @@ const CORE_ASSETS = [
   '/rooms.css',
   '/motion.css',
   '/ui.css',
+  '/figtree.woff2',
   '/motion.js',
   '/rooms.js',
   '/errorReporter.js',

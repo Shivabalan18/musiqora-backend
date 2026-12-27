@@ -17,15 +17,16 @@ permissions: {}
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
       - name: Ping /api/ping
         env:
           SERVER_URL: ${{ vars.SERVER_URL || 'https://musiqora-backend.onrender.com' }}
         run: |
-          for attempt in 1 2 3; do
+          # A sleeping server answers 502 for a minute or more while it starts
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
             if curl -fsS --max-time 60 "$SERVER_URL/api/ping"; then echo; exit 0; fi
             sleep 20
           done
-          echo "Server did not answer after 3 tries"
+          echo "Server did not answer after 10 tries"
           exit 1
