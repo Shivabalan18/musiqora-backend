@@ -11,6 +11,7 @@ import urllib.parse
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
@@ -21,6 +22,7 @@ if not os.environ.get("MUSIQORA_DATA_DIR"):
     import tempfile as _tempfile
     os.environ["MUSIQORA_DATA_DIR"] = _tempfile.mkdtemp(prefix="musiqora-test-")
 
+import httpx  # noqa: E402
 import server  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -55,6 +57,102 @@ class IsolatedServerTestCase(unittest.TestCase):
         for p in reversed(self._patches):
             p.stop()
         self._tmp.cleanup()
+
+
+class ManyUsersTests(IsolatedServerTestCase):
+    def sign_up(self, name="alice"):
+        res = self.client.post("/api/auth/register", json={
+            "username": name, "email": f"{name}@example.com", "password": "correct-horse"})
+        return {"Authorization": f"Bearer {res.json()['token']}"}
+
+    def test_slow_database_does_not_freeze_the_server(self):
+        real = server.get_db_connection
+
+        def slow():
+            time.sleep(0.4)
+            return real()
+
+        async def scenario():
+            transport = httpx.ASGITransport(app=server.app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                body = {"identifier": "nobody", "password": "whatever1"}
+                logins = [asyncio.create_task(client.post("/api/auth/login", json=body)) for _ in range(5)]
+                await asyncio.sleep(0.1)
+                started = time.monotonic()
+                await client.get("/api/ping")
+                waited = time.monotonic() - started
+                await asyncio.gather(*logins)
+                return waited
+
+        with patch.object(server, "get_db_connection", slow):
+            self.assertLess(asyncio.run(scenario()), 0.3)
+
+    def test_devices_syncing_together_keep_every_song(self):
+        headers = self.sign_up()
+        with ThreadPoolExecutor(8) as pool:
+            codes = list(pool.map(lambda n: self.client.post(
+                "/api/auth/sync", headers=headers, json={"liked_songs": [f"song{n}"]}).status_code, range(16)))
+        self.assertEqual(set(codes), {200})
+        liked = self.client.get("/api/auth/library", headers=headers).json()["liked_songs"]
+        self.assertEqual(set(liked), {f"song{n}" for n in range(16)})
+
+    def test_guesses_sent_at_once_are_limited(self):
+        self.sign_up()
+        guess = {"identifier": "alice", "password": "wrong-password"}
+        with patch.object(server, "check_auth_rate_limit"), ThreadPoolExecutor(20) as pool:
+            codes = list(pool.map(lambda _: self.client.post("/api/auth/login", json=guess).status_code, range(30)))
+        self.assertEqual(codes.count(401), server.MAX_LOGIN_FAILURES)
+
+    def test_right_password_does_not_use_up_attempts(self):
+        self.sign_up()
+        with patch.object(server, "check_auth_rate_limit"):
+            for path, who in (("login", "identifier"), ("gmail", "email")):
+                for _ in range(server.MAX_LOGIN_FAILURES + 2):
+                    res = self.client.post(f"/api/auth/{path}", json={who: "alice@example.com", "password": "correct-horse"})
+                    self.assertEqual(res.status_code, 200)
+
+    def test_same_request_from_many_people_is_fetched_once(self):
+        calls = []
+
+        def fetch():
+            calls.append(1)
+            time.sleep(0.2)
+            return {"songs": [1]}
+
+        key = f"test-{time.time()}"
+        with ThreadPoolExecutor(10) as pool:
+            answers = list(pool.map(lambda _: server._cached_call(key, 60, fetch, bool), range(10)))
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(all(a == {"songs": [1]} for a in answers))
+        self.assertEqual(server._IN_FLIGHT, {})
+
+    def test_visitors_behind_the_host_proxy_are_told_apart(self):
+        def attempt(ip):
+            return self.client.post("/api/auth/login", json={}, headers={"CF-Connecting-IP": ip}).status_code
+
+        with patch.dict(os.environ, {"RENDER": "true"}):
+            self.assertIn(429, [attempt("1.1.1.1") for _ in range(25)])
+            self.assertEqual(attempt("2.2.2.2"), 400)
+        with patch.dict(os.environ, {"RENDER": ""}):  # elsewhere the header can be faked
+            self.assertIn(429, [attempt(f"3.3.3.{n}") for n in range(25)])
+
+    def test_oversized_requests_are_refused(self):
+        big = b"x" * 2000
+
+        def chunks():
+            for _ in range(3):
+                yield big
+
+        with patch.object(server, "MAX_BODY_BYTES", 1000):
+            self.assertEqual(self.client.post("/api/auth/login", content=big).status_code, 413)
+            self.assertEqual(self.client.post("/api/auth/login", content=chunks()).status_code, 413)
+
+    def test_security_and_caching_headers(self):
+        page = self.client.get("/")
+        self.assertEqual(page.headers["x-content-type-options"], "nosniff")
+        self.assertEqual(page.headers["cache-control"], "no-cache")
+        self.assertIn("max-age=604800", self.client.get("/app.js?v=1").headers["cache-control"])
+        self.assertEqual(self.client.get("/sw.js").headers["cache-control"], "no-cache")
 
 
 class EmailCodeTests(IsolatedServerTestCase):

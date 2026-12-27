@@ -2,6 +2,7 @@ import os
 import math
 import re
 import io
+import contextlib
 import copy
 import json
 import base64
@@ -23,7 +24,7 @@ logger = logging.getLogger("musiqora")
 from typing import Dict, List, Optional, Any, Tuple
 from urllib.parse import unquote
 from Cryptodome.Cipher import DES
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 import difflib
 import html
 
@@ -32,8 +33,10 @@ import yt_dlp
 import socket
 import threading
 from zeroconf import IPVersion, ServiceInfo, Zeroconf
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+import anyio.to_thread
+from starlette.datastructures import MutableHeaders
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse, RedirectResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from mutagen.mp3 import MP3
@@ -41,7 +44,93 @@ from mutagen.id3 import ID3, APIC
 
 import db
 
-app = FastAPI(title="Musiqora - Premium Player", version="2.0.0")
+MAX_BODY_BYTES = 10 * 1024 * 1024
+
+
+@contextlib.asynccontextmanager
+async def _lifespan(_app):
+    # Most requests wait on the database or a music service in a worker thread.
+    # The default of 40 lets a few slow answers hold everyone else up.
+    anyio.to_thread.current_default_thread_limiter().total_tokens = 100
+    yield
+    db.close_pool()
+
+
+app = FastAPI(title="Musiqora - Premium Player", version="2.0.0", lifespan=_lifespan)
+
+
+class JsonBody:
+    """The request's JSON object, read before the handler so the handler can be a plain function."""
+
+    def __init__(self, raw: bytes):
+        self.raw = raw
+
+    def json(self) -> dict:
+        data = json.loads(self.raw)
+        if not isinstance(data, dict):
+            raise ValueError("Expected a JSON object")
+        return data
+
+
+async def read_json_body(request: Request) -> JsonBody:
+    """Handlers that use the database or hash passwords must be plain `def` functions, which
+    run in worker threads. In an `async def` they freeze every other request while they wait."""
+    return JsonBody(await request.body())
+
+
+_KEY_LOCKS = [threading.Lock() for _ in range(256)]
+
+
+def key_lock(key: str) -> threading.Lock:
+    """One lock per key (some keys share one). Don't take a second one while holding it."""
+    return _KEY_LOCKS[hash(key) % len(_KEY_LOCKS)]
+
+
+class ProtectionMiddleware:
+    """Refuses oversized requests and adds security and caching headers."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        too_big = JSONResponse({"detail": "That's too much data for one request."}, status_code=413)
+        length = dict(scope["headers"]).get(b"content-length", b"")
+        if length.isdigit() and int(length) > MAX_BODY_BYTES:
+            return await too_big(scope, receive, send)
+        received = 0
+
+        async def limited_receive():
+            nonlocal received
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > MAX_BODY_BYTES:  # sent without announcing its size
+                raise HTTPException(status_code=413, detail="That's too much data for one request.")
+            return message
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("X-Content-Type-Options", "nosniff")
+                headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+                headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+                if os.environ.get("RENDER"):  # always HTTPS there
+                    headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+                path = scope["path"]
+                if message["status"] in (200, 304) and not path.startswith("/api/"):
+                    if path.endswith((".js", ".css")) and b"v=" in scope.get("query_string", b""):
+                        headers.setdefault("Cache-Control", "public, max-age=604800")
+                    elif path.endswith((".png", ".jpg", ".svg", ".webp")):
+                        headers.setdefault("Cache-Control", "public, max-age=86400")
+                    else:  # pages and the service worker: check for a new version every time
+                        headers.setdefault("Cache-Control", "no-cache")
+            await send(message)
+
+        await self.app(scope, limited_receive, send_with_headers)
+
+
+app.add_middleware(ProtectionMiddleware)
 
 # Any origin may call the API (Android WebView, LAN IPs, the hosted site), but
 # without credentials: auth uses "Authorization: Bearer" headers, not cookies,
@@ -1015,7 +1104,7 @@ def api_yt_search(q: str = "", n: int = 20):
     return search_youtube_music(q.strip(), limit=n)
 
 @app.api_route("/api/yt/stream/{video_id}", methods=["GET", "HEAD"])
-async def stream_youtube_song(video_id: str, request: Request):
+def stream_youtube_song(video_id: str, request: Request):
     """Streams audio extracted from YouTube Music with HTTP Range Request support for seek/offline caching."""
     stream_url = get_youtube_audio_url(video_id)
     if not stream_url:
@@ -2121,7 +2210,7 @@ def new_share_code() -> str:
     return "".join(secrets.choice(SHARE_CODE_ALPHABET) for _ in range(8))
 
 @app.post("/api/playlist/share")
-async def share_playlist(request: Request):
+def share_playlist(request: Request, body: JsonBody = Depends(read_json_body)):
     """Stores a shared playlist and returns its share_code.
 
     Everyone who gets the link knows the code, so a playlist shared by a signed-in user can
@@ -2130,7 +2219,7 @@ async def share_playlist(request: Request):
     """
     user = get_current_user_from_request(request)
     try:
-        data = await request.json()
+        data = body.json()
         playlist = data.get("playlist")
         update_only = data.get("update_only") is True
     except Exception:
@@ -2483,7 +2572,7 @@ def fetch_saavn_recos_for_seed(song_id: str, title: str = "", artist: str = "", 
         return []
 
 @app.api_route("/api/online/smart-recommendations", methods=["GET", "POST"])
-async def api_smart_recommendations(request: Request):
+def api_smart_recommendations(request: Request, raw: JsonBody = Depends(read_json_body)):
     """
     World-class AI/probabilistic music recommendation engine.
     - Multi-seed candidate aggregation (recent songs, liked songs, favorite artists).
@@ -2505,7 +2594,7 @@ async def api_smart_recommendations(request: Request):
 
     if request.method == "POST":
         try:
-            body = await request.json()
+            body = raw.json()
             if isinstance(body, dict):
                 seed_ids = body.get("seed_ids") or []
                 seed_titles = body.get("seed_titles") or []
@@ -3104,12 +3193,39 @@ _LAST_GOOD_RESPONSES: Dict[str, object] = {}
 _LAST_GOOD_MAX = 300
 
 
+_IN_FLIGHT: Dict[str, Future] = {}
+_IN_FLIGHT_LOCK = threading.Lock()
+
 def _cached_call(key: str, ttl: int, fetch, is_good):
     """Serves from SEARCH_LRU_CACHE; on a miss calls fetch(). A good result is cached
     and remembered; a bad one (empty/failed) falls back to the last good copy."""
     cached = SEARCH_LRU_CACHE.get(key)
     if cached is not None:
         return copy.deepcopy(cached)
+    with _IN_FLIGHT_LOCK:
+        shared = _IN_FLIGHT.get(key)
+        leader = shared is None
+        if leader:
+            shared = _IN_FLIGHT[key] = Future()
+    if not leader:
+        # Someone is already fetching exactly this: wait for their answer
+        try:
+            return copy.deepcopy(shared.result(timeout=20))
+        except Exception:
+            return copy.deepcopy(_LAST_GOOD_RESPONSES.get(key)) or fetch()
+    try:
+        result = _fetch_and_remember(key, ttl, fetch, is_good)
+        shared.set_result(copy.deepcopy(result))
+        return result
+    except BaseException as e:
+        shared.set_exception(e)
+        raise
+    finally:
+        with _IN_FLIGHT_LOCK:
+            _IN_FLIGHT.pop(key, None)
+
+
+def _fetch_and_remember(key: str, ttl: int, fetch, is_good):
     result = fetch()
     if is_good(result):
         SEARCH_LRU_CACHE.set(key, copy.deepcopy(result), ttl=ttl)
@@ -5363,7 +5479,7 @@ async def api_import_playlist_stream(url: str, lang: str = ""):
         raise HTTPException(status_code=400, detail="Missing playlist URL")
         
     pref_lang = _canonical_language(lang) if lang and lang.strip().lower() not in ("auto", "all") else ""
-    parsed = parse_external_playlist_safely(url.strip())
+    parsed = await asyncio.to_thread(parse_external_playlist_safely, url.strip())
     if not parsed or parsed.get("empty"):
         message = EMPTY_PLAYLIST_MESSAGE if parsed else 'Could not recognize playlist link. Please enter a valid Spotify, Apple Music, JioSaavn, or YouTube link.'
         async def err_gen():
@@ -5811,11 +5927,23 @@ def save_user_preferences(user_id: int, profile: Dict[str, Any]) -> Dict[str, An
 AUTH_RATE_LIMITS: Dict[str, List[float]] = {}
 AUTH_RATE_LOCK = threading.Lock()
 
+def _client_ip(request: Request) -> str:
+    """The visitor's address. On Render every request arrives from its proxy, so without this all
+    visitors would share one limit. Elsewhere these headers can be faked, so they're ignored."""
+    if os.environ.get("RENDER"):
+        real = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
+        if real.strip():
+            return real.strip()[:64]
+    return request.client.host if request.client else "127.0.0.1"
+
 def check_auth_rate_limit(request: Request, max_requests: int = 20, window_sec: int = 60, bucket: str = ""):
-    client_ip = request.client.host if request.client else "127.0.0.1"
+    client_ip = _client_ip(request)
     key = f"{bucket}:{client_ip}" if bucket else client_ip
     now = time.time()
     with AUTH_RATE_LOCK:
+        if len(AUTH_RATE_LIMITS) > 5000:  # forget visitors who left long ago
+            for old in [k for k, v in AUTH_RATE_LIMITS.items() if not v or now - v[-1] > 3600]:
+                AUTH_RATE_LIMITS.pop(old, None)
         timestamps = AUTH_RATE_LIMITS.setdefault(key, [])
         AUTH_RATE_LIMITS[key] = [t for t in timestamps if now - t < window_sec]
         if len(AUTH_RATE_LIMITS[key]) >= max_requests:
@@ -5873,7 +6001,7 @@ def _may_email(address: str) -> bool:
         EMAILS_SENT[address] = sent + [now]
         return True
 
-async def email_code_problem(email: str, code: str) -> Optional[JSONResponse]:
+def email_code_problem(email: str, code: str) -> Optional[JSONResponse]:
     """None if this address may get an account now, else the answer to send back."""
     if not mail_enabled():
         return None
@@ -5897,8 +6025,8 @@ async def email_code_problem(email: str, code: str) -> Optional[JSONResponse]:
         for key in [k for k, v in EMAIL_CODES.items() if now > v["expires"]]:
             EMAIL_CODES.pop(key, None)
         EMAIL_CODES[email] = {"code": new_code, "expires": now + EMAIL_CODE_TTL_SEC, "tries": 0}
-    sent = await asyncio.to_thread(
-        send_email, email, f"{new_code} is your Musiqora code",
+    sent = send_email(
+        email, f"{new_code} is your Musiqora code",
         f"Your Musiqora code is {new_code}\n\nIt works for 15 minutes. If you didn't ask for it, ignore this email.")
     if not sent:
         with AUTH_RATE_LOCK:
@@ -5916,17 +6044,21 @@ def _recent_login_failures(account: str) -> list:
         LOGIN_FAILURES.pop(account, None)
     return recent
 
-def check_login_failures(account: str):
+def start_login_attempt(account: str):
+    """Counts the attempt before the password is checked, so many guesses sent at once can't
+    all slip past the limit. forget_login_attempt() takes it back when the password was right."""
     with AUTH_RATE_LOCK:
         if len(_recent_login_failures(account)) >= MAX_LOGIN_FAILURES:
             raise HTTPException(status_code=429, detail="Too many wrong attempts for this account. Please try again in 15 minutes.")
-
-def record_login_failure(account: str):
-    with AUTH_RATE_LOCK:
         if len(LOGIN_FAILURES) > 5000:
             for key in list(LOGIN_FAILURES):
                 _recent_login_failures(key)
         LOGIN_FAILURES.setdefault(account, []).append(time.time())
+
+def forget_login_attempt(account: str):
+    with AUTH_RATE_LOCK:
+        if LOGIN_FAILURES.get(account):
+            LOGIN_FAILURES[account].pop()
 
 def google_client_ids() -> set:
     """Google OAuth client IDs that belong to Musiqora (comma separated in MUSIQORA_GOOGLE_CLIENT_IDS)."""
@@ -6156,10 +6288,10 @@ def get_current_user_from_request(request: Request) -> Optional[dict]:
     return None
 
 @app.post("/api/auth/register")
-async def auth_register(request: Request):
+def auth_register(request: Request, body: JsonBody = Depends(read_json_body)):
     check_auth_rate_limit(request)
     try:
-        data = await request.json()
+        data = body.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
         
@@ -6184,7 +6316,7 @@ async def auth_register(request: Request):
             conn.close()
             raise HTTPException(status_code=409, detail="Username or email already in use")
 
-        problem = await email_code_problem(email, str(data.get("email_code", "")).strip())
+        problem = email_code_problem(email, str(data.get("email_code", "")).strip())
         if problem:
             conn.close()
             return problem
@@ -6218,15 +6350,17 @@ async def auth_register(request: Request):
         }
     except HTTPException:
         raise
-    except Exception:
+    except Exception as e:
+        if type(e).__name__ in ("IntegrityError", "UniqueViolation"):  # someone else was a moment faster
+            raise HTTPException(status_code=409, detail="Username or email already in use")
         logger.exception("Registration failed")
         raise HTTPException(status_code=500, detail="Registration failed. Please try again.")
 
 @app.post("/api/auth/login")
-async def auth_login(request: Request):
+def auth_login(request: Request, body: JsonBody = Depends(read_json_body)):
     check_auth_rate_limit(request)
     try:
-        data = await request.json()
+        data = body.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
         
@@ -6249,16 +6383,16 @@ async def auth_login(request: Request):
         # Count by account, so trying the username and then the email doesn't double the allowance.
         account = str(row[2] or row[1]).lower() if row else identifier
         try:
-            check_login_failures(account)
+            start_login_attempt(account)
         except HTTPException:
             conn.close()
             raise
         # One message for both cases, so the form doesn't reveal which accounts exist.
         if not row or not verify_pw(password, row[3], row[4]):
             conn.close()
-            record_login_failure(account)
             raise HTTPException(status_code=401, detail="Incorrect username/email or password.")
 
+        forget_login_attempt(account)
         user_id, username, email, pw_hash, salt, display_name, avatar_url, tier = row
 
         if not pw_hash.startswith("pbkdf2$"):
@@ -6290,10 +6424,10 @@ async def auth_login(request: Request):
         raise HTTPException(status_code=500, detail="Sign-in failed. Please try again.")
 
 @app.post("/api/auth/gmail")
-async def auth_gmail(request: Request):
+def auth_gmail(request: Request, body: JsonBody = Depends(read_json_body)):
     check_auth_rate_limit(request)
     try:
-        data = await request.json()
+        data = body.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
         
@@ -6328,9 +6462,9 @@ async def auth_gmail(request: Request):
         if row:
             user_id, username, email, display_name, avatar_url, tier, pw_hash, salt, auth_provider = row
             if not google_id_token:
-                if password or device_secret:
+                if password:
                     try:
-                        check_login_failures(email)
+                        start_login_attempt(email)
                     except HTTPException:
                         conn.close()
                         raise
@@ -6340,7 +6474,6 @@ async def auth_gmail(request: Request):
                         raise HTTPException(status_code=401, detail="This account is password-protected. Please enter your password to sign in.")
                     if not verify_pw(password, pw_hash, salt):
                         conn.close()
-                        record_login_failure(email)
                         raise HTTPException(status_code=401, detail="Incorrect password for this account.")
                 elif auth_provider == 'google':
                     if not password or not verify_pw(password, pw_hash, salt):
@@ -6351,18 +6484,19 @@ async def auth_gmail(request: Request):
                     if password:
                         if not verify_pw(password, pw_hash, salt):
                             conn.close()
-                            record_login_failure(email)
                             raise HTTPException(status_code=401, detail="Incorrect password for this account.")
                     elif not device_secret or not verify_pw(device_secret, pw_hash, salt):
                         conn.close()
                         raise HTTPException(status_code=401, detail="Device verification required. Please sign in with Google or your account password.")
+                if password:
+                    forget_login_attempt(email)
         else:
             if not google_id_token:
                 if data.get("renew_only") and mail_enabled():
                     # The app renewing a sign-in by itself must not send anyone an email
                     conn.close()
                     raise HTTPException(status_code=401, detail="Please sign in again.")
-                problem = await email_code_problem(email, str(data.get("email_code", "")).strip())
+                problem = email_code_problem(email, str(data.get("email_code", "")).strip())
                 if problem:
                     conn.close()
                     return problem
@@ -6408,7 +6542,9 @@ async def auth_gmail(request: Request):
         }
     except HTTPException:
         raise
-    except Exception:
+    except Exception as e:
+        if type(e).__name__ in ("IntegrityError", "UniqueViolation"):  # someone else was a moment faster
+            raise HTTPException(status_code=409, detail="Username or email already in use")
         logger.exception("Gmail sign-in failed")
         raise HTTPException(status_code=500, detail="Sign-in failed. Please try again.")
 
@@ -6437,10 +6573,10 @@ def auth_logout(request: Request):
     return {"success": True, "message": "Signed out successfully"}
 
 @app.post("/api/auth/revoke")
-async def auth_revoke(request: Request):
+def auth_revoke(request: Request, body: JsonBody = Depends(read_json_body)):
     """Revokes queued offline logout session tokens."""
     try:
-        data = await request.json()
+        data = body.json()
         tokens = data.get("tokens") or []
     except Exception:
         tokens = []
@@ -6482,12 +6618,12 @@ def auth_get_preferences(request: Request):
     return {"success": True, "preferences": load_user_preferences(user["id"])}
 
 @app.put("/api/auth/preferences")
-async def auth_update_preferences(request: Request):
+def auth_update_preferences(request: Request, body: JsonBody = Depends(read_json_body)):
     user = get_current_user_from_request(request)
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required")
     try:
-        data = await request.json()
+        data = body.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
 
@@ -6501,13 +6637,13 @@ async def auth_update_preferences(request: Request):
     return {"success": True, "message": "Taste preferences saved", "preferences": saved}
 
 @app.post("/api/auth/profile")
-async def auth_update_profile(request: Request):
+def auth_update_profile(request: Request, body: JsonBody = Depends(read_json_body)):
     """Updates display_name and optional avatar_url for the authenticated user."""
     user = get_current_user_from_request(request)
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required")
     try:
-        data = await request.json()
+        data = body.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
 
@@ -6547,13 +6683,13 @@ async def auth_update_profile(request: Request):
         raise HTTPException(status_code=500, detail="Profile update failed. Please try again.")
 
 @app.post("/api/auth/password")
-async def auth_change_password(request: Request):
+def auth_change_password(request: Request, body: JsonBody = Depends(read_json_body)):
     """Changes or sets account password using PBKDF2 hashing."""
     user = get_current_user_from_request(request)
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required")
     try:
-        data = await request.json()
+        data = body.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
 
@@ -6589,7 +6725,7 @@ async def auth_change_password(request: Request):
         raise HTTPException(status_code=500, detail="Password update failed. Please try again.")
 
 @app.post("/api/auth/delete")
-async def auth_delete_account(request: Request):
+def auth_delete_account(request: Request):
     """Permanently deletes the user's account, sessions, and synced cloud library."""
     user = get_current_user_from_request(request)
     if not user:
@@ -6650,10 +6786,10 @@ def make_password_reset_code(identifier: str) -> Optional[dict]:
 
 
 @app.post("/api/admin/password-reset-code")
-async def admin_password_reset_code(request: Request):
+def admin_password_reset_code(request: Request, body: JsonBody = Depends(read_json_body)):
     require_admin(request)
     try:
-        data = await request.json()
+        data = body.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
     result = make_password_reset_code(str(data.get("identifier", "")))
@@ -6663,11 +6799,11 @@ async def admin_password_reset_code(request: Request):
 
 
 @app.post("/api/auth/reset-code")
-async def auth_email_reset_code(request: Request, background: BackgroundTasks):
+def auth_email_reset_code(request: Request, background: BackgroundTasks, body: JsonBody = Depends(read_json_body)):
     """Emails a password reset code. The answer never says whether the account exists."""
     check_auth_rate_limit(request, max_requests=5, bucket="reset-code")
     try:
-        data = await request.json()
+        data = body.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
     identifier = str(data.get("identifier", "")).strip()
@@ -6684,10 +6820,10 @@ async def auth_email_reset_code(request: Request, background: BackgroundTasks):
 
 
 @app.post("/api/auth/reset-password")
-async def auth_reset_password(request: Request):
+def auth_reset_password(request: Request, body: JsonBody = Depends(read_json_body)):
     check_auth_rate_limit(request, max_requests=5, bucket="reset")
     try:
-        data = await request.json()
+        data = body.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
     identifier = str(data.get("identifier", ""))
@@ -6720,12 +6856,18 @@ async def auth_reset_password(request: Request):
     return {"success": True, "message": "Password reset. Sign in with your new password.", "email": email}
 
 @app.post("/api/auth/sync")
-async def auth_sync(request: Request):
+def auth_sync(request: Request, body: JsonBody = Depends(read_json_body)):
     user = get_current_user_from_request(request)
     if not user:
         raise HTTPException(status_code=401, detail="Sign in required to sync library")
+    # Read, merge, write: two devices at once must take turns or one loses its changes
+    with key_lock(f"library:{user['id']}"):
+        return _auth_sync(user, body)
+
+
+def _auth_sync(user: dict, body: JsonBody):
     try:
-        data = await request.json()
+        data = body.json()
         incoming_liked = data.get("liked_songs", [])
         incoming_playlists = data.get("custom_playlists", [])
         incoming_searches = data.get("recent_searches", [])
@@ -6819,12 +6961,18 @@ async def auth_sync(request: Request):
         raise HTTPException(status_code=500, detail=f"Sync error: {str(e)}")
 
 @app.post("/api/auth/sync/mutation")
-async def auth_sync_mutation(request: Request):
+def auth_sync_mutation(request: Request, body: JsonBody = Depends(read_json_body)):
     user = get_current_user_from_request(request)
     if not user:
         raise HTTPException(status_code=401, detail="Sign in required")
+    # Read, merge, write: two devices at once must take turns or one loses its changes
+    with key_lock(f"library:{user['id']}"):
+        return _auth_sync_mutation(user, body)
+
+
+def _auth_sync_mutation(user: dict, body: JsonBody):
     try:
-        data = await request.json()
+        data = body.json()
         action = data.get("action")
         
         conn = get_db_connection()
@@ -7046,12 +7194,6 @@ threading.Thread(target=start_zeroconf_broadcast, daemon=True).start()
 CLIENT_ERROR_LIMITS: Dict[str, List[float]] = {}
 CLIENT_ERROR_LOCK = threading.Lock()
 CLIENT_ERROR_MAX_PER_MINUTE = 20
-
-def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
 
 @app.post("/api/client-errors")
 async def report_client_error(request: Request):

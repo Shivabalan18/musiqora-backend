@@ -49,6 +49,9 @@ def _get_pool():
                     max_size=int(os.environ.get("DATABASE_POOL_SIZE", "10")),
                     # Fail with an error instead of hanging forever if connections run out.
                     timeout=15,
+                    # Free databases sleep and drop connections: test each one before using it.
+                    check=ConnectionPool.check_connection,
+                    max_idle=240,
                     open=True,
                 )
     return _POOL
