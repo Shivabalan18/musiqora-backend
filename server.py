@@ -6876,6 +6876,8 @@ def auth_get_library(request: Request):
 
 @app.get("/login")
 @app.head("/login")
+@app.get("/login.html")  # an old stand-alone page used this address
+@app.head("/login.html")
 def login_route():
     return RedirectResponse(url="/?login=true")
 

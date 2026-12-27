@@ -1162,6 +1162,7 @@ class SpotifyApp {
     });
 
     // Search Category Tiles
+    this.genreTiles = document.querySelector('.genre-tiles-grid');
     document.querySelectorAll('.genre-tile').forEach(tile => {
       tile.addEventListener('click', () => {
         const query = tile.dataset.query;
@@ -2682,7 +2683,7 @@ class SpotifyApp {
       if (this.sleepTimerMode === 'track') {
         this.pauseAudio();
         this.sleepTimerMode = null;
-        if (this.timerBadge) this.timerBadge.innerText = 'Timer';
+        if (this.timerBadge) this.timerBadge.innerText = '';
         this.showToast('Sleep timer: Audio stopped');
         return;
       }
@@ -2965,20 +2966,18 @@ class SpotifyApp {
 
     window.onGoogleAccountPickerCancelled = () => {
       console.log('Native Google account picker cancelled.');
-      const tgt = this.activeAuthTarget || 'gate';
-      const manualBox = document.getElementById(tgt === 'gate' ? 'gate-gmail-manual-box' : 'modal-gmail-manual-box');
-      if (manualBox) manualBox.style.display = 'flex';
+      this.openEmailSignIn();
     };
 
     window.onGoogleAccountPickerFailed = (err) => {
       console.warn('Native Google account picker failed:', err);
-      const tgt = this.activeAuthTarget || 'gate';
-      const manualBox = document.getElementById(tgt === 'gate' ? 'gate-gmail-manual-box' : 'modal-gmail-manual-box');
-      if (manualBox) manualBox.style.display = 'flex';
+      this.openEmailSignIn();
     };
 
     // Modal Continue with Gmail / Google
     const btnModalGmailLogin = document.getElementById('btn-modal-gmail-login');
+    // Only Android can offer the phone's accounts; elsewhere the form below does the job.
+    if (btnModalGmailLogin && typeof window.AndroidBridge?.pickGoogleAccount !== 'function') btnModalGmailLogin.style.display = 'none';
     btnModalGmailLogin?.addEventListener('click', () => {
       this.handleGoogleButtonClick('modal');
     });
@@ -3474,7 +3473,7 @@ class SpotifyApp {
 
   async loginWithEmail(email, target = 'gate', password = '') {
     if (!email || !email.includes('@')) {
-      const alertMsg = 'Please enter a valid Gmail / Google email address.';
+      const alertMsg = 'Please enter a valid email address.';
       if (target === 'gate') this.showGateAlert(alertMsg, true);
       else this.showAuthModalAlert(alertMsg, true);
       return;
@@ -3570,25 +3569,16 @@ class SpotifyApp {
       }
     }
 
-    // On Web / Laptop:
-    // If we have saved accounts, make sure list is visible
-    const accounts = this.getDeviceAndSavedAccounts();
-    const manualBox = document.getElementById(target === 'gate' ? 'gate-gmail-manual-box' : 'modal-gmail-manual-box');
-    const input = document.getElementById(target === 'gate' ? 'gate-modal-gmail-input' : 'modal-gmail-input');
+    this.openEmailSignIn();
+  }
 
-    if (accounts.length > 0) {
-      this.renderAccountsLists();
-      const container = document.getElementById(target === 'gate' ? 'gate-accounts-list-container' : 'modal-accounts-list-container');
-      if (container) {
-        container.style.display = 'block';
-        container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-    } else {
-      if (manualBox) {
-        manualBox.style.display = 'flex';
-        if (input) input.focus();
-      }
-    }
+  /** The email + password form, for browsers and when the phone's account picker isn't available. */
+  openEmailSignIn() {
+    this.hideAuthGateway();
+    this.renderAccountsLists();
+    this.openModal(this.modalAuth);
+    this.authTabSignIn?.click();
+    setTimeout(() => document.getElementById('modal-login-id')?.focus(), 300);
   }
 
   isUserLoggedIn() {
@@ -6787,8 +6777,7 @@ class SpotifyApp {
     if (cardTitle) cardTitle.innerText = track.title || 'Musiqora';
     const cardArtist = document.getElementById('sheet-artist-card');
     if (cardArtist) {
-      const artName = (track.artist || 'Unknown').split(',')[0].trim();
-      cardArtist.innerText = `By ${artName}`;
+      cardArtist.innerText = track.artist || 'Unknown artist';
     }
     this.sheetPlaylistName.innerText = this.currentPlaylistName;
     const headerTitle = document.getElementById('sheet-header-title');
@@ -6815,7 +6804,7 @@ class SpotifyApp {
     this.extractAndApplyAmbientTheme(coverUrl);
 
     // Live In-Sheet Lyrics Preview Reset
-    if (this.lyricsPrevCurr) this.lyricsPrevCurr.innerText = 'Tap to open synchronized lyrics';
+    if (this.lyricsPrevCurr) this.lyricsPrevCurr.innerText = 'Tap to open lyrics';
     if (this.lyricsPrevNext) this.lyricsPrevNext.innerText = '';
 
     // Like States
@@ -6914,11 +6903,6 @@ class SpotifyApp {
     const waveContainer = document.getElementById('waveform-container');
     if (waveContainer) {
       waveContainer.classList.toggle('playing', isPlaying);
-    }
-    if (isPlaying) {
-      this.startVisualizer();
-    } else {
-      this.stopVisualizer();
     }
     if (this.heroPlayIcon) this.heroPlayIcon.innerHTML = isPlaying ? pauseSvg : playSvg;
     if (this.lyricsMiniPlayIcon) this.lyricsMiniPlayIcon.innerHTML = isPlaying ? pauseSvg : playSvg;
@@ -7067,15 +7051,15 @@ class SpotifyApp {
   setAudioVolume(vol) {
     const v = Math.max(0, Math.min(1, parseFloat(vol)));
     const targetVol = isNaN(v) ? 1 : v;
+    this.volume = targetVol; // kept for the next songs too
+    this.isMuted = targetVol === 0;
     if (this.audio) {
       this.audio.volume = targetVol;
     }
     if (this.secondaryAudio && !this.isCrossfading) {
       this.secondaryAudio.volume = targetVol;
     }
-    if (typeof this.updateDialArcVolume === 'function') {
-      this.updateDialArcVolume(targetVol);
-    }
+    this.updateVolumeUI(targetVol);
   }
 
   seekToTime(seconds) {
@@ -7436,6 +7420,7 @@ class SpotifyApp {
   updateShuffleUI() {
     if (this.sheetShuffleBtn) {
       this.sheetShuffleBtn.classList.toggle('active', !!this.isShuffle);
+      document.querySelector('[data-press="btn-ctrl-shuffle"]')?.classList.toggle('active', !!this.isShuffle);
       this.sheetShuffleBtn.title = this.isShuffle ? 'Shuffle on (Tap to play in order)' : 'Play in order (Tap to shuffle)';
     }
     if (this.btnPlaylistShuffle) {
@@ -7470,6 +7455,7 @@ class SpotifyApp {
     if (this.sheetLoopBtn) {
       const isLooping = (this.repeatMode === 2);
       this.sheetLoopBtn.classList.toggle('active', isLooping);
+      document.querySelector('[data-press="btn-ctrl-loop"]')?.classList.toggle('active', isLooping);
       this.sheetLoopBtn.title = isLooping ? 'Looping current song (Tap to turn off)' : 'Loop this song';
     }
   }
@@ -9506,6 +9492,7 @@ class SpotifyApp {
     }
 
     if (this.viewport) this.viewport.scrollTop = 0;
+    if (target === 'search') window.musiqoraArtistPhotos?.(this.genreTiles);
     window.musiqoraMotion?.tabChanged(target);
   }
 
@@ -9521,219 +9508,80 @@ class SpotifyApp {
     if (dur > 0 && this.audio) {
       this.updateWaveformProgress(this.audio.currentTime / dur);
     }
-    const curVol = (this.audio && typeof this.audio.volume === 'number') ? this.audio.volume : 0.8;
-    this.updateDialArcVolume(curVol);
-    this.startVisualizer();
   }
 
   initRadialScrubber() {
-    this.initWaveformVisualizer();
-    this.initDialArcVolume();
+    this.initSeekBar();
+    this.initPlayerExtras();
   }
 
-  initWaveformVisualizer() {
-    this.initGlassBarsVisualizer();
-  }
-
-  initGlassBarsVisualizer() {
-    const container = document.getElementById('waveform-container');
-    if (!container) return;
-
-    const numBars = 56;
-    // Multi-swell organic waveform tapering at both ends (matches media_1795944217341_9c340515.png)
-    const pattern = [
-      10, 14, 10, 22, 34, 48, 62, 82, 68, 54, 72, 42, 26, 48,
-      64, 52, 34, 22, 38, 56, 74, 62, 44, 30, 52, 76, 86, 66,
-      46, 32, 68, 84, 58, 36, 22, 44, 62, 46, 28, 18, 42, 66,
-      82, 58, 34, 16, 12, 16, 32, 52, 74, 56, 36, 20, 14, 10
-    ];
-
-    container.innerHTML = '';
-    this.glassBarsCanvas = null;
-    this.glassBarsCtx = null;
-
-    for (let i = 0; i < numBars; i++) {
-      const bar = document.createElement('div');
-      bar.className = 'waveform-bar' + (i === 0 ? ' played' : '');
-      const pct = pattern[i % pattern.length];
-      bar.style.height = Math.max(4, Math.round((pct / 100) * 40)) + 'px';
-      container.appendChild(bar);
-    }
+  initSeekBar() {
+    const bar = document.getElementById('waveform-container');
+    if (!bar) return;
 
     let isSeeking = false;
-    const handleSeek = (e) => {
-      const rect = container.getBoundingClientRect();
-      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const seekTo = (clientX) => {
+      const rect = bar.getBoundingClientRect();
       const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
       const dur = this.getActiveDuration();
       this.updateWaveformProgress(pct);
-      if (dur > 0) {
-        this.seekToTime(pct * dur);
-      }
+      if (dur > 0) this.seekToTime(pct * dur);
+    };
+    const stop = () => {
+      if (!isSeeking) return;
+      isSeeking = false;
+      bar.classList.remove('is-seeking');
+      setTimeout(() => { this.isScrubbing = false; }, 60);
     };
 
-    container.addEventListener('touchstart', (e) => {
+    bar.addEventListener('pointerdown', (e) => {
       isSeeking = true;
       this.isScrubbing = true;
-      handleSeek(e);
-    }, { passive: false });
-
-    window.addEventListener('touchmove', (e) => {
-      if (!isSeeking) return;
-      handleSeek(e);
-    }, { passive: false });
-
-    window.addEventListener('touchend', () => {
-      if (isSeeking) {
-        isSeeking = false;
-        setTimeout(() => { this.isScrubbing = false; }, 60);
-      }
+      bar.classList.add('is-seeking');
+      try { bar.setPointerCapture(e.pointerId); } catch (_) { }
+      seekTo(e.clientX);
     });
-
-    container.addEventListener('mousedown', (e) => {
-      isSeeking = true;
-      this.isScrubbing = true;
-      handleSeek(e);
-    });
-
-    window.addEventListener('mousemove', (e) => {
-      if (!isSeeking) return;
-      handleSeek(e);
-    });
-
-    window.addEventListener('mouseup', () => {
-      if (isSeeking) {
-        isSeeking = false;
-        setTimeout(() => { this.isScrubbing = false; }, 60);
-      }
+    bar.addEventListener('pointermove', (e) => { if (isSeeking) seekTo(e.clientX); });
+    bar.addEventListener('pointerup', stop);
+    bar.addEventListener('pointercancel', stop);
+    bar.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: -5, ArrowRight: 5 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.seekRelative(step);
     });
   }
 
   updateWaveformProgress(progress) {
-    const container = document.getElementById('waveform-container');
-    if (!container) return;
-    const bars = container.querySelectorAll('.waveform-bar');
-    if (!bars.length) return;
-    const safeProgress = Math.max(0, Math.min(1, typeof progress === 'number' && !isNaN(progress) ? progress : 0));
-    const activeIdx = Math.min(bars.length - 1, Math.floor(safeProgress * bars.length));
-    bars.forEach((bar, i) => {
-      bar.classList.toggle('played', i <= activeIdx);
-      bar.classList.toggle('active', i === activeIdx);
-      if (i > activeIdx) {
-        bar.style.boxShadow = '';
-      }
-    });
+    const bar = document.getElementById('waveform-container');
+    if (!bar) return;
+    const p = Math.max(0, Math.min(1, Number(progress) || 0));
+    bar.style.setProperty('--p', p.toFixed(4));
+    bar.setAttribute('aria-valuenow', Math.round(p * 100));
   }
 
-  initDialArcVolume() {
-    const svg = document.getElementById('sheet-dial-svg');
-    const volDownBtn = document.getElementById('btn-dial-vol-down');
-    const volUpBtn = document.getElementById('btn-dial-vol-up');
-    const rw10Btn = document.getElementById('btn-ctrl-rw10');
-    const ff10Btn = document.getElementById('btn-ctrl-ff10');
+  initPlayerExtras() {
+    document.getElementById('btn-ctrl-rw10')?.addEventListener('click', () => this.seekRelative(-10));
+    document.getElementById('btn-ctrl-ff10')?.addEventListener('click', () => this.seekRelative(10));
 
-    rw10Btn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.seekRelative(-10);
+    // The computer's player bar presses the same buttons as the full player
+    this.miniPlayer?.querySelectorAll('[data-press]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.getElementById(btn.dataset.press)?.click();
+      });
     });
 
-    ff10Btn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.seekRelative(10);
-    });
-
-    volDownBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.setAudioVolume(0);
-      this.updateDialArcVolume(0);
-      this.showToast('Volume muted 🔇');
-    });
-
-    volUpBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.setAudioVolume(1.0);
-      this.updateDialArcVolume(1.0);
-      this.showToast('Volume max 🔊');
-    });
-
-    if (!svg) return;
-    let isDialDragging = false;
-
-    const handleDialTouch = (e) => {
-      const rect = svg.getBoundingClientRect();
-      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
-      const scaleX = 300 / (rect.width || 300);
-      const scaleY = 300 / (rect.height || 300);
-      const svgX = (clientX - rect.left) * scaleX;
-      const svgY = (clientY - rect.top) * scaleY;
-
-      // Center is at (150, 150)
-      const angleRad = Math.atan2(svgY - 150, svgX - 150);
-      let angleDeg = angleRad * 180 / Math.PI;
-      if (angleDeg < 0) angleDeg += 360;
-
-      // Range: 8 deg to 172 deg in lower hemisphere
-      if (angleDeg >= 8 && angleDeg <= 172) {
-        const p = (168 - angleDeg) / 156;
-        const vol = Math.max(0, Math.min(1, p));
-        this.setAudioVolume(vol);
-        this.updateDialArcVolume(vol);
-      }
-    };
-
-    svg.addEventListener('touchstart', (e) => {
-      isDialDragging = true;
-      handleDialTouch(e);
-    }, { passive: false });
-
-    window.addEventListener('touchmove', (e) => {
-      if (!isDialDragging) return;
-      handleDialTouch(e);
-    }, { passive: false });
-
-    window.addEventListener('touchend', () => {
-      isDialDragging = false;
-    });
-
-    svg.addEventListener('mousedown', (e) => {
-      isDialDragging = true;
-      handleDialTouch(e);
-    });
-
-    window.addEventListener('mousemove', (e) => {
-      if (!isDialDragging) return;
-      handleDialTouch(e);
-    });
-
-    window.addEventListener('mouseup', () => {
-      isDialDragging = false;
-    });
-
-    const curVol = (this.audio && typeof this.audio.volume === 'number') ? this.audio.volume : 0.8;
-    this.updateDialArcVolume(curVol);
+    this.barVolume = document.getElementById('bar-volume');
+    this.barVolume?.addEventListener('input', () => this.setAudioVolume(this.barVolume.value));
+    this.updateVolumeUI(this.audio ? this.audio.volume : 1);
   }
 
-  updateDialArcVolume(volume) {
-    const v = Math.max(0, Math.min(1, volume || 0));
-    const totalLength = 304.9;
-    const offset = totalLength * (1 - v);
-
-    const progressEl = document.getElementById('dial-arc-progress');
-    if (progressEl) {
-      progressEl.style.strokeDashoffset = offset.toFixed(1);
-    }
-
-    const knobEl = document.getElementById('dial-arc-knob');
-    if (knobEl) {
-      const angleDeg = 168 - v * 156;
-      const rad = angleDeg * Math.PI / 180;
-      const knobX = 150 + 112 * Math.cos(rad);
-      const knobY = 150 + 112 * Math.sin(rad);
-      knobEl.setAttribute('cx', knobX.toFixed(1));
-      knobEl.setAttribute('cy', knobY.toFixed(1));
-    }
+  updateVolumeUI(volume) {
+    if (!this.barVolume) return;
+    this.barVolume.value = volume;
+    this.barVolume.style.setProperty('--p', volume);
   }
 
   updateRadialScrubber(progress) {
@@ -9748,7 +9596,6 @@ class SpotifyApp {
     if (this.nowPlayingSheet.classList.contains('open')) window.musiqoraMotion?.sheetClosing();
     this.nowPlayingSheet.classList.remove('open', 'expanded');
     this.nowPlayingSheet.style.transform = '';
-    this.stopVisualizer();
   }
 
   // ================= UI, UX & VISUAL POLISH SUITE =================
@@ -9831,10 +9678,6 @@ class SpotifyApp {
 
     if (this.nowPlayingSheet) {
       this.nowPlayingSheet.style.background = '';
-    }
-    if (this.miniPlayer) {
-      this.miniPlayer.style.borderTopColor = `rgba(${r}, ${g}, ${b}, 0.35)`;
-      this.miniPlayer.style.boxShadow = `0 4px 30px rgba(0, 0, 0, 0.7), 0 -2px 18px rgba(${r}, ${g}, ${b}, 0.2)`;
     }
     if (this.viewCarMode && this.viewCarMode.classList.contains('active')) {
       this.viewCarMode.style.background = `radial-gradient(circle at 50% 20%, rgba(${r}, ${g}, ${b}, 0.28) 0%, #030305 78%)`;
@@ -10340,194 +10183,6 @@ class SpotifyApp {
     reader.readAsText(file);
   }
 
-  startVisualizer() {
-    if (this.visualizerRafId) return;
-    const waveContainer = document.getElementById('waveform-container');
-    const discWrap = document.getElementById('sheet-disc-wrap');
-    const discStage = document.getElementById('sheet-disc-stage');
-    const dialKnob = document.getElementById('dial-arc-knob');
-    const ripple1 = document.querySelector('.sheet-beat-ripple-1');
-
-    const bars = waveContainer ? waveContainer.querySelectorAll('.waveform-bar') : [];
-    const numBars = bars.length || 44;
-
-    if (!this.barAmps || this.barAmps.length !== numBars) {
-      this.barAmps = new Float32Array(numBars);
-      for (let i = 0; i < numBars; i++) this.barAmps[i] = 0.3;
-    }
-    this.smoothedBass = 0;
-    this.lastRippleTime = 0;
-
-    const renderBeatFrame = () => {
-      if (!this.isPlaying) {
-        this.stopVisualizer();
-        return;
-      }
-      this.visualizerRafId = requestAnimationFrame(renderBeatFrame);
-
-      const sheet = this.nowPlayingSheet;
-      if (sheet && !sheet.classList.contains('open') && !sheet.classList.contains('expanded')) {
-        return;
-      }
-
-      let hasRealData = false;
-      let rawBass = 0;
-      let rawMid = 0;
-      let rawTreb = 0;
-
-      // 1. Attempt reading real frequency bins from Web Audio Analyser
-      if (this.analyser && this.audioDataArray) {
-        try {
-          this.analyser.getByteFrequencyData(this.audioDataArray);
-          let sum = 0;
-          for (let i = 0; i < 32; i++) sum += this.audioDataArray[i];
-          if (sum > 20) {
-            hasRealData = true;
-            rawBass = (this.audioDataArray[0] + this.audioDataArray[1] + this.audioDataArray[2] + this.audioDataArray[3]) / (4 * 255);
-            let mSum = 0;
-            for (let i = 4; i < 16; i++) mSum += this.audioDataArray[i];
-            rawMid = mSum / (12 * 255);
-            let tSum = 0;
-            for (let i = 16; i < 32; i++) tSum += this.audioDataArray[i];
-            rawTreb = tSum / (16 * 255);
-          }
-        } catch (_) { }
-      }
-
-      // 2. High-precision musical beat generator (kicks, snare, high-hats)
-      const now = performance.now();
-      const t = now * 0.001;
-      const curTime = (this.audio && !isNaN(this.audio.currentTime) && this.audio.currentTime > 0) ? this.audio.currentTime : t;
-
-      if (!hasRealData) {
-        const beatPeriod = 60 / 126; // ~0.476s per musical beat
-        const phase = (curTime % beatPeriod) / beatPeriod;
-        // Punchy kick curve with exponential drop
-        const kick = Math.pow(Math.max(0, 1 - phase * 2.4), 3.2);
-        const snare = (Math.floor(curTime / beatPeriod) % 2 === 1) ? Math.pow(Math.max(0, 1 - phase * 2.8), 2.5) * 0.6 : 0;
-        const hat = Math.pow(Math.max(0, Math.sin(curTime * Math.PI * 8)), 6) * 0.45;
-        const groove = (Math.sin(curTime * 4.2) * 0.5 + 0.5) * 0.3;
-
-        rawBass = Math.min(1, kick * 0.88 + 0.12 + groove * 0.3);
-        rawMid = Math.min(1, snare + 0.28 + groove * 0.5);
-        rawTreb = Math.min(1, hat + 0.22 + Math.sin(t * 12) * 0.15);
-      }
-
-      // 3. Smooth the bass for spring physics
-      this.smoothedBass += (rawBass - this.smoothedBass) * 0.38;
-      const b = Math.max(0, Math.min(1, this.smoothedBass));
-
-      // 4. Physical Beat Bounce on Central Vinyl Disc!
-      if (discWrap) {
-        const scaleVal = 1.0 + b * 0.052;
-        const glowRad = 24 + b * 38;
-        const rimWidth = 2.5 + b * 2.0;
-        discWrap.style.transform = "scale(" + scaleVal.toFixed(3) + ")";
-        discWrap.style.boxShadow = "0 0 0 " + rimWidth.toFixed(1) + "px rgba(var(--accent-rgb), 0.95), 0 0 " + glowRad.toFixed(1) + "px rgba(var(--accent-rgb), " + (0.35 + b * 0.48).toFixed(2) + "), 0 14px 40px rgba(0, 0, 0, 0.95)";
-      }
-
-      // 5. Breathing Atmospheric Spotlight Halo behind disc
-      if (discStage) {
-        discStage.style.setProperty('--halo-scale', (0.96 + b * 0.14).toFixed(3));
-        discStage.style.setProperty('--halo-opacity', (0.75 + b * 0.25).toFixed(2));
-      }
-
-      // 6. Burst acoustic ripple rings on strong beat transients
-      if (b > 0.65 && (now - this.lastRippleTime) > 420) {
-        this.lastRippleTime = now;
-        if (ripple1) {
-          ripple1.classList.remove('pulse-wave');
-          requestAnimationFrame(() => {
-            if (ripple1) ripple1.classList.add('pulse-wave');
-          });
-        }
-      }
-
-      // 7. Dynamic Equalizer Waveform Bars & Flow Wave Dancing in Real Time
-      const dur = this.getActiveDuration();
-      const progress = (dur > 0 && this.audio) ? (this.audio.currentTime / dur) : 0;
-
-      const activeIdx = Math.floor(progress * numBars);
-
-      for (let i = 0; i < numBars; i++) {
-        const bar = bars[i];
-        if (!bar) continue;
-
-        let targetAmp = 0.25;
-        if (hasRealData && this.audioDataArray) {
-          const binIdx = Math.min(31, Math.floor((i / numBars) * 31));
-          targetAmp = (this.audioDataArray[binIdx] || 0) / 255;
-        } else {
-          const norm = i / numBars;
-          if (norm < 0.32) {
-            targetAmp = rawBass * (1.1 - norm * 1.5) + Math.sin(t * 8.5 + i * 0.35) * 0.18;
-          } else if (norm < 0.68) {
-            targetAmp = rawMid * 0.85 + Math.sin(t * 11.2 + i * 0.45) * 0.22;
-          } else {
-            targetAmp = rawTreb * 0.8 + Math.sin(t * 15.5 + i * 0.55) * 0.26;
-          }
-        }
-
-        targetAmp = Math.max(0.18, Math.min(1.25, targetAmp));
-
-        // Fast attack, smooth spring damping
-        if (targetAmp > this.barAmps[i]) {
-          this.barAmps[i] += (targetAmp - this.barAmps[i]) * 0.65;
-        } else {
-          this.barAmps[i] += (targetAmp - this.barAmps[i]) * 0.18;
-        }
-
-        const h = Math.max(0.28, this.barAmps[i] * 1.45);
-        bar.style.transform = "scaleY(" + h.toFixed(2) + ")";
-
-        if (i <= activeIdx) {
-          bar.classList.add('played');
-          const glow = Math.floor(h * 6);
-          bar.style.boxShadow = "0 0 " + glow + "px rgba(var(--accent-rgb), " + (0.45 + h * 0.4).toFixed(2) + ")";
-        } else {
-          bar.classList.remove('played');
-          bar.style.boxShadow = 'none';
-        }
-      }
-
-      // 8. Sound dial arc & speaker buttons remain completely static and anchored
-      if (dialKnob && dialKnob.style.transform) {
-        dialKnob.style.transform = '';
-      }
-    };
-
-    this.visualizerRafId = requestAnimationFrame(renderBeatFrame);
-  }
-
-  stopVisualizer() {
-    if (this.visualizerRafId) {
-      cancelAnimationFrame(this.visualizerRafId);
-      this.visualizerRafId = null;
-    }
-    const waveContainer = document.getElementById('waveform-container');
-    if (waveContainer) {
-      const bars = waveContainer.querySelectorAll('.waveform-bar');
-      bars.forEach(b => {
-        b.style.transform = '';
-        b.style.boxShadow = '';
-      });
-    }
-    const discWrap = document.getElementById('sheet-disc-wrap');
-    if (discWrap) {
-      discWrap.style.transform = '';
-      discWrap.style.boxShadow = '';
-    }
-    const discStage = document.getElementById('sheet-disc-stage');
-    if (discStage) {
-      discStage.style.removeProperty('--halo-scale');
-      discStage.style.removeProperty('--halo-opacity');
-    }
-    const dialKnob = document.getElementById('dial-arc-knob');
-    if (dialKnob) {
-      dialKnob.style.transform = '';
-    }
-  }
-
   renderPlaylistCoverMarkup(pl) {
     if (pl.cover_url) {
       return `<img src="${escapeHtml(pl.cover_url)}" alt="${escapeHtml(pl.name)}" loading="lazy">`;
@@ -10647,7 +10302,7 @@ class SpotifyApp {
 
   fadeAudioAndPause(durationMs = 0, message = 'Sleep timer: Audio stopped') {
     this.pauseAudio();
-    if (this.timerBadge) this.timerBadge.innerText = 'Timer';
+    if (this.timerBadge) this.timerBadge.innerText = '';
     this.showToast(message);
   }
 
@@ -10658,7 +10313,7 @@ class SpotifyApp {
     if (minutes === '0') {
       this.sleepTimerMode = null;
       this.sleepTimerEndTimestamp = null;
-      if (this.timerBadge) this.timerBadge.innerText = 'Timer';
+      if (this.timerBadge) this.timerBadge.innerText = '';
       if (window.AndroidBridge?.setNativeSleepTimer) window.AndroidBridge.setNativeSleepTimer(0);
       this.showToast('Sleep timer turned off');
     } else if (minutes === 'track') {
@@ -10683,7 +10338,7 @@ class SpotifyApp {
         clearInterval(this.sleepTimerTickInterval);
         this.sleepTimerMode = null;
         this.sleepTimerEndTimestamp = null;
-        if (this.timerBadge) this.timerBadge.innerText = 'Timer';
+        if (this.timerBadge) this.timerBadge.innerText = '';
         const sheetTimerBadge = document.getElementById('sheet-timer-badge');
         if (sheetTimerBadge) sheetTimerBadge.style.display = 'none';
         this.updateSleepTimerUI();
@@ -10710,7 +10365,7 @@ class SpotifyApp {
           if (this.audio) this.audio.volume = this.volume || 1.0;
           this.sleepTimerMode = null;
           this.sleepTimerEndTimestamp = null;
-          if (this.timerBadge) this.timerBadge.innerText = 'Timer';
+          if (this.timerBadge) this.timerBadge.innerText = '';
           const sheetTimerBadge = document.getElementById('sheet-timer-badge');
           if (sheetTimerBadge) sheetTimerBadge.style.display = 'none';
           this.updateSleepTimerUI();
@@ -13608,7 +13263,7 @@ class SpotifyApp {
         title: 'Daily Mix 1',
         cluster: 'mass_energy',
         context: 'evening',
-        gradient: 'linear-gradient(135deg, #1db954 0%, #114b24 60%, #0d1e13 100%)',
+        gradient: '#2f7a4f',
         seedArtist: chosenArtists[0] || 'Anirudh Ravichander',
         artists: [chosenArtists[0] || 'Anirudh Ravichander', chosenArtists[4] || 'Yuvan Shankar Raja'],
       },
@@ -13619,7 +13274,7 @@ class SpotifyApp {
         title: 'Daily Mix 2',
         cluster: 'melodies',
         context: 'morning',
-        gradient: 'linear-gradient(135deg, #7928ca 0%, #ff0080 70%, #2e0854 100%)',
+        gradient: '#a83263',
         seedArtist: chosenArtists[1] || 'A.R. Rahman',
         artists: [chosenArtists[1] || 'A.R. Rahman', chosenArtists[2] || 'Sid Sriram'],
       },
@@ -13630,7 +13285,7 @@ class SpotifyApp {
         title: 'Daily Mix 3',
         cluster: 'chill',
         context: 'afternoon',
-        gradient: 'linear-gradient(135deg, #0070f3 0%, #00dfd8 70%, #062b48 100%)',
+        gradient: '#6b46b8',
         seedArtist: chosenArtists[2] || 'Sid Sriram',
         artists: [chosenArtists[2] || 'Sid Sriram', chosenArtists[5] || 'Harris Jayaraj'],
       },
@@ -13641,7 +13296,7 @@ class SpotifyApp {
         title: 'Daily Mix 4',
         cluster: 'classics',
         context: 'morning',
-        gradient: 'linear-gradient(135deg, #f5a623 0%, #f76b1c 70%, #3e1b04 100%)',
+        gradient: '#3558a0',
         seedArtist: chosenArtists[3] || 'Ilaiyaraaja',
         artists: [chosenArtists[3] || 'Ilaiyaraaja', 'S. P. Balasubrahmanyam'],
       },
@@ -13652,7 +13307,7 @@ class SpotifyApp {
         title: 'Daily Mix 5',
         cluster: 'workout',
         context: 'workout',
-        gradient: 'linear-gradient(135deg, #e63946 0%, #9b2226 70%, #300809 100%)',
+        gradient: '#a8672a',
         seedArtist: chosenArtists[4] || 'Yuvan Shankar Raja',
         artists: [chosenArtists[4] || 'Yuvan Shankar Raja', 'Santhosh Narayanan'],
       },
@@ -13663,7 +13318,7 @@ class SpotifyApp {
         title: 'Daily Mix 6',
         cluster: 'melodies',
         context: 'night',
-        gradient: 'linear-gradient(135deg, #4361ee 0%, #3a0ca3 70%, #0e0438 100%)',
+        gradient: '#23776c',
         seedArtist: chosenArtists[5] || 'Harris Jayaraj',
         artists: [chosenArtists[5] || 'Harris Jayaraj', chosenArtists[1] || 'A.R. Rahman'],
       }
@@ -13676,11 +13331,8 @@ class SpotifyApp {
       return `
         <div class="daily-mix-card" data-idx="${idx}">
           <div class="daily-mix-art-wrap" style="background: ${mix.gradient};">
-            <div class="daily-mix-tag"><span>●</span> ${mix.tag}</div>
-            <div class="daily-mix-number">${mix.number}</div>
-            <div class="daily-mix-art-strip">
-              <div class="daily-mix-art-dots"><span></span><span></span><span></span></div>
-            </div>
+            <img alt="" data-artist="${escapeHtml(mix.artists[0])}" hidden>
+            <div class="daily-mix-tag">Mix ${mix.number}</div>
             <div class="daily-mix-play-btn" data-play-idx="${idx}" title="Play ${escapeHtml(mix.title)}">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
             </div>
@@ -13691,6 +13343,7 @@ class SpotifyApp {
       `;
     }).join('');
 
+    window.musiqoraArtistPhotos?.(this.dailyMixesScrollRow);
     this.dailyMixesScrollRow.querySelectorAll('.daily-mix-card').forEach(card => {
       card.addEventListener('click', (e) => {
         const isPlayBtn = !!e.target.closest('.daily-mix-play-btn');

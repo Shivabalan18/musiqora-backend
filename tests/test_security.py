@@ -320,6 +320,13 @@ class AdminAndUrlSafetyTests(IsolatedServerTestCase):
         mock_open.assert_not_called()
         mock_ydl.assert_not_called()
 
+    def test_old_login_page_goes_to_the_app(self):
+        """The old page pretended to sign people in with Google."""
+        for path in ("/login", "/login.html"):
+            res = self.client.get(path, follow_redirects=False)
+            self.assertEqual(res.status_code, 307, path)
+            self.assertEqual(res.headers["location"], "/?login=true")
+
     def test_playlist_cover_svg_escapes_name(self):
         with patch.dict(server.PLAYLIST_CACHE, {"<script>x</script>": {"songs": []}}, clear=True):
             res = self.client.get("/api/playlist-cover/%3Cscript%3Ex%3C%2Fscript%3E")

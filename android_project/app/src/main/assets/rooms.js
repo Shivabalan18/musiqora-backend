@@ -214,26 +214,18 @@ class MusicRoomManager {
       });
     }
 
-    // Global User Interaction Audio Unlocker for mobile and browser autoplay policies
-    const unlockUserAudio = () => {
+    // Browsers may refuse to start a room's music until the listener taps something.
+    // Outside a room this must not touch the player: it would fight the play button.
+    const unlockEvents = ['click', 'touchstart', 'keydown'];
+    const unlockRoomAudio = () => {
       const audio = this.app?.audio;
-      if (audio) {
-        try {
-          const p = audio.play();
-          if (p && typeof p.then === 'function') {
-            p.then(() => {
-              if (!this.activeRoom || !this.activeRoom.is_playing) {
-                audio.pause();
-              }
-              this.hideTuneInBanner();
-            }).catch(() => { });
-          }
-        } catch (e) { }
-      }
+      if (!audio || !audio.paused || !this.activeRoom?.is_playing) return;
+      Promise.resolve(audio.play()).then(() => {
+        this.hideTuneInBanner();
+        unlockEvents.forEach(ev => window.removeEventListener(ev, unlockRoomAudio, true));
+      }).catch(() => { });
     };
-    ['click', 'touchstart', 'keydown'].forEach(ev => {
-      window.addEventListener(ev, unlockUserAudio, { once: true, capture: true });
-    });
+    unlockEvents.forEach(ev => window.addEventListener(ev, unlockRoomAudio, true));
 
     // Auto-reconnect & re-align on mobile tab resume/wake
     document.addEventListener('visibilitychange', () => {

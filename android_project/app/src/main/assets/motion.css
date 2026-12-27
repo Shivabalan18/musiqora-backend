@@ -92,61 +92,11 @@ button, input, select, textarea { font-family: inherit; }
   .popup-sheet-overlay.dialog-centered-modal:not(.active):not(.open):not([style*="flex"]) .popup-sheet-content { transform: scale(0.94); }
 }
 
-/* ---------- Now playing ---------- */
-.now-playing-sheet {
-  background:
-    radial-gradient(ellipse 110% 75% at 50% 88%, rgba(var(--tint-rgb), 0.38), transparent 75%),
-    radial-gradient(circle at 50% 28%, rgba(var(--tint-rgb), 0.5), transparent 72%),
-    #14080b !important;
-}
-.sheet-cinematic-vignette {
-  background: radial-gradient(circle at 50% 45%, transparent 35%, rgba(10, 3, 5, 0.45) 80%, rgba(6, 2, 3, 0.8) 100%);
-}
-.sheet-disc-stage::before {
-  background: radial-gradient(circle, rgba(var(--accent-rgb), 0.42) 0%, rgba(var(--tint-rgb), 0.24) 42%, transparent 76%);
-}
-.sheet-disc-wrap {
-  box-shadow: 0 0 0 2.5px rgba(var(--accent-rgb), 0.72), 0 0 28px rgba(var(--accent-rgb), 0.38), 0 14px 40px rgba(0, 0, 0, 0.95);
-}
-.now-playing-sheet .sheet-beat-ripple { border-color: rgba(var(--accent-rgb), 0.55) !important; }
-.glass-player-card .card-play-btn,
-.glass-player-card #btn-ctrl-play-pause {
-  background: linear-gradient(135deg, var(--accent-green), var(--accent-deep)) !important;
-}
-@keyframes playButtonBeatAura {
-  0%, 100% { transform: scale(1); box-shadow: 0 10px 28px rgba(var(--accent-rgb), 0.4), inset 0 1.5px 2px rgba(255, 255, 255, 0.45); }
-  50% { transform: scale(1.05); box-shadow: 0 12px 38px rgba(var(--accent-rgb), 0.7), inset 0 1.5px 2px rgba(255, 255, 255, 0.6); }
-}
-.glass-player-card #btn-ctrl-play-pause {
-  box-shadow: 0 10px 28px rgba(var(--accent-rgb), 0.45), inset 0 1.5px 2px rgba(255, 255, 255, 0.45) !important;
-}
-#dialCoralGrad stop:first-child { stop-color: var(--accent-green); }
-#dialCoralGrad stop:last-child { stop-color: var(--accent-deep); }
-#dialKnobGlow feDropShadow { flood-color: var(--accent-green); }
-.dial-arc-progress { filter: drop-shadow(0 0 6px rgba(var(--accent-rgb), 0.6)); }
-.sheet-lyrics-live-strip {
-  background: rgba(255, 255, 255, 0.06) !important;
-  border-left-color: var(--accent-green) !important;
-}
-.lyrics-strip-badge { color: var(--accent-green); }
-.waveform-bar.played,
-.waveform-bar.active { background: var(--accent-green) !important; }
-
-/* Use the empty space on tall phones */
-@media (min-height: 780px) and (min-width: 350px) {
-  .sheet-disc-stage { scale: 1.1; translate: 0 22px; }
-}
-
-/* The card slides up slightly after the sheet does */
-@keyframes cardUp { from { opacity: 0; transform: translateY(46px); } }
-.now-playing-sheet.open .glass-player-card { animation: cardUp 0.55s var(--ease-out) backwards 0.08s; }
-
 /* Off-screen player: stop its endless animations to save battery */
 .now-playing-sheet:not(.open) *,
 .now-playing-sheet:not(.open) *::before,
 .now-playing-sheet:not(.open) *::after { animation-play-state: paused !important; }
 
-.now-playing-sheet.is-playing:not(.open) .glass-player-card .card-play-btn { animation-play-state: paused !important; }
 
 /* Artwork that travels between the mini player and the disc */
 .art-flight {
@@ -227,7 +177,7 @@ button, input, select, textarea { font-family: inherit; }
 }
 .lib-starter-art i:nth-child(1) { transform: translateX(-34px) rotate(-14deg) scale(0.88); opacity: 0.45; }
 .lib-starter-art i:nth-child(2) { transform: translateX(34px) rotate(14deg) scale(0.88); opacity: 0.45; }
-.lib-starter-art i:nth-child(3)::after { content: '+'; display: grid; place-items: center; height: 100%; font: 500 38px/1 'Outfit', sans-serif; color: #fff; }
+.lib-starter-art i:nth-child(3)::after { content: '+'; display: grid; place-items: center; height: 100%; font: 500 38px/1 'Figtree', sans-serif; color: #fff; }
 .lib-starter-title { font-size: 18px; font-weight: 800; color: #fff; }
 .lib-starter-sub { margin: 6px auto 20px; max-width: 280px; font-size: 13.5px; line-height: 1.45; color: rgba(255, 255, 255, 0.68); }
 .lib-starter-actions { display: flex; justify-content: center; gap: 10px; }
@@ -250,23 +200,6 @@ button, input, select, textarea { font-family: inherit; }
 #search-top-result-wrapper > :first-child { margin-bottom: 10px; }
 .genre-tile { min-height: 104px; padding: 16px; font-size: 17px; letter-spacing: -0.2px; }
 .genre-tile span { position: relative; z-index: 1; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
-.genre-tile::before,
-.genre-tile::after { content: ''; position: absolute; border-radius: 50%; pointer-events: none; }
-.genre-tile::before {
-  right: -24px;
-  bottom: -30px;
-  width: 96px;
-  height: 96px;
-  background:
-    radial-gradient(circle, rgba(255,255,255,.9) 0 5%, rgba(255,255,255,.28) 6% 17%, transparent 18%),
-    conic-gradient(from 20deg, transparent 0 8%, rgba(255,255,255,.22) 14%, transparent 20% 58%, rgba(255,255,255,.22) 64%, transparent 70%),
-    repeating-radial-gradient(circle, rgba(0,0,0,.5) 0 3px, rgba(0,0,0,.36) 3px 5px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-  transition: transform 0.7s var(--ease-out);
-}
-.genre-tile:hover::before,
-.genre-tile:active::before { transform: translate(-10px, -10px) rotate(140deg); }
-.genre-tile::after { inset: 0; border-radius: inherit; background: linear-gradient(160deg, rgba(255,255,255,.16), transparent 45%); }
 
 /* ---------- Popups: same tinted glass as the rest of the app ---------- */
 .popup-sheet-overlay:not(.dialog-centered-modal):not(#modal-lyrics) > .popup-sheet-content {
@@ -320,7 +253,6 @@ button, input, select, textarea { font-family: inherit; }
   #view-home .home-lux-content > .home-lux-section { grid-column: auto; margin-top: 0 !important; }
   #view-home .home-lux-content > .home-lux-section:has(~ .home-filter-hidden),
   #view-home .home-filter-hidden ~ .home-lux-section { grid-column: 1 / -1; }
-  .trending-card-thumb-wrap { height: 302px; }
   #view-library.home-lux-view .library-content-container.list-layout { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
   .popup-sheet-overlay:not(.dialog-centered-modal) { justify-content: center; }
   .popup-sheet-overlay:not(.dialog-centered-modal) > .popup-sheet-content { max-width: 560px; }
@@ -335,5 +267,4 @@ button, input, select, textarea { font-family: inherit; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .sheet-disc-wrap, .waveform-bar { transform: none !important; }
 }

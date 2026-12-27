@@ -302,6 +302,14 @@
     });
   }
 
+  /** Fills every <img data-artist> inside root; the tile's own colour stays if there is no photo. */
+  function artistPhotos(root) {
+    root?.querySelectorAll('img[data-artist][hidden]').forEach(img => {
+      img.onload = () => { if (!img.src.endsWith('icon.png')) img.hidden = false; };
+      artistImageFallback(img);
+    });
+  }
+
   // ---------- styles ----------
 
   function injectStyles() {
@@ -325,7 +333,7 @@
          clock and icons. Above pages (nav is 60), below the player (120) and sheets. */
       .status-bar-scrim {
         position: fixed; top: 0; left: 0; right: 0; height: var(--safe-top, 24px);
-        background: linear-gradient(to bottom, rgba(10, 3, 6, 0.94) 0%, rgba(10, 3, 6, 0.8) 70%, rgba(10, 3, 6, 0) 100%);
+        background: linear-gradient(to bottom, rgba(11, 11, 13, 0.94) 0%, rgba(11, 11, 13, 0.8) 70%, rgba(11, 11, 13, 0) 100%);
         z-index: 100; pointer-events: none;
       }
       .home-bottom-spacer { height: calc(180px + env(safe-area-inset-bottom, 0px)); }
@@ -339,7 +347,7 @@
       .home-icon-circle-btn { position: relative; }
       .home-bell-dot {
         position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 50%;
-        background: var(--accent-green, #FF5A62); box-shadow: 0 0 0 2px #1a0a0f;
+        background: var(--accent-green, #FF5A62); 
       }
 
       .trending-featured-card.is-loading .trending-card-thumb-wrap {
@@ -348,18 +356,6 @@
       }
       .trending-featured-card.is-loading .trending-play-bubble-btn { display: none; }
       @keyframes musiqoraShimmer { to { background-position: -200% 0; } }
-      .trending-card-thumb-wrap.has-art { background: #120608; }
-      .trending-card-backdrop {
-        position: absolute; inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px);
-        object-fit: cover; filter: blur(24px) brightness(0.5) saturate(1.2);
-      }
-      .trending-card-thumb-wrap.has-art .trending-card-thumb {
-        position: relative; width: auto; height: calc(100% - 24px); aspect-ratio: 1 / 1;
-        margin: 12px auto; border-radius: 14px; box-shadow: 0 10px 28px rgba(0,0,0,0.55);
-      }
-      .trending-card-thumb-wrap.has-art .trending-play-bubble-btn {
-        top: auto; left: auto; right: 14px; bottom: 14px; transform: none;
-      }
       .trending-card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .top-pl-title, .top-pl-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .top-pl-info { min-width: 0; flex: 1; }
@@ -382,6 +378,7 @@
   }
 
   window.musiqoraArtistImageFallback = artistImageFallback;
+  window.musiqoraArtistPhotos = artistPhotos;
   window.MusiqoraHome = {
     refresh: () => refresh(true),
     applyFilter,
