@@ -432,12 +432,22 @@ def get_playlist_cover(playlist_name: str):
     return Response(content=svg, media_type="image/svg+xml")
 
 def safe_resolve_path(playlist_name: str, filename: str) -> str:
-    """Safely resolves an audio file path preventing directory traversal attacks."""
+    """Path of an MP3 inside a playlist folder; anything else is "not found".
+
+    The code, the settings file and the user database live next to the playlist folders,
+    so both names must be plain names and only .mp3 files are ever served."""
     playlist_name = unquote(playlist_name).strip()
     filename = unquote(filename).strip()
     base_real = os.path.realpath(BASE_DIR)
+    for name in (playlist_name, filename):
+        if not name or name.startswith(".") or any(ch in name for ch in ("/", "\\", "\0")):
+            raise HTTPException(status_code=404, detail="File not found")
     target_path = os.path.realpath(os.path.join(base_real, playlist_name, filename))
-    if not target_path.startswith(base_real) or not os.path.exists(target_path):
+    if (
+        not target_path.lower().endswith(".mp3")
+        or not target_path.startswith(base_real + os.sep)
+        or not os.path.isfile(target_path)
+    ):
         raise HTTPException(status_code=404, detail="File not found")
     return target_path
 
@@ -498,6 +508,8 @@ async def stream_song(playlist_name: str, filename: str, request: Request):
             end = int(range_match.group(2)) if range_match.group(2) else file_size - 1
             if end >= file_size:
                 end = file_size - 1
+            if start > end:  # past the end of the file
+                return Response(status_code=416, headers={"Content-Range": f"bytes */{file_size}"})
             chunk_length = (end - start) + 1
             
             def iterfile():
@@ -5655,7 +5667,7 @@ def parse_text_song_list(raw_text: str):
 
 
 @app.post("/api/playlist/import/text")
-async def api_import_playlist_text(req_data: dict):
+def api_import_playlist_text(req_data: dict):
     """Imports and resolves a plain text song list into a full 320kbps playlist."""
     name = req_data.get("name") or "Imported Song List"
     raw_text = req_data.get("text", "")
@@ -5714,14 +5726,18 @@ async def api_import_playlist_text_stream(request: Request, name: str = "", text
         import asyncio
         loop = asyncio.get_event_loop()
         pool = ThreadPoolExecutor(max_workers=14)
-        futures = [loop.run_in_executor(pool, resolve_track_to_song, t) for t in raw_tracks[:500]]
+        # Songs arrive in any order; the slot keeps each one at its place in the list
+        slots = [None] * total_tracks
 
-        resolved_list = []
+        def resolve_slot(i, track):
+            slots[i] = resolve_track_to_song_safely(track, i + 1)
+            return slots[i]
+
+        futures = [loop.run_in_executor(pool, resolve_slot, i, t) for i, t in enumerate(raw_tracks[:500])]
+
         done_count = 0
         for fut in asyncio.as_completed(futures):
             song = await fut
-            if song:
-                resolved_list.append(song)
             done_count += 1
             pct = round((done_count / max(total_tracks, 1)) * 100)
             title = song.get('title') if song else 'Track'
@@ -5729,6 +5745,8 @@ async def api_import_playlist_text_stream(request: Request, name: str = "", text
             yield f"data: {json.dumps({'type': 'progress', 'current': done_count, 'total': total_tracks, 'song': title, 'source': source, 'percent': pct})}\n\n"
             await asyncio.sleep(0.01)
 
+        pool.shutdown(wait=False)
+        resolved_list = [song for song in slots if song]
         report = build_import_match_report(resolved_list)
         playlist_obj = {
             "success": True,
@@ -6147,7 +6165,58 @@ def normalize_playlist(pl: dict) -> dict:
         
     return p
 
-def merge_custom_playlists(cloud_playlists: list, client_playlists: list, deleted_playlist_ids: set = None) -> list:
+def combine_playlist_edits(base_ids: list, cloud_songs: list, client_songs: list) -> list:
+    """Both sides edited a playlist since the phone last synced: keep every addition and every removal."""
+    base = {str(x) for x in base_ids}
+    cloud_ids = {str(s.get("id") or "") for s in cloud_songs}
+    client_ids = {str(s.get("id") or "") for s in client_songs}
+    kept = [s for s in client_songs
+            if not s.get("id") or str(s["id"]) in cloud_ids or str(s["id"]) not in base]
+    added_elsewhere = [s for s in cloud_songs
+                       if s.get("id") and str(s["id"]) not in client_ids and str(s["id"]) not in base]
+    return kept + added_elsewhere
+
+
+LIKED_TRACK_FIELDS = ("id", "raw_id", "title", "artist", "album", "cover_url", "stream_url", "duration",
+                      "duration_seconds", "language", "source", "badge")
+MAX_UNLIKED_KEPT = 2000
+
+def liked_track_details(track) -> Optional[dict]:
+    """The few fields another phone needs to show and play a liked song."""
+    if not isinstance(track, dict) or not track.get("id") or not track.get("title"):
+        return None
+    out = {k: track[k] for k in LIKED_TRACK_FIELDS if isinstance(track.get(k), (str, int, float))}
+    out["id"] = str(track["id"])
+    if str(out.get("stream_url", "")).startswith(("blob:", "/api/offline/")):
+        out.pop("stream_url")  # a file on that phone only
+    return {k: v[:2000] if isinstance(v, str) else v for k, v in out.items()}
+
+
+def load_like_state(cursor, user_id) -> Tuple[list, dict]:
+    """(ids unliked on any device, details of liked songs)"""
+    cursor.execute("SELECT unliked_songs, liked_tracks FROM user_library WHERE user_id = ?", (user_id,))
+    row = cursor.fetchone()
+    unliked, tracks = [], {}
+    if row:
+        try: unliked = [str(x) for x in json.loads(row[0] or "[]") if x]
+        except Exception: pass
+        try: tracks = json.loads(row[1] or "{}")
+        except Exception: pass
+    return unliked, tracks if isinstance(tracks, dict) else {}
+
+
+def save_like_state(cursor, user_id, unliked: list, tracks: dict, liked: list) -> dict:
+    """Stores both and returns them as the app receives them. The user_library row must exist."""
+    liked_ids = {str(x) for x in liked}
+    unliked = [x for x in dict.fromkeys(unliked) if x not in liked_ids][-MAX_UNLIKED_KEPT:]
+    tracks = {k: v for k, v in tracks.items() if k in liked_ids}
+    cursor.execute("UPDATE user_library SET unliked_songs = ?, liked_tracks = ? WHERE user_id = ?",
+                   (json.dumps(unliked), json.dumps(tracks), user_id))
+    return {"unliked_songs": unliked, "liked_tracks": tracks}
+
+
+def merge_custom_playlists(cloud_playlists: list, client_playlists: list, deleted_playlist_ids: set = None,
+                           bases: dict = None) -> list:
     """Accurately synchronizes custom playlists across devices:
     - Preserves client playlist sequence.
     - Preserves exact song sequence, added tracks, removed tracks, and reordered tracks.
@@ -6180,8 +6249,16 @@ def merge_custom_playlists(cloud_playlists: list, client_playlists: list, delete
             e_pl = cloud_map[pid]
             c_time = c_pl.get("updatedAt", 0)
             e_time = e_pl.get("updatedAt", 0)
-            
-            if c_time >= e_time:
+
+            # Song ids this phone had at its last sync, sent only for playlists it has edited since
+            base = (bases or {}).get(pid)
+            if isinstance(base, list) and [str(x) for x in base] != [str(s.get("id") or "") for s in e_pl["songs"]]:
+                merged = dict(c_pl if c_time >= e_time else e_pl)
+                merged["songs"] = combine_playlist_edits(base, e_pl["songs"], c_pl["songs"])
+                merged["track_count"] = len(merged["songs"])
+                merged["updatedAt"] = max(int(time.time() * 1000), c_time, e_time)
+                result_map[pid] = merged
+            elif c_time >= e_time:
                 # Client is newer or equal: client's track order and tracklist takes full precedence!
                 merged = dict(c_pl)
                 if not merged.get("cover_url") and e_pl.get("cover_url"):
@@ -6302,6 +6379,9 @@ def auth_register(request: Request, body: JsonBody = Depends(read_json_body)):
     
     if len(username) < 3:
         raise HTTPException(status_code=400, detail="Username must be at least 3 characters")
+    if "@" in username and username != email:
+        # Someone else's email as a username would catch that person's sign-ins
+        raise HTTPException(status_code=400, detail="Username can't contain @")
     if len(password) < MIN_PASSWORD_LENGTH:
         raise HTTPException(status_code=400, detail=f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
     if not email or "@" not in email:
@@ -6377,7 +6457,8 @@ def auth_login(request: Request, body: JsonBody = Depends(read_json_body)):
             SELECT id, username, email, password_hash, salt, display_name, avatar_url, tier
             FROM users
             WHERE username = ? OR email = ?
-        ''', (identifier, identifier))
+            ORDER BY CASE WHEN email = ? THEN 0 ELSE 1 END
+        ''', (identifier, identifier, identifier))
         row = c.fetchone()
         
         # Count by account, so trying the username and then the email doesn't double the allowance.
@@ -6768,7 +6849,8 @@ def _find_user_for_reset(cursor, identifier: str):
     identifier = (identifier or "").strip().lower()
     if not identifier:
         return None
-    cursor.execute("SELECT id, email, password_hash, salt FROM users WHERE username = ? OR email = ?", (identifier, identifier))
+    cursor.execute("SELECT id, email, password_hash, salt FROM users WHERE username = ? OR email = ? "
+                   "ORDER BY CASE WHEN email = ? THEN 0 ELSE 1 END", (identifier, identifier, identifier))
     return cursor.fetchone()
 
 
@@ -6853,6 +6935,8 @@ def auth_reset_password(request: Request, body: JsonBody = Depends(read_json_bod
         conn.commit()
     finally:
         conn.close()
+    with AUTH_RATE_LOCK:
+        LOGIN_FAILURES.pop(str(email or "").lower(), None)  # earlier wrong guesses no longer count
     return {"success": True, "message": "Password reset. Sign in with your new password.", "email": email}
 
 @app.post("/api/auth/sync")
@@ -6876,8 +6960,7 @@ def _auth_sync(user: dict, body: JsonBody):
             pid = str(x.get("id") if isinstance(x, dict) else x or "").strip()
             if pid:
                 incoming_deleted.add(pid)
-        unliked_songs = set(str(x) for x in data.get("unliked_songs", []))
-        
+
         conn = get_db_connection()
         c = conn.cursor()
         c.execute("SELECT liked_songs, custom_playlists, recent_searches, deleted_playlist_ids FROM user_library WHERE user_id = ?", (user["id"],))
@@ -6911,6 +6994,16 @@ def _auth_sync(user: dict, body: JsonBody):
             if x_id:
                 clean_unliked.add(x_id)
 
+        # A song unliked on one phone must not come back from another phone that still has it.
+        # Only a new like (newly_liked) brings it back.
+        unliked_before, liked_tracks = load_like_state(c, user["id"])
+        newly_liked = {extract_song_id(x) for x in data.get("newly_liked", [])} - clean_unliked
+        clean_unliked |= {x for x in unliked_before if x not in newly_liked}
+        for track in data.get("liked_tracks", []):
+            details = liked_track_details(track)
+            if details:
+                liked_tracks[details["id"]] = details
+
         seen_liked = set()
         merged_liked = []
         for s in (existing_liked + incoming_liked):
@@ -6920,13 +7013,15 @@ def _auth_sync(user: dict, body: JsonBody):
                 merged_liked.append(s_id)
         
         # 2. Deep merge of Custom Playlists with full order, cover, and track sequence fidelity
-        merged_playlists = merge_custom_playlists(existing_playlists, incoming_playlists, all_deleted_ids)
+        merged_playlists = merge_custom_playlists(
+            existing_playlists, incoming_playlists, all_deleted_ids, data.get("playlist_bases"))
         
         # 3. Non-destructive merge of Recent Searches
         seen_queries = set()
         merged_searches = []
         for s in (incoming_searches + existing_searches):
-            q = (s.get("query") if isinstance(s, dict) else str(s) or "").strip().lower()
+            # Opened artist and album pages are saved with a title instead of a query
+            q = str(((s.get("query") or s.get("title")) if isinstance(s, dict) else s) or "").strip().lower()
             if q and q not in seen_queries:
                 seen_queries.add(q)
                 merged_searches.append(s)
@@ -6943,6 +7038,7 @@ def _auth_sync(user: dict, body: JsonBody):
                 deleted_playlist_ids=excluded.deleted_playlist_ids,
                 updated_at=CURRENT_TIMESTAMP
         ''', (user["id"], json.dumps(merged_liked), json.dumps(merged_playlists), json.dumps(merged_searches), json.dumps(list(all_deleted_ids))))
+        like_state = save_like_state(c, user["id"], unliked_before + sorted(clean_unliked), liked_tracks, merged_liked)
         conn.commit()
         conn.close()
         
@@ -6954,7 +7050,8 @@ def _auth_sync(user: dict, body: JsonBody):
                 "liked_songs": merged_liked,
                 "custom_playlists": merged_playlists,
                 "recent_searches": merged_searches,
-                "deleted_playlist_ids": list(all_deleted_ids)
+                "deleted_playlist_ids": list(all_deleted_ids),
+                **like_state
             }
         }
     except Exception as e:
@@ -6993,6 +7090,8 @@ def _auth_sync_mutation(user: dict, body: JsonBody):
             except Exception: pass
             try: deleted_playlist_ids = set(str(x) for x in json.loads(row[3] or "[]") if x)
             except Exception: pass
+
+        unliked_songs, liked_tracks = load_like_state(c, user["id"])
 
         pl_dict = OrderedDict()
         for p in custom_playlists:
@@ -7069,10 +7168,16 @@ def _auth_sync_mutation(user: dict, body: JsonBody):
             tid = str(track.get("id") if isinstance(track, dict) else (data.get("track_id") or "")).strip()
             if tid and tid not in [str(x) for x in liked_songs]:
                 liked_songs.append(tid)
+            unliked_songs = [x for x in unliked_songs if x != tid]
+            details = liked_track_details(track)
+            if tid and details:
+                liked_tracks[tid] = details
 
         elif action == "UNLIKE_SONG":
             tid = str(data.get("track_id", "")).strip()
             liked_songs = [s for s in liked_songs if str(s) != tid]
+            if tid:
+                unliked_songs = [x for x in unliked_songs if x != tid] + [tid]
 
         updated_playlists = list(pl_dict.values())
         
@@ -7086,6 +7191,7 @@ def _auth_sync_mutation(user: dict, body: JsonBody):
                 deleted_playlist_ids=excluded.deleted_playlist_ids,
                 updated_at=CURRENT_TIMESTAMP
         ''', (user["id"], json.dumps(liked_songs), json.dumps(updated_playlists), json.dumps(recent_searches), json.dumps(list(deleted_playlist_ids))))
+        like_state = save_like_state(c, user["id"], unliked_songs, liked_tracks, liked_songs)
         conn.commit()
         conn.close()
         
@@ -7096,7 +7202,8 @@ def _auth_sync_mutation(user: dict, body: JsonBody):
                 "liked_songs": liked_songs,
                 "custom_playlists": updated_playlists,
                 "recent_searches": recent_searches,
-                "deleted_playlist_ids": list(deleted_playlist_ids)
+                "deleted_playlist_ids": list(deleted_playlist_ids),
+                **like_state
             }
         }
     except Exception as e:
@@ -7112,6 +7219,7 @@ def auth_get_library(request: Request):
         c = conn.cursor()
         c.execute("SELECT liked_songs, custom_playlists, recent_searches, updated_at, deleted_playlist_ids FROM user_library WHERE user_id = ?", (user["id"],))
         row = c.fetchone()
+        unliked_songs, liked_tracks = load_like_state(c, user["id"])
         conn.close()
         if row:
             raw_pls = json.loads(row[1] or "[]")
@@ -7133,9 +7241,11 @@ def auth_get_library(request: Request):
                 "liked_songs": json.loads(row[0] or "[]"),
                 "custom_playlists": norm_pls,
                 "recent_searches": json.loads(row[2] or "[]") if len(row) > 2 and row[2] else [],
-                "deleted_playlist_ids": list(deleted_set)
+                "deleted_playlist_ids": list(deleted_set),
+                "unliked_songs": unliked_songs,
+                "liked_tracks": liked_tracks
             }
-        return {"success": True, "version": int(time.time() * 1000), "liked_songs": [], "custom_playlists": [], "recent_searches": [], "deleted_playlist_ids": []}
+        return {"success": True, "version": int(time.time() * 1000), "liked_songs": [], "custom_playlists": [], "recent_searches": [], "deleted_playlist_ids": [], "unliked_songs": [], "liked_tracks": {}}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Fetch error: {str(e)}")
 
@@ -7335,6 +7445,8 @@ class MusicRoom:
             }
         }
         self.connections: Dict[str, WebSocket] = {}
+        self.away_members: Dict[str, Dict] = {}  # dropped after a long disconnect; restored if they return
+        self.away_host_id: Optional[str] = None  # a host who lost connection gets the room back
 
         # Social, Reactions, Skip Voting & Song Battles
         self.votes_to_skip: set = set()
@@ -7388,6 +7500,12 @@ class MusicRoom:
             "created_at": self.created_at,
         }
 
+    def live_position_ms(self) -> int:
+        """Where the song is right now, not where it was at the last play, pause or seek."""
+        if not self.is_playing or not self.current_track:
+            return self.position_ms
+        return int(self.position_ms + max(0.0, time.time() - self.server_timestamp) * 1000)
+
     def to_dict(self):
         return {
             "id": self.id,
@@ -7407,7 +7525,7 @@ class MusicRoom:
             "dj_remaining_tracks": self.dj_remaining_tracks,
             "current_track": self.current_track,
             "is_playing": self.is_playing,
-            "position_ms": self.position_ms,
+            "position_ms": self.live_position_ms(),
             "server_timestamp": time.time(),
             "queue": self.queue,
             "history_count": len(self.history),
@@ -7420,6 +7538,57 @@ class MusicRoom:
             "peacekeeper_mode": self.peacekeeper_mode,
             "created_at": self.created_at
         }
+
+    def set_dj(self, member_id: str):
+        member = self.participants.get(member_id) or {}
+        self.current_dj_id = member_id
+        self.current_dj_name = member.get("name") or self.host_name
+        self.current_dj_avatar = member.get("avatar") or self.host_avatar
+        self.dj_remaining_tracks = 0
+        for p_id, p in self.participants.items():
+            p["is_dj"] = p_id == member_id
+
+    def set_host(self, member_id: str):
+        old_host = self.host_id
+        member = self.participants[member_id]
+        self.host_id = member_id
+        self.host_name = member.get("name") or "Host"
+        self.host_avatar = member.get("avatar") or "🎧"
+        for p_id, p in self.participants.items():
+            p["role"] = "host" if p_id == member_id else "member"
+        if self.current_dj_id == old_host or self.current_dj_id not in self.participants:
+            self.set_dj(member_id)
+
+    def remove_member(self, user_id: str) -> Optional[Dict]:
+        """Takes someone out; a leaving host or DJ hands over so the music keeps going."""
+        left = self.participants.pop(user_id, None)
+        self.votes_to_skip.discard(user_id)
+        if user_id == self.host_id and self.participants:
+            self.set_host(next((p for p in self.participants if p in self.connections), next(iter(self.participants))))
+        elif user_id == self.current_dj_id and self.host_id in self.participants:
+            self.set_dj(self.host_id)
+        return left
+
+    def apply_playback(self, data: Dict):
+        """Song, position and queue sent by whoever controls the room."""
+        new_track = data.get("current_track")
+        if new_track:
+            old_track = self.current_track
+            if old_track and old_track.get("id") != new_track.get("id"):
+                self.history.append(old_track)
+                self.votes_to_skip.clear()
+                if self.dj_remaining_tracks > 0:
+                    self.dj_remaining_tracks -= 1
+                    if self.dj_remaining_tracks == 0:
+                        self.set_dj(self.host_id)
+            self.current_track = new_track
+        if "is_playing" in data:
+            self.is_playing = bool(data["is_playing"])
+        if "position_ms" in data:
+            self.position_ms = int(data["position_ms"] or 0)
+        if isinstance(data.get("queue"), list):
+            self.queue = data["queue"]
+        self.updated_at = self.server_timestamp = time.time()
 
     def can_control(self, user_id: str) -> bool:
         if self.room_type == "collaborative":
@@ -7483,6 +7652,7 @@ def _room_to_record(r: "MusicRoom") -> Dict[str, Any]:
         "current_track": r.current_track,
         "is_playing": r.is_playing,
         "position_ms": r.position_ms,
+        "server_timestamp": r.server_timestamp,
         "queue": r.queue,
         "history": r.history,
         "participants": r.participants,
@@ -7512,6 +7682,7 @@ def _room_from_record(r_id: str, d: Dict[str, Any]) -> "MusicRoom":
     room.current_track = d.get("current_track")
     room.is_playing = d.get("is_playing", False)
     room.position_ms = d.get("position_ms", 0)
+    room.server_timestamp = d.get("server_timestamp") or time.time()
     room.queue = d.get("queue", [])
     room.history = d.get("history", [])
     room.participants = d.get("participants", {room.host_id: {"id": room.host_id, "name": room.host_name, "avatar": room.host_avatar, "role": "host", "is_dj": True, "joined_at": time.time()}})
@@ -7678,6 +7849,36 @@ def get_room_by_id_or_code(key: str, auto_revive: bool = False) -> Optional[Musi
         return new_room
     return None
 
+ROOM_AWAY_SECONDS = 30  # how long a lost connection may take to come back
+AWAY_TASKS: Dict[Tuple[str, str], "asyncio.Task"] = {}
+
+def watch_absent_members(room: "MusicRoom"):
+    """Starts a countdown for every member who has no open connection."""
+    for member_id in list(room.participants):
+        key = (room.id, member_id)
+        if member_id not in room.connections and key not in AWAY_TASKS:
+            task = asyncio.create_task(_drop_if_still_away(room, member_id))
+            AWAY_TASKS[key] = task
+            task.add_done_callback(lambda _t, k=key: AWAY_TASKS.pop(k, None))
+
+async def _drop_if_still_away(room: "MusicRoom", member_id: str):
+    await asyncio.sleep(ROOM_AWAY_SECONDS)
+    if member_id in room.connections or member_id not in room.participants:
+        return
+    # With nobody else listening there is no one to take over, so the host keeps the room.
+    if member_id == room.host_id and not room.connections:
+        return
+    if member_id == room.host_id and room.away_host_id is None:
+        room.away_host_id = member_id
+    room.away_members[member_id] = room.remove_member(member_id)
+    persist_rooms_to_disk()
+    await room.broadcast({
+        "type": "member_left",
+        "client_id": member_id,
+        "member_count": len(room.participants),
+        "room": room.to_dict()
+    })
+
 def seed_featured_rooms_if_empty():
     pass
 
@@ -7695,7 +7896,8 @@ def list_music_rooms(user_id: Optional[str] = None):
         if r.id in seen_ids:
             continue
         seen_ids.add(r.id)
-        if r.privacy == "public":
+        # Rooms everyone has left stay reachable by link but are not "live"
+        if r.privacy == "public" and r.participants and (r.connections or time.time() - max(r.created_at, r.updated_at) < 120):
             public_rooms.append(r.to_summary())
 
     # Generate rich sample of friends currently in rooms
@@ -7799,6 +8001,7 @@ async def join_music_room(room_id: str, request: Request):
                 raise HTTPException(status_code=403, detail="Incorrect room passcode. Please check your invitation.")
         member_token = room.issue_member_token(user_id)
 
+    room.away_members.pop(user_id, None)
     room.participants[user_id] = {
         "id": user_id,
         "name": user_name,
@@ -7807,6 +8010,10 @@ async def join_music_room(room_id: str, request: Request):
         "is_dj": user_id == room.current_dj_id,
         "joined_at": time.time()
     }
+    if room.host_id not in room.participants or user_id == room.away_host_id:
+        # Everyone had left, or the host is back after losing connection
+        room.set_host(user_id)
+        room.away_host_id = None
     if user_id not in room.veto_tokens:
         room.veto_tokens[user_id] = 1
 
@@ -7843,18 +8050,11 @@ async def leave_music_room(room_id: str, request: Request):
         return {"success": True}
 
     room.member_secret_hashes.pop(user_id, None)
-    left_user = room.participants.pop(user_id, None)
+    away_user = room.away_members.pop(user_id, None)
+    if room.away_host_id == user_id:
+        room.away_host_id = None
     room.connections.pop(user_id, None)
-
-    # If Host left, pass host to another member
-    if user_id == room.host_id and room.participants:
-        next_host_id = list(room.participants.keys())[0]
-        room.host_id = next_host_id
-        room.host_name = room.participants[next_host_id]["name"]
-        room.participants[next_host_id]["role"] = "host"
-        if room.current_dj_id == user_id:
-            room.current_dj_id = next_host_id
-            room.current_dj_name = room.host_name
+    left_user = room.remove_member(user_id) or away_user
 
     u_name = left_user.get("name", "Someone") if left_user else "Someone"
     leave_msg = {
@@ -7868,6 +8068,7 @@ async def leave_music_room(room_id: str, request: Request):
     }
     room.chat_messages.append(leave_msg)
 
+    persist_rooms_to_disk()
     await room.broadcast({
         "type": "member_left",
         "client_id": user_id,
@@ -7889,28 +8090,7 @@ async def sync_music_room_playback(room_id: str, request: Request):
     if not room.can_control(caller_id):
         raise HTTPException(status_code=403, detail="Only the Host or Active DJ can control playback.")
 
-    prev_track = room.current_track
-    if "current_track" in data and data["current_track"]:
-        new_trk = data["current_track"]
-        if prev_track and prev_track.get("id") != new_trk.get("id"):
-            # Append previous track to listening history
-            room.history.append(prev_track)
-            if room.dj_remaining_tracks > 0:
-                room.dj_remaining_tracks -= 1
-                if room.dj_remaining_tracks == 0:
-                    room.current_dj_id = room.host_id
-                    room.current_dj_name = room.host_name
-        room.current_track = new_trk
-
-    if "is_playing" in data:
-        room.is_playing = bool(data["is_playing"])
-    if "position_ms" in data:
-        room.position_ms = int(data["position_ms"])
-    if "queue" in data and isinstance(data["queue"], list):
-        room.queue = data["queue"]
-
-    room.updated_at = time.time()
-    room.server_timestamp = time.time()
+    room.apply_playback(data)
     scheduled_start = data.get("scheduled_start")
     if not scheduled_start:
         scheduled_start = (room.server_timestamp + 0.18) if room.is_playing else room.server_timestamp
@@ -7972,6 +8152,7 @@ async def add_to_room_queue(room_id: str, request: Request):
     }
     room.chat_messages.append(add_msg)
 
+    persist_rooms_to_disk()
     await room.broadcast({
         "type": "queue_updated",
         "added_song": track,
@@ -7992,6 +8173,10 @@ async def vote_skip_room_song(room_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Music Room not found")
     data = await request.json()
     user_id = require_room_member(room, data.get("user_id"), request, data)
+    # The host's and the DJ's phones both report the end of a song: only the first one counts.
+    ended_id = data.get("track_id")
+    if ended_id and str(ended_id) != str((room.current_track or {}).get("id")):
+        return {"success": True, "skipped": False, "already_skipped": True, "current_track": room.current_track}
     is_host = (user_id == room.host_id) or (user_id == room.current_dj_id)
 
     should_skip = is_host
@@ -8013,6 +8198,7 @@ async def vote_skip_room_song(room_id: str, request: Request):
             room.scheduled_start = room.server_timestamp + 0.18
         else:
             room.current_track = None
+            room.position_ms = 0
             room.is_playing = False
             room.server_timestamp = time.time()
             room.scheduled_start = room.server_timestamp
@@ -8028,6 +8214,7 @@ async def vote_skip_room_song(room_id: str, request: Request):
         }
         room.chat_messages.append(skip_msg)
 
+        persist_rooms_to_disk()
         await room.broadcast({
             "type": "track_skipped",
             "current_track": room.current_track,
@@ -8040,6 +8227,7 @@ async def vote_skip_room_song(room_id: str, request: Request):
         return {"success": True, "skipped": True, "current_track": room.current_track}
     else:
         votes_needed = max(1, (len(room.participants) + 1) // 2)
+        persist_rooms_to_disk()
         await room.broadcast({
             "type": "vote_skip_updated",
             "votes": len(room.votes_to_skip),
@@ -8063,6 +8251,7 @@ async def reorder_room_queue(room_id: str, request: Request):
     if 0 <= from_idx < len(room.queue) and 0 <= to_idx < len(room.queue):
         item = room.queue.pop(from_idx)
         room.queue.insert(to_idx, item)
+        persist_rooms_to_disk()
         await room.broadcast({
             "type": "queue_updated",
             "queue": room.queue,
@@ -8089,6 +8278,7 @@ async def remove_from_room_queue(room_id: str, request: Request):
             raise HTTPException(status_code=403, detail="Permission denied to remove this song.")
         
         removed = room.queue.pop(index)
+        persist_rooms_to_disk()
         await room.broadcast({
             "type": "queue_updated",
             "queue": room.queue,
@@ -8115,11 +8305,13 @@ async def play_prev_room_song(room_id: str, request: Request):
         if room.current_track:
             room.queue.insert(0, room.current_track)
         room.current_track = prev_track
+        room.votes_to_skip.clear()
         room.position_ms = 0
         room.is_playing = True
         room.server_timestamp = time.time()
         room.scheduled_start = room.server_timestamp + 0.18
         
+        persist_rooms_to_disk()
         await room.broadcast({
             "type": "playback_synced",
             "current_track": room.current_track,
@@ -8136,6 +8328,7 @@ async def play_prev_room_song(room_id: str, request: Request):
         room.position_ms = 0
         room.server_timestamp = time.time()
         room.scheduled_start = room.server_timestamp + 0.18
+        persist_rooms_to_disk()
         await room.broadcast({
             "type": "playback_synced",
             "current_track": room.current_track,
@@ -8189,6 +8382,7 @@ async def transfer_room_dj(room_id: str, request: Request):
     }
     room.chat_messages.append(dj_msg)
 
+    persist_rooms_to_disk()
     await room.broadcast({
         "type": "dj_changed",
         "current_dj_id": room.current_dj_id,
@@ -8236,6 +8430,7 @@ async def select_mystery_dj(room_id: str, request: Request):
     }
     room.chat_messages.append(mystery_msg)
 
+    persist_rooms_to_disk()
     await room.broadcast({
         "type": "mystery_dj_selected",
         "current_dj_id": room.current_dj_id,
@@ -8412,6 +8607,7 @@ async def change_room_mood(room_id: str, request: Request):
     }
     room.chat_messages.append(mood_msg)
 
+    persist_rooms_to_disk()
     await room.broadcast({
         "type": "mood_changed",
         "mood": room.mood,
@@ -8521,6 +8717,21 @@ async def room_websocket_endpoint(websocket: WebSocket, room_id: str, client_id:
         return
 
     room.connections[client_id] = websocket
+    returned = room.away_members.pop(client_id, None)
+    if returned and client_id not in room.participants:
+        room.participants[client_id] = returned
+        returned["role"], returned["is_dj"] = "member", False
+        if client_id == room.away_host_id or room.host_id not in room.participants:
+            room.set_host(client_id)
+            room.away_host_id = None
+        persist_rooms_to_disk()
+        await room.broadcast({
+            "type": "member_joined",
+            "participant": returned,
+            "member_count": len(room.participants),
+            "room": room.to_dict()
+        }, exclude_client_id=client_id)
+    watch_absent_members(room)
     await websocket.send_json({
         "type": "init_state",
         "room": room.to_dict(),
@@ -8554,13 +8765,7 @@ async def room_websocket_endpoint(websocket: WebSocket, room_id: str, client_id:
                 })
             elif msg_type == "sync_position":
                 if room.can_control(client_id):
-                    if data.get("current_track"):
-                        room.current_track = data.get("current_track")
-                    if "queue" in data and isinstance(data["queue"], list):
-                        room.queue = data["queue"]
-                    room.position_ms = int(data.get("position_ms", 0))
-                    room.is_playing = bool(data.get("is_playing", True))
-                    room.server_timestamp = time.time()
+                    room.apply_playback({"position_ms": 0, "is_playing": True, **data})
                     scheduled_start = data.get("scheduled_start")
                     if not scheduled_start:
                         scheduled_start = (room.server_timestamp + 0.18) if room.is_playing else room.server_timestamp
@@ -8598,17 +8803,10 @@ async def room_websocket_endpoint(websocket: WebSocket, room_id: str, client_id:
         if room.connections.get(client_id) is not websocket:
             return  # they reconnected already: this is only the old connection closing
         room.connections.pop(client_id, None)
-        if client_id != room.host_id:
-            room.participants.pop(client_id, None)
         try:
-            await room.broadcast({
-                "type": "member_left",
-                "client_id": client_id,
-                "member_count": len(room.participants),
-                "room": room.to_dict()
-            })
-        except Exception:
-            pass
+            watch_absent_members(room)  # a short network drop does not remove anyone
+        except RuntimeError:
+            pass  # server shutting down
 
 # Legacy Jam compatibility endpoints
 @app.post("/api/jam/create")

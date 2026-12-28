@@ -705,6 +705,14 @@ class MusicRoomManager {
     }
     if (!this.modalCreateRoom) return;
     this.modalCreateRoom.classList.add('open');
+    // The form keeps what was chosen last time, so start clean: what is shown is what is created
+    const privateBox = document.getElementById('chk-room-private');
+    const passInput = document.getElementById('input-create-room-passcode');
+    const passWrap = document.getElementById('room-passcode-wrap');
+    if (privateBox) privateBox.checked = false;
+    if (passInput) passInput.value = '';
+    if (passWrap) passWrap.style.display = 'none';
+    document.querySelectorAll('.room-type-btn').forEach(b => b.classList.toggle('selected', b.dataset.type === 'collaborative'));
     const initialMood = (typeof defaultMood === 'string' && defaultMood) ? defaultMood : 'chill';
     this.selectedMood = initialMood;
     this.selectedRoomType = 'collaborative';
@@ -1092,6 +1100,7 @@ class MusicRoomManager {
   }
 
   enterRoom(roomData) {
+    this.app?.resetSpeed?.();
     this.activeRoom = roomData;
     if (!this.viewActiveRoom) {
       this.viewActiveRoom = document.getElementById('view-active-room');
@@ -1126,6 +1135,7 @@ class MusicRoomManager {
   leaveRoom() {
     if (!this.activeRoom) return;
     const roomId = this.activeRoom.id;
+    clearTimeout(this.wsReconnectTimer);
 
     if (this.ws) {
       this.ws.close();
@@ -1292,9 +1302,8 @@ class MusicRoomManager {
             this.setupWebSocket(this.activeRoom.id);
             break;
           }
+          this.leaveRoom(); // also closes the room screen and stops reconnecting
           this.app?.showToast?.('Room no longer exists');
-          this.activeRoom = null; // Clear so onclose won't reconnect
-          if (this.ws) { this.ws.close(); this.ws = null; }
         }
         break;
 
@@ -1329,7 +1338,17 @@ class MusicRoomManager {
         if (this.activeRoom) {
           this.activeRoom.member_count = msg.member_count;
           if (msg.room) {
-            this.activeRoom.participants = msg.room.participants;
+            const wasHost = this.clientId === this.activeRoom.host_id;
+            // The host or DJ may have changed because the old one left
+            for (const key of ['participants', 'host_id', 'host_name', 'host_avatar', 'current_dj_id',
+              'current_dj_name', 'current_dj_avatar', 'dj_remaining_tracks']) {
+              this.activeRoom[key] = msg.room[key];
+            }
+            if (!wasHost && this.clientId === this.activeRoom.host_id) {
+              this.app?.showToast?.('👑 You are the host now');
+              // The song ended while nobody was in charge: move on
+              if (this.app?.audio?.ended) this.handleTrackEnded();
+            }
           }
         }
         this.updateHeaderAndMembers(this.activeRoom);
@@ -1367,6 +1386,11 @@ class MusicRoomManager {
           this.activeRoom.current_track = msg.current_track;
           this.activeRoom.queue = msg.queue || [];
           this.activeRoom.vote_skip_count = 0;
+          // The new song starts at its beginning, not where the last one was
+          this.activeRoom.position_ms = 0;
+          this.activeRoom.is_playing = !!msg.current_track;
+          this.activeRoom.server_timestamp = msg.server_timestamp || this.getServerTime();
+          this.activeRoom.scheduled_start = msg.scheduled_start || this.activeRoom.server_timestamp;
         }
         this.updatePlayerCard(this.activeRoom);
         this.renderQueueList(this.activeRoom?.queue || []);
@@ -1875,7 +1899,8 @@ class MusicRoomManager {
     if (!this.activeRoom) return;
     const isHostOrDj = (this.clientId === this.activeRoom.host_id) || (this.clientId === this.activeRoom.current_dj_id);
     if (isHostOrDj || (isUserInitiated && this.canControlPlayback())) {
-      this.voteSkip(true);
+      // Name the song that ended, so two phones reporting the same ending skip only once
+      this.voteSkip(true, isUserInitiated ? null : this.app?.currentTrack?.id || this.activeRoom.current_track?.id);
     }
   }
 
@@ -2125,7 +2150,7 @@ class MusicRoomManager {
     }
   }
 
-  async voteSkip(forcedHostSkip = false) {
+  async voteSkip(forcedHostSkip = false, endedTrackId = null) {
     if (!this.activeRoom) return;
     const isHost = forcedHostSkip || (this.clientId === this.activeRoom.host_id) || (this.clientId === this.activeRoom.current_dj_id);
     const baseUrl = this.activeServerUrl || this.getServerBaseUrl();
@@ -2136,10 +2161,12 @@ class MusicRoomManager {
         headers: this.roomHeaders(),
         body: JSON.stringify({
           user_id: this.clientId,
-          is_host: isHost
+          is_host: isHost,
+          track_id: endedTrackId || undefined
         })
       });
       const data = await res.json();
+      if (endedTrackId) return; // an ordinary song change, nothing to announce
       if (data.skipped) {
         this.app?.showToast?.('⏭️ Track skipped!');
       } else {

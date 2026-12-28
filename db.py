@@ -186,6 +186,8 @@ _SQLITE_SCHEMA = [
         custom_playlists TEXT DEFAULT '[]',
         recent_searches TEXT DEFAULT '[]',
         deleted_playlist_ids TEXT DEFAULT '[]',
+        unliked_songs TEXT DEFAULT '[]',
+        liked_tracks TEXT DEFAULT '{}',
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users(id)
     )''',
@@ -206,6 +208,8 @@ _SQLITE_SCHEMA = [
 _SQLITE_ADDED_COLUMNS = [
     "ALTER TABLE user_library ADD COLUMN recent_searches TEXT DEFAULT '[]'",
     "ALTER TABLE user_library ADD COLUMN deleted_playlist_ids TEXT DEFAULT '[]'",
+    "ALTER TABLE user_library ADD COLUMN unliked_songs TEXT DEFAULT '[]'",
+    "ALTER TABLE user_library ADD COLUMN liked_tracks TEXT DEFAULT '{}'",
     "ALTER TABLE users ADD COLUMN auth_provider TEXT DEFAULT 'password'",
     "ALTER TABLE sessions ADD COLUMN expires_at TIMESTAMP",
 ]
@@ -249,8 +253,12 @@ _PG_SCHEMA = [
         custom_playlists TEXT DEFAULT '[]',
         recent_searches TEXT DEFAULT '[]',
         deleted_playlist_ids TEXT DEFAULT '[]',
+        unliked_songs TEXT DEFAULT '[]',
+        liked_tracks TEXT DEFAULT '{{}}',
         updated_at TEXT {_PG_NOW_DEFAULT}
     )''',
+    "ALTER TABLE user_library ADD COLUMN IF NOT EXISTS unliked_songs TEXT DEFAULT '[]'",
+    "ALTER TABLE user_library ADD COLUMN IF NOT EXISTS liked_tracks TEXT DEFAULT '{}'",
     f'''CREATE TABLE IF NOT EXISTS user_preferences (
         user_id TEXT PRIMARY KEY,
         data TEXT NOT NULL DEFAULT '{{}}',

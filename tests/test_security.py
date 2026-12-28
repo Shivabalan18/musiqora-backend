@@ -302,6 +302,79 @@ class AuthTests(IsolatedServerTestCase):
         self.assertNotEqual(res.headers.get("access-control-allow-credentials"), "true")
 
 
+class TwoPhonesTests(IsolatedServerTestCase):
+    """One account on two phones."""
+
+    def setUp(self):
+        super().setUp()
+        res = self.client.post("/api/auth/register", json={
+            "username": "alice", "email": "alice@example.com", "password": "correct-horse"})
+        self.headers = {"Authorization": f"Bearer {res.json()['token']}"}
+
+    def sync(self, **data):
+        res = self.client.post("/api/auth/sync", json=data, headers=self.headers)
+        self.assertEqual(res.status_code, 200, res.text)
+        return res.json()["merged_library"]
+
+    def mutate(self, action, **data):
+        res = self.client.post("/api/auth/sync/mutation", json={"action": action, **data}, headers=self.headers)
+        self.assertEqual(res.status_code, 200, res.text)
+
+    def test_unliked_song_stays_unliked(self):
+        self.sync(liked_songs=["s1", "s2"])
+        self.mutate("UNLIKE_SONG", track_id="s1")
+        self.assertEqual(self.sync(liked_songs=["s1", "s2"])["liked_songs"], ["s2"])  # the other phone
+        library = self.client.get("/api/auth/library", headers=self.headers).json()
+        self.assertEqual((library["liked_songs"], library["unliked_songs"]), (["s2"], ["s1"]))
+        again = self.sync(liked_songs=["s1", "s2"], newly_liked=["s1"])
+        self.assertEqual((sorted(again["liked_songs"]), again["unliked_songs"]), (["s1", "s2"], []))
+        self.mutate("UNLIKE_SONG", track_id="s1")
+        self.mutate("LIKE_SONG", track={"id": "s1", "title": "One"})
+        self.assertIn("s1", self.sync(liked_songs=["s2"])["liked_songs"])
+
+    def test_liked_song_details_reach_a_new_phone(self):
+        self.mutate("LIKE_SONG", track={"id": "s1", "title": "One", "artist": "A", "stream_url": "blob:x", "lyrics_data": {}})
+        self.sync(liked_songs=["s1", "s2"], liked_tracks=[{"id": "s2", "title": "Two"}, {"id": "gone", "title": "X"}, "bad"])
+        tracks = self.client.get("/api/auth/library", headers=self.headers).json()["liked_tracks"]
+        self.assertEqual(tracks, {"s1": {"id": "s1", "title": "One", "artist": "A"}, "s2": {"id": "s2", "title": "Two"}})
+
+    def test_playlist_edited_on_both_phones_keeps_both_edits(self):
+        song = lambda i: {"id": i, "title": i}
+        playlist = lambda t, *ids: {"id": "p", "name": "P", "createdAt": 1, "updatedAt": t, "songs": [song(i) for i in ids]}
+        ids = lambda library: [s["id"] for s in library["custom_playlists"][0]["songs"]]
+        self.sync(custom_playlists=[playlist(1, "1", "2", "3")])
+        self.sync(custom_playlists=[playlist(5, "1", "3", "A")])  # phone A removed 2 and added A
+        merged = self.sync(custom_playlists=[playlist(9, "2", "3", "B")],  # phone B, offline, removed 1 and added B
+                           playlist_bases={"p": ["1", "2", "3"]})
+        self.assertEqual(ids(merged), ["3", "B", "A"])
+        older = self.sync(custom_playlists=[playlist(2, "1", "2", "3", "C")], playlist_bases={"p": ["1", "2", "3"]})
+        self.assertEqual(sorted(ids(older)), ["3", "A", "B", "C"])
+
+    def test_opened_artist_pages_do_not_break_sync(self):
+        merged = self.sync(liked_songs=["s1"], recent_searches=[{"type": "artist", "title": "Anirudh"}, {"query": None}, "x"])
+        self.assertEqual((merged["liked_songs"], len(merged["recent_searches"])), (["s1"], 2))
+
+    def test_someone_elses_email_cannot_be_a_username(self):
+        body = {"username": "bob@example.com", "email": "mallory@example.com", "password": "correct-horse"}
+        self.assertEqual(self.client.post("/api/auth/register", json=body).status_code, 400)
+        conn = server.get_db_connection()  # an account like that made before the rule existed
+        conn.execute("INSERT INTO users (id, username, email, password_hash, salt) VALUES (0, 'alice@example.com', 'm@x.com', 'x', 'y')")
+        conn.commit()
+        conn.close()
+        res = self.client.post("/api/auth/login", json={"identifier": "alice@example.com", "password": "correct-horse"})
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(server.make_password_reset_code("alice@example.com")["email"], "alice@example.com")
+
+    def test_password_reset_ends_the_wrong_password_lock(self):
+        for _ in range(server.MAX_LOGIN_FAILURES):
+            server.start_login_attempt("alice@example.com")
+        code = server.make_password_reset_code("alice")["code"]
+        body = {"identifier": "alice", "code": code, "new_password": "brand-new-horse"}
+        self.assertEqual(self.client.post("/api/auth/reset-password", json=body).status_code, 200)
+        res = self.client.post("/api/auth/login", json={"identifier": "alice", "password": "brand-new-horse"})
+        self.assertEqual(res.status_code, 200, res.text)
+
+
 class RoomPermissionTests(IsolatedServerTestCase):
     def create_room(self, **extra):
         body = {"name": "Test Room", "host_id": "host1", "host_name": "Host", "room_type": "dj"}
@@ -348,6 +421,64 @@ class RoomPermissionTests(IsolatedServerTestCase):
                 self.assertEqual(new.receive_json()["type"], "pong")
                 self.assertIn("guest", server.ROOMS[room_id].participants)
                 self.assertIn("guest", server.ROOMS[room_id].connections)
+
+    def test_lost_connection_keeps_the_member_then_hands_over_the_host(self):
+        with patch.object(server, "ROOM_AWAY_SECONDS", 0.2):
+            room_id, host_token = self.create_room()
+            guest_token = self.join(room_id, "guest").json()["member_token"]
+            room = server.ROOMS[room_id]
+            guest_url = f"/ws/room/{room_id}/guest?token={guest_token}"
+            host_url = f"/ws/room/{room_id}/host1?token={host_token}"
+            with self.client:  # one event loop for every connection
+                with self.client.websocket_connect(guest_url) as guest:
+                    guest.receive_json()
+                    with self.client.websocket_connect(host_url) as host:
+                        host.receive_json()
+                    self.assertIn("host1", room.participants)  # a short drop removes nobody
+                    msg = guest.receive_json()
+                    self.assertEqual((msg["type"], msg["room"]["host_id"]), ("member_left", "guest"))
+                    self.assertTrue(room.can_control("guest"))
+                    self.assertFalse(room.can_control("host1"))
+                    with self.client.websocket_connect(host_url) as host:
+                        self.assertEqual(host.receive_json()["room"]["host_id"], "host1")
+                        back = guest.receive_json()
+                        self.assertEqual((back["type"], back["participant"]["name"]), ("member_joined", "Host"))
+                        self.assertEqual(room.participants["guest"]["role"], "member")
+
+    def test_leaving_dj_gives_control_back(self):
+        room_id, token = self.create_room()
+        guest = self.join(room_id, "guest").json()["member_token"]
+        self.client.post(f"/api/rooms/{room_id}/control/dj", headers={"X-Room-Token": token},
+                         json={"caller_id": "host1", "target_id": "guest"})
+        self.assertEqual(server.ROOMS[room_id].current_dj_id, "guest")
+        self.client.post(f"/api/rooms/{room_id}/leave", headers={"X-Room-Token": guest}, json={"user_id": "guest"})
+        self.assertEqual(server.ROOMS[room_id].current_dj_id, "host1")
+        self.join(room_id, "guest")
+        self.assertFalse(server.ROOMS[room_id].can_control("guest"))
+
+    def test_one_song_ending_moves_on_only_once(self):
+        room_id, token = self.create_room(current_track={"id": "1", "title": "One"})
+        room = server.ROOMS[room_id]
+        room.queue = [{"id": "2", "title": "Two"}, {"id": "3", "title": "Three"}]
+        for _ in range(2):  # the host's and the DJ's phone both say song 1 ended
+            self.client.post(f"/api/rooms/{room_id}/queue/vote-skip", headers={"X-Room-Token": token},
+                             json={"user_id": "host1", "track_id": "1"})
+        self.assertEqual(room.current_track["id"], "2")
+
+    def test_late_joiner_gets_the_current_position(self):
+        room_id, _ = self.create_room(current_track={"id": "1", "title": "One"}, is_playing=True, position_ms=5000)
+        server.ROOMS[room_id].server_timestamp -= 60
+        position = self.join(room_id, "guest").json()["room"]["position_ms"]
+        self.assertTrue(65000 <= position < 67000, position)
+        server.ROOMS[room_id].is_playing = False
+        self.assertEqual(self.join(room_id, "guest2").json()["room"]["position_ms"], 5000)
+
+    def test_abandoned_rooms_are_not_listed_as_live(self):
+        room_id, _ = self.create_room()
+        listed = lambda: [r["id"] for r in self.client.get("/api/rooms/list").json()["rooms"]]
+        self.assertIn(room_id, listed())
+        server.ROOMS[room_id].created_at = server.ROOMS[room_id].updated_at = time.time() - 600
+        self.assertNotIn(room_id, listed())
 
     def test_song_battle_winner_plays_next(self):
         room_id, token = self.create_room()
@@ -519,6 +650,41 @@ class AdminAndUrlSafetyTests(IsolatedServerTestCase):
             res = self.client.get("/api/playlist-cover/%3Cscript%3Ex%3C%2Fscript%3E")
         self.assertNotIn("<script>", res.text)
 
+
+
+class LocalSongFileTests(IsolatedServerTestCase):
+    """The stream address serves songs only, never the files that live beside the playlist folders."""
+
+    def setUp(self):
+        super().setUp()
+        base = os.path.join(self._tmp.name, "music")
+        os.makedirs(os.path.join(base, "Road trip"))
+        for name, data in (("musiqora_auth.db", b"private"), (".env", b"private"), ("loose.mp3", b"loose"),
+                           (os.path.join("Road trip", "Song 100%.mp3"), b"0123456789"),
+                           (os.path.join("Road trip", "notes.txt"), b"private")):
+            with open(os.path.join(base, name), "wb") as f:
+                f.write(data)
+        with open(os.path.join(self._tmp.name, "outside.mp3"), "wb") as f:
+            f.write(b"private")
+        patcher = patch.object(server, "BASE_DIR", base)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_private_files_are_never_served(self):
+        for path in ("%252e/musiqora_auth.db", "%252e/.env", "%252e/%252eenv", "%252e/loose.mp3", "%252e%252e/outside.mp3",
+                     "Road%20trip/notes.txt", "Road%20trip/%252e%252e%252fmusiqora_auth.db", "%20%252e%20/musiqora_auth.db",
+                     "Road%20trip/%252e%252e%252f%252e%252e%252foutside.mp3", "Road%20trip/%2500.mp3"):
+            for headers in ({}, {"Range": "bytes=0-0"}):
+                res = self.client.get("/api/stream/" + path, headers=headers)
+                self.assertEqual(res.status_code, 404, path)
+                self.assertNotIn(b"private", res.content)
+
+    def test_songs_still_play_and_seek(self):
+        url = "/api/stream/Road%20trip/Song%20100%25.mp3"
+        self.assertEqual(self.client.get(url).content, b"0123456789")
+        part = self.client.get(url, headers={"Range": "bytes=2-4"})
+        self.assertEqual((part.status_code, part.content), (206, b"234"))
+        self.assertEqual(self.client.get(url, headers={"Range": "bytes=50-"}).status_code, 416)
 
 
 class StorageTests(IsolatedServerTestCase):
@@ -936,6 +1102,20 @@ class SongLinkAndCacheTests(IsolatedServerTestCase):
         self.assertEqual(fetch.call_count, 1)
         self.assertEqual(len(second["recommendations"]), 6)
         self.assertNotIn("recommendation_reason", second["recommendations"][0])
+
+
+class PastedListTests(IsolatedServerTestCase):
+    def test_pasted_songs_keep_their_order_even_when_one_fails(self):
+        def slow_lookup(track, preferred_lang=""):
+            if track["title"] == "Two":
+                raise RuntimeError("lookup failed")
+            time.sleep(0.15 if track["title"] == "One" else 0)
+            return {"id": track["title"], "title": track["title"], "artist": "", "stream_url": "x"}
+        with patch.object(server, "resolve_track_to_song", slow_lookup):
+            res = self.client.post("/api/playlist/import/text/stream", json={"name": "L", "text": "One - A\nTwo - B\nThree - C"})
+        done = json.loads(res.text.strip().split("data: ")[-1])
+        self.assertEqual(done["type"], "complete")
+        self.assertEqual([s["title"] for s in done["playlist"]["songs"]], ["One", "Two", "Three"])
 
 
 class PlaylistImportTests(IsolatedServerTestCase):

@@ -94,10 +94,27 @@ class SpotifyApp {
     } catch (e) {
       console.warn('AndroidBridge storage write error for', key, e);
     }
+    this.saveLocal(key, jsonStr);
+  }
+
+  /** Writes to browser storage. When it is full, saved lyrics are cleared to make room. */
+  saveLocal(key, text) {
     try {
-      localStorage.setItem(key, jsonStr);
+      localStorage.setItem(key, text);
+      return true;
+    } catch (_) { }
+    try {
+      Object.keys(localStorage).filter(k => k.startsWith('musiqora_lyrics_')).forEach(k => localStorage.removeItem(k));
+      localStorage.setItem(key, text);
+      return true;
     } catch (e) {
-      console.warn('localStorage setItem warning', e);
+      console.warn('Could not save', key, e);
+      if (!this._storageFullShown) {
+        this._storageFullShown = true;
+        // A moment later, so the message about the tap itself does not hide it
+        setTimeout(() => this.showToast('⚠️ Storage is full. New changes may not be saved on this device.'), 2600);
+      }
+      return false;
     }
   }
 
@@ -256,6 +273,8 @@ class SpotifyApp {
     this.recentPlaylists = JSON.parse(localStorage.getItem('musiqora_recent_playlists') || '[]');
     this.tasteAffinities = JSON.parse(localStorage.getItem('musiqora_taste_affinities') || '{}');
     this.libraryVersion = parseInt(localStorage.getItem('musiqora_lib_ver') || '0', 10);
+    this.newlyLikedIds = new Set(JSON.parse(localStorage.getItem('musiqora_newly_liked') || '[]'));
+    this.playlistBases = JSON.parse(localStorage.getItem('musiqora_playlist_bases') || '{}');
     this.deletedPlaylistIds = new Set(JSON.parse(localStorage.getItem('musiqora_deleted_playlist_ids') || '[]'));
     this.unlikedSongIds = new Set(JSON.parse(localStorage.getItem('musiqora_unliked_song_ids') || '[]'));
     this.sessionSkippedArtists = new Set();
@@ -585,6 +604,7 @@ class SpotifyApp {
     this.localScannerStatus = document.getElementById('local-scanner-status');
     this.localTracksList = document.getElementById('local-tracks-list');
     this.localTracks = JSON.parse(localStorage.getItem('musiqora_local_tracks') || '[]');
+    this.restoreImportedFiles();
 
     // Storage & Cache Manager (Modal)
     this.modalStorageManager = document.getElementById('modal-storage-manager');
@@ -1616,6 +1636,7 @@ class SpotifyApp {
     this.btnPickerCreateNew?.addEventListener('click', () => {
       this.closeModal(this.modalAddToPlaylist);
       this.openCreatePlaylistModal();
+      this.pendingPlaylistTrack = this.activeSongOptionTrack; // goes into the playlist being made
     });
 
     // Create Playlist Confirm / Cancel / Close
@@ -2708,6 +2729,8 @@ class SpotifyApp {
 
     audioEl.addEventListener('pause', () => {
       if (audioEl !== this.audio) return;
+      if (this.isCrossfading) return; // the old song reached its end; the next one is already playing
+      if (audioEl.error) return; // the song failed, nobody paused it: the error handler finds another stream
       this.isPlaying = false;
       this.updatePlayStateUI(false);
       this.savePlaybackState();
@@ -2728,9 +2751,8 @@ class SpotifyApp {
       if (audioEl !== this.audio || audioEl.paused) return;
       clearStall();
       stallTimer = setTimeout(() => {
-        if (!audioEl.paused && audioEl.readyState < 3 && this.currentTrack && !this.currentTrack._fallbackAttempted) {
+        if (!audioEl.paused && audioEl.readyState < 3 && this.currentTrack && this._fallbackTriedFor !== this.currentTrack) {
           console.warn('Playback stalled for >7s, triggering fallback...');
-          this.currentTrack._fallbackAttempted = true;
           this.attemptUniversalFallback(this.currentTrack, audioEl);
         }
       }, 7000);
@@ -2740,17 +2762,22 @@ class SpotifyApp {
       if (audioEl !== this.audio || audioEl.paused) return;
       clearStall();
       stallTimer = setTimeout(() => {
-        if (!audioEl.paused && audioEl.readyState < 3 && this.currentTrack && !this.currentTrack._fallbackAttempted) {
+        if (!audioEl.paused && audioEl.readyState < 3 && this.currentTrack && this._fallbackTriedFor !== this.currentTrack) {
           console.warn('Playback stalled event, triggering fallback...');
-          this.currentTrack._fallbackAttempted = true;
           this.attemptUniversalFallback(this.currentTrack, audioEl);
         }
       }, 7000);
     });
 
+    audioEl.addEventListener('playing', () => {
+      if (audioEl === this.audio) this._brokenInRow = 0;
+    });
+
     audioEl.addEventListener('error', (e) => {
       clearStall();
       if (audioEl !== this.audio) return;
+      // A song restored when the app opens must wait for the play button
+      if (!this.isPlaying) return;
       console.warn('Audio stream error, attempting fallback...', e);
       if (audioEl.src.includes('_320.mp4')) {
         audioEl.src = audioEl.src.replace('_320.mp4', '_160.mp4');
@@ -2777,9 +2804,11 @@ class SpotifyApp {
         return;
       }
       // Universal safety net: Automatically resolve working audio from YouTube Music
-      if (this.currentTrack && !this.currentTrack._fallbackAttempted) {
-        this.currentTrack._fallbackAttempted = true;
+      if (!this.currentTrack) return;
+      if (this._fallbackTriedFor !== this.currentTrack) {
         this.attemptUniversalFallback(this.currentTrack, audioEl);
+      } else {
+        this.skipBrokenTrack(this.currentTrack, audioEl); // the replacement stream failed too
       }
     });
   }
@@ -3822,6 +3851,50 @@ class SpotifyApp {
     return null;
   }
 
+  /** Songs unliked on another device leave this one too; details of songs liked elsewhere arrive. */
+  applyCloudLikes(lib) {
+    let removed = false;
+    (lib.unliked_songs || []).forEach(id => {
+      if (this.likedSongs.has(id) && !this.newlyLikedIds.has(id)) {
+        this.likedSongs.delete(id);
+        delete this.likedTracksCache[id];
+        removed = true;
+      }
+    });
+    let added = false;
+    this._cloudLikedDetails = new Set(Object.keys(lib.liked_tracks || {}));
+    for (const [id, track] of Object.entries(lib.liked_tracks || {})) {
+      if (track && !this.likedTracksCache[id] && !this.unlikedSongIds?.has(id)) {
+        this.likedTracksCache[id] = track;
+        added = true;
+      }
+    }
+    if (removed || added) this.storageSet('musiqora_liked_tracks_cache', this.likedTracksCache);
+  }
+
+  forgetSyncMarks() {
+    this.newlyLikedIds.clear();
+    this.playlistBases = {};
+    this._cloudLikedDetails = this._likedDetailsSent = null;
+    localStorage.removeItem('musiqora_newly_liked');
+    localStorage.removeItem('musiqora_playlist_bases');
+  }
+
+  /** Remembers which songs each playlist had at the last sync, so edits on two devices can be combined. */
+  rememberPlaylistBases(playlists) {
+    this.playlistBases = {};
+    (playlists || []).forEach(p => {
+      if (p && p.id) this.playlistBases[p.id] = { at: p.updatedAt || 0, ids: (p.songs || []).map(s => String((s && s.id) || '')) };
+    });
+    this.saveLocal('musiqora_playlist_bases', JSON.stringify(this.playlistBases));
+  }
+
+  playlistEditedSinceSync(pl) {
+    const base = this.playlistBases[pl.id];
+    if (!base) return false;
+    return (pl.updatedAt || 0) !== base.at || (pl.songs || []).map(s => String((s && s.id) || '')).join('\n') !== base.ids.join('\n');
+  }
+
   syncCloudLibrary(onComplete, explicitToken = null) {
     let token = explicitToken || this.getAuthToken();
     if (!token || !this.currentUser) {
@@ -3923,6 +3996,7 @@ class SpotifyApp {
             ? this.customPlaylists
             : localBackupList;
 
+          const editedHere = new Set(localList.filter(p => p && this.playlistEditedSinceSync(p)).map(p => p.id));
           if (localList.length === 0) {
             this.customPlaylists = cloudList;
             changed = true;
@@ -3941,7 +4015,8 @@ class SpotifyApp {
                   const cloudPl = map.get(pl.id);
                   const localTime = pl.updatedAt || pl.createdAt || 0;
                   const cloudTime = cloudPl.updatedAt || cloudPl.createdAt || 0;
-                  if (localTime > cloudTime) {
+                  // Edited here since the last sync: send it, and the server combines both versions
+                  if (localTime > cloudTime || editedHere.has(pl.id)) {
                     map.set(pl.id, pl);
                     needsPushToCloud = true;
                   } else {
@@ -3953,6 +4028,8 @@ class SpotifyApp {
             this.customPlaylists = Array.from(map.values());
             changed = true;
           }
+          // With something to send, the reply to that sync sets the new starting point
+          if (!needsPushToCloud) this.rememberPlaylistBases(this.customPlaylists);
           this.storageSet('musiqora_custom_playlists', this.customPlaylists);
           if (this.currentUser && this.currentUser.email) {
             try {
@@ -3965,9 +4042,15 @@ class SpotifyApp {
         if (Array.isArray(lib.liked_songs)) {
           // Liked songs that only this phone knows about (e.g. after the server was
           // reset) are uploaded again, so they can never be lost.
+          this.applyCloudLikes(lib);
           const cloudLiked = new Set(lib.liked_songs);
           for (const id of this.likedSongs || []) {
             if (!cloudLiked.has(id)) { needsPushToCloud = true; break; }
+            // The server knows the song is liked but not its name: another device could not show it
+            if (this.likedTracksCache[id] && lib.liked_tracks && !lib.liked_tracks[id] && !this._likedDetailsSent?.has(id)) {
+              needsPushToCloud = true;
+              break;
+            }
           }
           for (const s of lib.liked_songs) {
             if (!this.unlikedSongIds?.has(s)) {
@@ -4024,6 +4107,7 @@ class SpotifyApp {
     if (newEmail && prevEmail && newEmail !== prevEmail) {
       this.libraryVersion = 0;
       localStorage.removeItem('musiqora_lib_ver');
+      this.forgetSyncMarks();
       this.customPlaylists = [];
       this.likedSongs = new Set();
       this.recentSearches = [];
@@ -4045,7 +4129,9 @@ class SpotifyApp {
           if (bkp) {
             const parsedBkp = JSON.parse(bkp);
             if (Array.isArray(parsedBkp) && parsedBkp.length > 0) {
-              this.customPlaylists = parsedBkp;
+              // Keep playlists made while signed out; the sync below uploads them
+              const here = new Set((this.customPlaylists || []).map(p => p && p.id));
+              this.customPlaylists = [...(this.customPlaylists || []), ...parsedBkp.filter(p => p && !here.has(p.id))];
               this.storageSet('musiqora_custom_playlists', this.customPlaylists);
               this.renderQuickPlaylistsGrid();
               this.renderUserPlaylistsHome();
@@ -4340,8 +4426,9 @@ class SpotifyApp {
     if (this.deletedPlaylistIds) this.deletedPlaylistIds.clear();
     if (this.unlikedSongIds) this.unlikedSongIds.clear();
     localStorage.removeItem('musiqora_deleted_playlist_ids');
-    localStorage.removeItem('musiqora_unliked_song_ids');
+    this.storageSet('musiqora_unliked_song_ids', null);
     localStorage.removeItem('musiqora_pending_sync');
+    this.forgetSyncMarks();
     this.customPlaylists = [];
     this.likedSongs = new Set();
     this.recentSearches = [];
@@ -4371,8 +4458,14 @@ class SpotifyApp {
         custom_playlists: this.customPlaylists || [],
         recent_searches: this.recentSearches || [],
         deleted_playlist_ids: Array.from(this.deletedPlaylistIds || []),
-        unliked_songs: Array.from(this.unlikedSongIds || [])
+        unliked_songs: Array.from(this.unlikedSongIds || []),
+        newly_liked: Array.from(this.newlyLikedIds),
+        liked_tracks: likedArr.filter(id => this.likedTracksCache[id] && !this._cloudLikedDetails?.has(id))
+          .map(id => ({ ...this.likedTracksCache[id], lyrics_data: undefined })),
+        playlist_bases: Object.fromEntries((this.customPlaylists || [])
+          .filter(p => p && this.playlistEditedSinceSync(p)).map(p => [p.id, this.playlistBases[p.id].ids]))
       };
+      this._likedDetailsSent = new Set([...(this._likedDetailsSent || []), ...payload.liked_tracks.map(t => t.id)]);
       const userId = this.currentUser.id;
       const libraryState = () => JSON.stringify([
         Array.from(this.likedSongs || []), this.customPlaylists || [],
@@ -4428,8 +4521,9 @@ class SpotifyApp {
           localStorage.setItem('musiqora_deleted_playlist_ids', JSON.stringify(Array.from(this.deletedPlaylistIds)));
         }
         if (this.unlikedSongIds) this.unlikedSongIds.clear();
-        localStorage.removeItem('musiqora_deleted_playlist_ids');
-        localStorage.removeItem('musiqora_unliked_song_ids');
+        this.newlyLikedIds.clear();
+        localStorage.removeItem('musiqora_newly_liked');
+        this.storageSet('musiqora_unliked_song_ids', null);
         localStorage.removeItem('musiqora_pending_sync');
         if (this.currentUser && this.currentUser.id) {
           localStorage.removeItem('musiqora_pending_tombstones_' + this.currentUser.id);
@@ -4446,7 +4540,9 @@ class SpotifyApp {
             return pl;
           }).filter(Boolean);
           this.storageSet('musiqora_custom_playlists', this.customPlaylists);
+          this.rememberPlaylistBases(this.customPlaylists);
           if (Array.isArray(data.merged_library.liked_songs)) {
+            this.applyCloudLikes(data.merged_library);
             this.likedSongs = new Set(data.merged_library.liked_songs);
             this.storageSet('spotify_liked', [...this.likedSongs]);
           }
@@ -4716,28 +4812,52 @@ class SpotifyApp {
     });
   }
 
+  /** Moves past a song that cannot be played, or stops when skipping would not help. */
+  skipBrokenTrack(track, audioEl) {
+    const stillWanted = () => this.currentTrack === track && this.audio === audioEl;
+    if (!stillWanted()) return;
+    if (!navigator.onLine) {
+      // Every song would fail the same way: stop instead of racing through the playlist
+      this.pauseAudio();
+      this.showToast('📶 No internet. Press play when you are back online.');
+      return;
+    }
+    this._brokenInRow = (this._brokenInRow || 0) + 1;
+    if (this._brokenInRow >= 5) {
+      this._brokenInRow = 0;
+      this.pauseAudio();
+      this.showToast("⚠️ These songs can't be played right now. Try again later.");
+      return;
+    }
+    this.showToast(`Stream unavailable for "${track.title}", playing next...`);
+    setTimeout(() => { if (stillWanted() && this.isPlaying) this.playNext(); }, 1400);
+  }
+
   async attemptUniversalFallback(track, audioEl) {
     if (!track) return;
+    this._fallbackTriedFor = track;
+    const giveUp = () => this.skipBrokenTrack(track, audioEl);
+    if (!navigator.onLine) return giveUp();
     try {
       this.showToast(`Resolving alternative stream for "${track.title}"...`);
       const q = encodeURIComponent(`${track.title} ${track.artist || ''}`);
       const res = await fetch(`${this.getServerBaseUrl()}/api/resolve/audio?title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&query=${q}`);
       if (!res.ok) throw new Error('Fallback failed');
       const data = await res.json();
+      if (this.currentTrack !== track || this.audio !== audioEl) return; // another song was picked while this was loading
       if (data.found && data.stream_url && data.stream_url !== audioEl.src) {
         track.stream_url = data.stream_url;
         track.source = data.source || 'backup';
         track.badge = data.badge || 'Studio 320k';
         audioEl.src = data.stream_url;
         this.showToast(`Auto-switched to working stream 🎵`);
-        audioEl.play().catch(err => console.warn('Play after fallback failed', err));
+        if (this.isPlaying) audioEl.play().catch(err => console.warn('Play after fallback failed', err));
       } else {
-        this.showToast(`Stream unavailable for "${track.title}", playing next...`);
-        setTimeout(() => this.playNext(), 1400);
+        giveUp();
       }
     } catch (err) {
       console.warn('Universal fallback error', err);
-      setTimeout(() => this.playNext(), 1400);
+      giveUp();
     }
   }
 
@@ -5229,9 +5349,11 @@ class SpotifyApp {
   }
 
   async openOnlinePlaylist(listId, autoPlay = false) {
+    const request = this._playlistRequest = {};
     try {
       this.showToast('Loading playlist...');
       const res = await fetch(`/api/online/playlist/${listId}`);
+      if (this._playlistRequest !== request) return; // another playlist was opened meanwhile
       if (!res.ok) {
         this.showToast('Failed to load playlist');
         return;
@@ -6756,6 +6878,7 @@ class SpotifyApp {
   }
 
   playTrackAtIndex(index) {
+    this._fallbackTriedFor = null;
     if (index < 0 || index >= this.currentPlaylistSongs.length) return;
     if (this.currentPlaylistSongs !== this._playingSongs) {
       // Play from our own copy: queueing, removing or reordering songs while playing must not
@@ -7127,7 +7250,8 @@ class SpotifyApp {
       return;
     }
     // True 1-click toggle based on actual audio playback state
-    if (this.audio && !this.audio.paused) {
+    // (in a crossfade the old song may have ended already while the new one plays)
+    if (this.audio && (!this.audio.paused || (this.isCrossfading && this.isPlaying))) {
       this.pauseAudio();
     } else {
       this.playAudio();
@@ -7204,6 +7328,8 @@ class SpotifyApp {
   }
 
   pauseAudio() {
+    // Paused mid-crossfade: the screen already shows the new song, so that is the one to keep
+    if (this.isCrossfading && this.crossfadeTimer) this.finishCrossfade();
     this.isPlaying = false;
     this.updatePlayStateUI(false);
     if (window.musicRooms && window.musicRooms.activeRoom && window.musicRooms.canControlPlayback()) {
@@ -7399,34 +7525,41 @@ class SpotifyApp {
       }
 
       if (progress >= 1.0) {
-        clearInterval(this.crossfadeTimer);
-        this.crossfadeTimer = null;
-        try {
-          this.audio.pause();
-          this.audio.currentTime = 0;
-          this.audio.volume = targetVol;
-        } catch (e) { }
-        try {
-          this.secondaryAudio.volume = targetVol;
-        } catch (e) { }
-        if (this.primaryGainNode && this.secondaryGainNode && this.audioCtx) {
-          this.primaryGainNode.gain.setValueAtTime(1.0, this.audioCtx.currentTime);
-          this.secondaryGainNode.gain.setValueAtTime(1.0, this.audioCtx.currentTime);
-        }
-
-        // Swap audio elements & GainNodes so this.audio remains primary
-        const temp = this.audio;
-        this.audio = this.secondaryAudio;
-        this.secondaryAudio = temp;
-        const tempGain = this.primaryGainNode;
-        this.primaryGainNode = this.secondaryGainNode;
-        this.secondaryGainNode = tempGain;
-
-        this.isCrossfading = false;
-        this.prebufferedTrackId = null;
-        setTimeout(() => this.prebufferNextTrack(), 3000);
+        this.finishCrossfade(targetVol);
       }
     }, 40);
+  }
+
+  /** Makes the incoming song the main player. */
+  finishCrossfade(targetVol = this.getTargetVolume()) {
+    clearInterval(this.crossfadeTimer);
+    this.crossfadeTimer = null;
+    try {
+      this.audio.pause();
+      this.audio.currentTime = 0;
+      this.audio.volume = targetVol;
+    } catch (e) { }
+    try {
+      this.secondaryAudio.volume = targetVol;
+    } catch (e) { }
+    if (this.primaryGainNode && this.secondaryGainNode && this.audioCtx) {
+      this.primaryGainNode.gain.setValueAtTime(1.0, this.audioCtx.currentTime);
+      this.secondaryGainNode.gain.setValueAtTime(1.0, this.audioCtx.currentTime);
+    }
+
+    // Swap audio elements & GainNodes so this.audio remains primary
+    const temp = this.audio;
+    this.audio = this.secondaryAudio;
+    this.secondaryAudio = temp;
+    const tempGain = this.primaryGainNode;
+    this.primaryGainNode = this.secondaryGainNode;
+    this.secondaryGainNode = tempGain;
+
+    this.isCrossfading = false;
+    this.prebufferedTrackId = null;
+    // Errors on the incoming player are not handled until it is the main one
+    if (this.audio.error) this.audio.dispatchEvent(new Event('error'));
+    setTimeout(() => this.prebufferNextTrack(), 3000);
   }
 
   playNextTrack(isUserInitiated = true) {
@@ -7481,6 +7614,14 @@ class SpotifyApp {
       const candidates = (this.recentlyPlayed || [])
         .concat(Array.from(this.downloadedTracksMap ? this.downloadedTracksMap.values() : []))
         .filter(s => s && s.id !== this.currentTrack?.id);
+
+      if (!isUserInitiated && !this.isAutoplay && this.currentTrack) {
+        if (this.repeatMode === 1) return this.playTrackAtIndex(Math.max(0, this.currentIndex));
+        this.pauseAudio();
+        try { this.audio.currentTime = 0; } catch (e) { }
+        this.showToast('Reached end of playlist');
+        return;
+      }
 
       if (candidates.length > 0) {
         if (!this.currentPlaylistSongs) this.currentPlaylistSongs = [];
@@ -7559,6 +7700,18 @@ class SpotifyApp {
       }
       if (this.audio) this.audio.currentTime = 0;
       return;
+    }
+
+    if (this.isShuffle) {
+      // The song heard before this one, not its neighbour in the list
+      const heard = this._playedOrder || [];
+      while (heard.length && heard[heard.length - 1] === this.currentTrack?.id) heard.pop();
+      const lastIdx = this.currentPlaylistSongs.findIndex(s => s && s.id === heard[heard.length - 1]);
+      if (lastIdx !== -1) {
+        heard.pop();
+        this.playTrackAtIndex(lastIdx);
+        return;
+      }
     }
 
     const prevIdx = (this.currentIndex - 1 + this.currentPlaylistSongs.length) % this.currentPlaylistSongs.length;
@@ -7659,6 +7812,8 @@ class SpotifyApp {
       delete this.likedTracksCache[track.id];
       if (!this.unlikedSongIds) this.unlikedSongIds = new Set();
       this.unlikedSongIds.add(track.id);
+      this.newlyLikedIds.delete(track.id);
+      this.saveLocal('musiqora_newly_liked', JSON.stringify([...this.newlyLikedIds]));
       this.storageSet('musiqora_unliked_song_ids', Array.from(this.unlikedSongIds));
       if (this.currentUser && this.currentUser.id) {
         try {
@@ -7675,6 +7830,8 @@ class SpotifyApp {
       this.sendDeltaMutation('UNLIKE_SONG', { track_id: track.id });
     } else {
       this.likedSongs.add(track.id);
+      this.newlyLikedIds.add(track.id);
+      this.saveLocal('musiqora_newly_liked', JSON.stringify([...this.newlyLikedIds]));
       if (this.unlikedSongIds) {
         this.unlikedSongIds.delete(track.id);
         this.storageSet('musiqora_unliked_song_ids', Array.from(this.unlikedSongIds));
@@ -7722,9 +7879,9 @@ class SpotifyApp {
         arr.forEach(t => this.downloadedTracksMap.set(t.id, t));
         this.updateOfflineStorageInfo();
       } else {
-        const local = JSON.parse(localStorage.getItem('spotify_offline_catalog') || '[]');
+        // Older versions of the website listed songs here without saving any audio
+        localStorage.removeItem('spotify_offline_catalog');
         this.downloadedTracksMap.clear();
-        local.forEach(t => this.downloadedTracksMap.set(t.id, t));
       }
       this.updateLibraryPinnedCounts();
     } catch (e) {
@@ -7756,6 +7913,13 @@ class SpotifyApp {
     return null;
   }
 
+  /** Only the Android app can store songs; a website cannot, so say so instead of pretending. */
+  canDownload() {
+    if (window.AndroidBridge && window.AndroidBridge.downloadTrack) return true;
+    this.showToast('📱 Downloads work in the Musiqora Android app');
+    return false;
+  }
+
   async triggerDownload(track, buttonEl = null) {
     if (!track) return;
 
@@ -7763,6 +7927,7 @@ class SpotifyApp {
       this.showToast('Already downloaded offline!');
       return;
     }
+    if (!this.canDownload()) return;
 
     if (buttonEl) {
       buttonEl.classList.add('downloading');
@@ -7783,17 +7948,6 @@ class SpotifyApp {
 
     if (window.AndroidBridge && window.AndroidBridge.downloadTrack) {
       window.AndroidBridge.downloadTrack(JSON.stringify(track));
-    } else {
-      // Browser fallback simulation
-      setTimeout(() => {
-        this.downloadedTracksMap.set(track.id, {
-          ...track,
-          is_offline: true,
-          offline_stream_url: track.stream_url
-        });
-        localStorage.setItem('spotify_offline_catalog', JSON.stringify([...this.downloadedTracksMap.values()]));
-        this.onTrackDownloadSuccess(track.id);
-      }, 1500);
     }
   }
 
@@ -7803,6 +7957,7 @@ class SpotifyApp {
       this.showToast('No tracks in playlist to download');
       return;
     }
+    if (!this.canDownload()) return;
 
     const base = this.getServerBaseUrl();
     const songs = shown.map(s => {
@@ -7830,29 +7985,10 @@ class SpotifyApp {
 
     if (window.AndroidBridge && window.AndroidBridge.downloadPlaylist) {
       window.AndroidBridge.downloadPlaylist(JSON.stringify(songs));
-    } else {
-      // Browser fallback simulation with real progress animation
-      let cur = 0;
-      const interval = setInterval(() => {
-        if (cur >= total) {
-          clearInterval(interval);
-          this.onPlaylistDownloadComplete(total);
-          return;
-        }
-        const song = songs[cur];
-        this.downloadedTracksMap.set(song.id, {
-          ...song,
-          is_offline: true,
-          offline_stream_url: song.stream_url
-        });
-        localStorage.setItem('spotify_offline_catalog', JSON.stringify([...this.downloadedTracksMap.values()]));
-        cur++;
-        this.onPlaylistDownloadProgress(cur, total, song.id, song.title);
-      }, 350);
     }
   }
 
-  onPlaylistDownloadProgress(cur, total, trackId, trackTitle) {
+  onPlaylistDownloadProgress(cur, total, trackId, trackTitle, saved = true) {
     const pct = Math.round((cur / total) * 100);
     if (this.playlistDownloadProgressBar) {
       this.playlistDownloadProgressBar.style.display = 'block';
@@ -7860,6 +7996,8 @@ class SpotifyApp {
       this.dlProgressPercent.innerText = `${pct}%`;
       this.dlProgressFill.style.width = `${pct}%`;
     }
+
+    if (!saved) return;
 
     // Mark matching track row download buttons in DOM
     document.querySelectorAll(`.track-download-btn[data-id="${CSS.escape(trackId)}"]`).forEach(btn => {
@@ -7874,9 +8012,9 @@ class SpotifyApp {
     }
   }
 
-  onPlaylistDownloadComplete(total) {
+  onPlaylistDownloadComplete(total, failed = 0) {
     if (this.playlistDownloadProgressBar) {
-      this.dlProgressText.innerText = `Downloaded all ${total} songs! ✓`;
+      this.dlProgressText.innerText = failed ? `Downloaded ${total - failed} of ${total} songs` : `Downloaded all ${total} songs! ✓`;
       this.dlProgressPercent.innerText = '100%';
       this.dlProgressFill.style.width = '100%';
       setTimeout(() => {
@@ -7887,7 +8025,9 @@ class SpotifyApp {
     }
     this.loadOfflineCatalog();
     this.updateOfflineStorageInfo();
-    this.showToast(`All ${total} tracks saved for offline listening! ✓`);
+    this.showToast(failed
+      ? `⚠️ ${failed} of ${total} songs could not be saved. Tap download to try again.`
+      : `All ${total} tracks saved for offline listening! ✓`);
   }
 
   onTrackDownloadSuccess(trackId) {
@@ -8395,6 +8535,41 @@ class SpotifyApp {
     }
   }
 
+  /** Imported songs are kept in the browser's file store; the links to them last only until the page closes. */
+  async importedFiles(action, id, file) {
+    try {
+      const db = await (this._importDb ||= new Promise((resolve, reject) => {
+        const open = indexedDB.open('musiqora_files', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('songs');
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      }));
+      return await new Promise((resolve, reject) => {
+        const store = db.transaction('songs', action === 'get' ? 'readonly' : 'readwrite').objectStore('songs');
+        const req = action === 'put' ? store.put(file, id) : store.get(id);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    } catch (e) {
+      console.warn('Imported song store failed', e);
+      return null;
+    }
+  }
+
+  async restoreImportedFiles() {
+    const imported = (this.localTracks || []).filter(t => t && String(t.id).startsWith('local_imp_'));
+    if (!imported.length) return;
+    const gone = new Set();
+    for (const track of imported) {
+      const file = await this.importedFiles('get', track.id);
+      if (file) track.stream_url = URL.createObjectURL(file);
+      else gone.add(track.id);
+    }
+    if (gone.size) this.localTracks = this.localTracks.filter(t => !gone.has(t.id));
+    this.saveLocal('musiqora_local_tracks', JSON.stringify(this.localTracks));
+    this.updateLibraryPinnedCounts();
+  }
+
   handleLocalFilesImport(files) {
     if (!files || files.length === 0) return;
     const newTracks = [];
@@ -8417,11 +8592,12 @@ class SpotifyApp {
         size_bytes: file.size,
         has_320kbps: true
       });
+      this.importedFiles('put', newTracks[newTracks.length - 1].id, file);
     }
 
     if (newTracks.length > 0) {
       this.localTracks = [...newTracks, ...this.localTracks];
-      localStorage.setItem('musiqora_local_tracks', JSON.stringify(this.localTracks));
+      this.saveLocal('musiqora_local_tracks', JSON.stringify(this.localTracks));
       this.showToast(`Imported ${newTracks.length} local songs! ✓`);
       if (this.localScannerStatus) {
         this.localScannerStatus.innerText = `Found ${this.localTracks.length} device audio files`;
@@ -10463,10 +10639,24 @@ class SpotifyApp {
     }
   }
 
+  applySpeed(speed) {
+    // Loading a new song puts the speed back to the default one, so set both
+    [this.audio, this.secondaryAudio].forEach(a => {
+      if (a) a.defaultPlaybackRate = a.playbackRate = speed;
+    });
+  }
+
+  /** Rooms play at normal speed, or people would drift apart. */
+  resetSpeed() {
+    this.currentSpeedIndex = Math.max(0, this.speeds.indexOf(1));
+    this.applySpeed(1);
+    if (this.speedBadge) this.speedBadge.innerText = '1x';
+  }
+
   cycleSpeed() {
     this.currentSpeedIndex = (this.currentSpeedIndex + 1) % this.speeds.length;
     const speed = this.speeds[this.currentSpeedIndex];
-    this.audio.playbackRate = speed;
+    this.applySpeed(speed);
     if (this.speedBadge) this.speedBadge.innerText = speed + 'x';
     this.showToast(`Speed: ${speed}x`);
   }
@@ -11171,13 +11361,14 @@ class SpotifyApp {
 
   addToRecentlyPlayed(track) {
     if (!track || !track.id) return;
+    this._playedOrder = [...(this._playedOrder || []).slice(-99), track.id];
     this.recentlyPlayed = this.recentlyPlayed.filter(t => t.id !== track.id);
     this.recentlyPlayed.unshift({
       ...track,
       played_at: Date.now()
     });
     if (this.recentlyPlayed.length > 30) this.recentlyPlayed.pop();
-    localStorage.setItem('musiqora_recently_played', JSON.stringify(this.recentlyPlayed));
+    this.saveLocal('musiqora_recently_played', JSON.stringify(this.recentlyPlayed));
     this.renderRecentlyPlayedHome();
     this.loadHomeRecommendations();
   }
@@ -11405,6 +11596,8 @@ class SpotifyApp {
   startAudioPreview(track) {
     if (!track) return;
     this.closeModal(this.modalSongOptions);
+    // A second preview must still remember that the main song was playing before the first
+    const mainWasPlaying = this.activePreviewTrack ? this.wasMainPlayingBeforePreview : this.isPlaying;
     this.stopAudioPreview(false);
 
     if (!this.previewAudio) {
@@ -11431,7 +11624,7 @@ class SpotifyApp {
     this.activePreviewTrack = track;
 
     // Temporarily pause main audio if playing
-    this.wasMainPlayingBeforePreview = this.isPlaying;
+    this.wasMainPlayingBeforePreview = mainWasPlaying;
     if (this.audio && !this.audio.paused) {
       this.audio.pause();
     }
@@ -11691,6 +11884,7 @@ class SpotifyApp {
   }
 
   openCreatePlaylistModal(initialTab = 'name') {
+    this.pendingPlaylistTrack = null;
     if (this.importPlaylistStatus) this.importPlaylistStatus.style.display = 'none';
     if (this.importProgressWrap) this.importProgressWrap.style.display = 'none';
     if (this.importProgressFill) this.importProgressFill.style.width = '0%';
@@ -11741,8 +11935,9 @@ class SpotifyApp {
     this.handleCloudSync(false);
     this.showToast(`Created "${pl.name}"`);
 
-    if (this.activeSongOptionTrack) {
-      this.addToCustomPlaylist(pl.id, this.activeSongOptionTrack);
+    if (this.pendingPlaylistTrack) {
+      this.addToCustomPlaylist(pl.id, this.pendingPlaylistTrack);
+      this.pendingPlaylistTrack = null;
     }
 
     if (typeof this.renderUnifiedLibrary === 'function') {
@@ -12520,7 +12715,11 @@ class SpotifyApp {
       });
 
       if (Array.isArray(data.likedSongs)) {
-        data.likedSongs.forEach(id => this.likedSongs.add(id));
+        data.likedSongs.forEach(id => {
+            if (!this.likedSongs.has(id)) this.newlyLikedIds.add(id);
+            this.likedSongs.add(id);
+          });
+          this.saveLocal('musiqora_newly_liked', JSON.stringify([...this.newlyLikedIds]));
         this.saveLikedSongs();
       }
 
@@ -12736,6 +12935,8 @@ class SpotifyApp {
         }
       }
     }
+
+    if (this.currentTrack !== track) return; // another song was picked while this was loading
 
     if (!candidateTracks || candidateTracks.length === 0) {
       candidateTracks = this.getOfflineRecommendationPool(20);

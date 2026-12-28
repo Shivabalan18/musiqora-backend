@@ -160,15 +160,15 @@
           `;
         } else {
           artistsListEl.innerHTML = Array.from(this.blacklistedArtists).map(artist => `
-            <div class="blocked-item-row" data-artist="${artist}">
+            <div class="blocked-item-row" data-artist="${escapeHtml(artist)}">
               <div class="blocked-item-left">
                 <div class="blocked-item-avatar">👤</div>
                 <div class="blocked-item-text">
-                  <div class="blocked-item-name">${artist}</div>
+                  <div class="blocked-item-name">${escapeHtml(artist)}</div>
                   <div class="blocked-item-sub">Excluded from mixes & radio</div>
                 </div>
               </div>
-              <button class="blocked-action-btn btn-unblock-artist" data-artist="${artist}">Unblock</button>
+              <button class="blocked-action-btn btn-unblock-artist" data-artist="${escapeHtml(artist)}">Unblock</button>
             </div>
           `).join('');
 
@@ -194,15 +194,15 @@
           songsListEl.innerHTML = Array.from(this.hiddenSongs).map(id => {
             const meta = this.hiddenSongsMeta[id] || { title: 'Hidden Track', artist: 'Unknown Artist' };
             return `
-              <div class="blocked-item-row" data-id="${id}">
+              <div class="blocked-item-row" data-id="${escapeHtml(id)}">
                 <div class="blocked-item-left">
                   <div class="blocked-item-avatar song">🎵</div>
                   <div class="blocked-item-text">
-                    <div class="blocked-item-name">${meta.title}</div>
-                    <div class="blocked-item-sub">${meta.artist}</div>
+                    <div class="blocked-item-name">${escapeHtml(meta.title)}</div>
+                    <div class="blocked-item-sub">${escapeHtml(meta.artist)}</div>
                   </div>
                 </div>
-                <button class="blocked-action-btn btn-unhide-song" data-id="${id}">Unhide</button>
+                <button class="blocked-action-btn btn-unhide-song" data-id="${escapeHtml(id)}">Unhide</button>
               </div>
             `;
           }).join('');

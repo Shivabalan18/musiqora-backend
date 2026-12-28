@@ -91,6 +91,7 @@ public class DynamicIslandService extends Service {
     private String currentTitle = "Musiqora";
     private String currentArtist = "Studio Lossless";
     private String currentCover = "";
+    private volatile String loadedCover = null;
     private Bitmap currentArtBitmap = null;
     private long currentPositionMs = 0;
     private long currentDurationMs = 0;
@@ -495,6 +496,8 @@ public class DynamicIslandService extends Service {
 
         updateIslandTimerViews();
         showIslandView();
+        // The notification and lock screen need the cover even without the floating island
+        loadArtImage(currentCover);
         updateMediaSessionState();
         Notification notification = buildMediaNotification("Playing in Dynamic Island");
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -517,6 +520,7 @@ public class DynamicIslandService extends Service {
 
         if (rootContainer == null) {
             createIslandViews();
+            loadedCover = null; // the new views have no cover yet
         }
 
         // Update Text
@@ -528,9 +532,6 @@ public class DynamicIslandService extends Service {
             expandedPlayBtn.setImageResource(
                     currentPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play);
         }
-
-        // Update Art
-        loadArtImage(currentCover);
 
         // Update Soundwave
         if (soundwaveView != null) {
@@ -951,6 +952,9 @@ public class DynamicIslandService extends Service {
     }
 
     private void loadArtImage(String urlStr) {
+        if (urlStr != null && urlStr.equals(loadedCover))
+            return; // already loading or shown
+        loadedCover = urlStr;
         if (urlStr == null || urlStr.isEmpty() || !urlStr.startsWith("http")) {
             Bitmap def = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
             if (def != null) {
@@ -973,6 +977,8 @@ public class DynamicIslandService extends Service {
                 conn.setReadTimeout(4000);
                 InputStream is = conn.getInputStream();
                 Bitmap raw = BitmapFactory.decodeStream(is);
+                if (!urlStr.equals(loadedCover))
+                    return; // the song changed while its cover was loading
                 if (raw != null) {
                     currentArtBitmap = scaleBitmapMax(raw, 512);
                     Bitmap rComp = getRoundedCornerBitmap(raw, 128, 24);
@@ -987,8 +993,12 @@ public class DynamicIslandService extends Service {
                             artImageViewExpanded.setImageBitmap(rExp);
                     });
                     updateMediaSessionState();
+                    updateNotification();
                 }
             } catch (Exception ignored) {
+                if (!urlStr.equals(loadedCover))
+                    return;
+                loadedCover = null; // try again next time
                 Bitmap def = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
                 if (def != null) {
                     currentArtBitmap = def;
@@ -1050,6 +1060,14 @@ public class DynamicIslandService extends Service {
             }
             isShowing = false;
         }
+    }
+
+    /** The app was swiped away: the player went with it, so its notification must not stay behind. */
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        stopForeground(true);
+        stopSelf();
+        super.onTaskRemoved(rootIntent);
     }
 
     @Override

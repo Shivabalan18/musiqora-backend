@@ -61,6 +61,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
@@ -649,9 +650,11 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         if (webView != null) {
             try {
-                webView.evaluateJavascript(
-                        "(function() { if (window.app && typeof window.app.onAppQuit === 'function') window.app.onAppQuit(); })()",
-                        null);
+                // Without this the old page keeps playing with no buttons that can reach it
+                webView.stopLoading();
+                if (webView.getParent() instanceof android.view.ViewGroup)
+                    ((android.view.ViewGroup) webView.getParent()).removeView(webView);
+                webView.destroy();
             } catch (Exception ignored) {
             }
         }
@@ -1375,6 +1378,20 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** One step, so two downloads finishing together cannot drop each other's song. */
+    private synchronized void addToOfflineCatalog(JSONObject track) throws JSONException {
+        String id = track.optString("id");
+        JSONArray updated = new JSONArray();
+        JSONArray catalog = loadOfflineCatalog();
+        for (int i = 0; i < catalog.length(); i++) {
+            JSONObject o = catalog.getJSONObject(i);
+            if (!id.equals(o.optString("id")))
+                updated.put(o);
+        }
+        updated.put(track);
+        saveOfflineCatalog(updated);
+    }
+
     private synchronized void saveOfflineCatalog(JSONArray arr) {
         File file = getOfflineCatalogFile();
         try (FileOutputStream fos = new FileOutputStream(file)) {
@@ -2030,7 +2047,7 @@ public class MainActivity extends AppCompatActivity {
 
                     // Download Cover
                     if (!coverUrl.isEmpty()) {
-                        downloadFile(coverUrl, coverFile);
+                        downloadCover(coverUrl, coverFile);
                     }
 
                     // Save to Catalog
@@ -2038,17 +2055,7 @@ public class MainActivity extends AppCompatActivity {
                     obj.put("offline_stream_url", "/api/offline/stream/" + id);
                     obj.put("offline_cover_url", "/api/offline/cover/" + id);
 
-                    JSONArray catalog = loadOfflineCatalog();
-                    // Remove duplicate if exists
-                    JSONArray newCatalog = new JSONArray();
-                    for (int i = 0; i < catalog.length(); i++) {
-                        JSONObject o = catalog.getJSONObject(i);
-                        if (!id.equals(o.optString("id"))) {
-                            newCatalog.put(o);
-                        }
-                    }
-                    newCatalog.put(obj);
-                    saveOfflineCatalog(newCatalog);
+                    addToOfflineCatalog(obj);
 
                     runOnUiThread(() -> {
                         webView.evaluateJavascript("window.app?.onTrackDownloadSuccess('" + id + "');", null);
@@ -2123,8 +2130,10 @@ public class MainActivity extends AppCompatActivity {
                     postToast("Downloading " + total + " songs in background...");
 
                     int completed = 0;
+                    int failed = 0;
                     for (int i = 0; i < total; i++) {
                         JSONObject track = arr.getJSONObject(i);
+                        boolean saved = false;
                         String id = track.optString("id");
                         String streamUrl = track.optString("stream_url");
                         String coverUrl = track.optString("cover_url");
@@ -2167,22 +2176,15 @@ public class MainActivity extends AppCompatActivity {
                                         downloadFile(streamUrl, audioFile);
                                     }
                                     if (!coverUrl.isEmpty() && !coverFile.exists()) {
-                                        downloadFile(coverUrl, coverFile);
+                                        downloadCover(coverUrl, coverFile);
                                     }
 
                                     track.put("is_offline", true);
                                     track.put("offline_stream_url", "/api/offline/stream/" + id);
                                     track.put("offline_cover_url", "/api/offline/cover/" + id);
 
-                                    JSONArray catalog = loadOfflineCatalog();
-                                    JSONArray newCatalog = new JSONArray();
-                                    for (int c = 0; c < catalog.length(); c++) {
-                                        JSONObject o = catalog.getJSONObject(c);
-                                        if (!id.equals(o.optString("id")))
-                                            newCatalog.put(o);
-                                    }
-                                    newCatalog.put(track);
-                                    saveOfflineCatalog(newCatalog);
+                                    addToOfflineCatalog(track);
+                                    saved = true;
                                 } catch (Exception ex) {
                                     Log.e(TAG, "Failed downloading track " + id, ex);
                                 }
@@ -2190,18 +2192,22 @@ public class MainActivity extends AppCompatActivity {
                         }
 
                         completed++;
+                        if (!saved)
+                            failed++;
+                        final boolean ok = saved;
                         final int cur = completed;
                         final String tId = id;
                         final String tTitle = track.optString("title", "");
                         runOnUiThread(() -> {
                             webView.evaluateJavascript("window.app?.onPlaylistDownloadProgress(" + cur + ", " + total
-                                    + ", '" + tId + "', " + JSONObject.quote(tTitle) + ");", null);
+                                    + ", " + JSONObject.quote(tId) + ", " + JSONObject.quote(tTitle) + ", " + ok + ");", null);
                         });
                     }
 
                     final int finalCompleted = completed;
+                    final int finalFailed = failed;
                     runOnUiThread(() -> {
-                        webView.evaluateJavascript("window.app?.onPlaylistDownloadComplete(" + finalCompleted + ");",
+                        webView.evaluateJavascript("window.app?.onPlaylistDownloadComplete(" + finalCompleted + ", " + finalFailed + ");",
                                 null);
                     });
                 } catch (Exception e) {
@@ -2453,6 +2459,15 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             } catch (Exception e) {
                 return false;
+            }
+        }
+
+        /** A missing cover must not lose the song itself. */
+        private void downloadCover(String coverUrl, File coverFile) {
+            try {
+                downloadFile(coverUrl, coverFile);
+            } catch (Exception e) {
+                Log.w(TAG, "Cover not saved", e);
             }
         }
 

@@ -119,3 +119,31 @@
 @media (prefers-reduced-transparency: reduce) {
   .bottom-nav-bar.bottom-nav-bar.bottom-nav-bar, #mini-player.mini-player-bar.mini-player-bar.mini-player-bar, #modal-lyrics > .popup-sheet-content.popup-sheet-content, .popup-sheet-overlay:not(#modal-lyrics) > .popup-sheet-content.popup-sheet-content, .modal-room-content.modal-room-content { background: var(--surface) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 }
+
+/* ---------- Tablets: Home and Library use the width, like Search and Rooms ---------- */
+@media (min-width: 600px) and (max-width: 899px) {
+  .home-lux-content { max-width: none !important; }
+}
+/* ---------- Phone turned sideways: one slim row at the bottom, player side by side ---------- */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 899px) {
+  :root { --dock-h: calc(62px + var(--safe-bottom, 0px)); }
+  .bottom-nav-bar.floating-dock, .bottom-nav-bar { height: 52px; padding: 4px; bottom: calc(var(--safe-bottom, 0px) + 6px); }
+  .bottom-nav-bar .nav-tab span, .bottom-nav-bar .nav-tab.active span { position: absolute; opacity: 0; animation: none; } /* still read aloud */
+  body:has(#mini-player.visible) .bottom-nav-bar { right: calc(50% + 4px); }
+  .mini-player-bar, #mini-player, .mini-player-bar:hover { left: calc(50% + 4px); right: 12px; bottom: calc(var(--safe-bottom, 0px) + 6px); width: auto; height: 52px; padding: 3px 6px 3px 4px; box-sizing: border-box; transform: none; }
+  .view-viewport { padding-bottom: calc(var(--dock-h) + 16px); }
+  .toast-container { bottom: calc(var(--dock-h) + 12px); }
+  .now-playing-sheet { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto 1fr; padding-inline: 12px; }
+  .np-top { grid-column: 1 / -1; }
+  .np-stage { padding: 4px 12px; }
+  .np-cover { width: min(100%, calc(100vh - 110px)); }
+  .np-panel { align-self: center; margin: 0; max-width: none; padding: 0 24px; }
+  .np-play { width: 60px; height: 60px; }
+}
+/* Very wide windows: the playlist's colour fades across the whole page instead of stopping in a line */
+@media (min-width: 1440px) {
+  #view-playlist.home-lux-view .playlist-hero { box-shadow: none; background: none !important; }
+  #view-playlist.home-lux-view { background: linear-gradient(rgba(var(--ambient), 0.5), transparent 420px) !important; }
+}
+/* Small windows: no room for the volume slider, and squeezed buttons would overlap */
+@media (min-width: 900px) and (max-width: 1099px) { .mini-player-bar .bar-volume { display: none; } }
