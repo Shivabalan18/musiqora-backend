@@ -2808,7 +2808,12 @@ class SpotifyApp {
       if ((localStorage.getItem('musiqora_ui_theme') || 'aurora') === 'aurora') localStorage.removeItem('musiqora_ui_theme');
       localStorage.setItem('musiqora_theme_v2', '1');
     }
-    const savedTheme = localStorage.getItem('musiqora_ui_theme') || 'musiqora';
+    // The old red was saved on every launch too. Move those people to Sunset once; it stays in the menu.
+    if (!localStorage.getItem('musiqora_theme_v3')) {
+      if (localStorage.getItem('musiqora_ui_theme') === 'musiqora') localStorage.removeItem('musiqora_ui_theme');
+      localStorage.setItem('musiqora_theme_v3', '1');
+    }
+    const savedTheme = localStorage.getItem('musiqora_ui_theme') || 'sunset';
     this.applyTheme(savedTheme, false);
   }
 
@@ -4468,8 +4473,32 @@ class SpotifyApp {
 
   applyTheme(themeKey, showToast = true) {
     const themes = {
+      sunset: {
+        name: 'Sunset',
+        primary: '#FF9F43', light: '#FF4F8B', dark: '#B8326A', amber: '#5B1F52', third: '#B04DFF',
+        rgb: [255, 120, 110],
+        gradient: 'linear-gradient(135deg, #FF9F43 0%, #FF4F8B 55%, #B04DFF 100%)',
+        rim: '0 0 25px rgba(255, 120, 110, 0.4), 0 0 45px rgba(176, 77, 255, 0.25)',
+        page: '#1a0a1f', surface: '#331537',
+      },
+      ocean: {
+        name: 'Ocean',
+        primary: '#3DF0C5', light: '#22A7FF', dark: '#0E7FA8', amber: '#0B3A66', third: '#FFD166',
+        rgb: [61, 220, 220],
+        gradient: 'linear-gradient(135deg, #3DF0C5 0%, #22A7FF 100%)',
+        rim: '0 0 25px rgba(61, 220, 220, 0.4), 0 0 45px rgba(34, 167, 255, 0.25)',
+        page: '#061426', surface: '#0e2a47', glow: '#18BEC8', glow2: '#285AF0',
+      },
+      festival: {
+        name: 'Festival',
+        primary: '#FFD23F', light: '#FF7A3D', dark: '#B8621B', amber: '#3A2A7A', third: '#19D3A2',
+        rgb: [255, 190, 60],
+        gradient: 'linear-gradient(135deg, #FFD23F 0%, #FF7A3D 100%)',
+        rim: '0 0 25px rgba(255, 190, 60, 0.4), 0 0 45px rgba(255, 80, 150, 0.25)',
+        page: '#140f2e', surface: '#2a2059', glow: '#FF5096', glow2: '#5050FF',
+      },
       musiqora: {
-        name: 'Musiqora Red',
+        name: 'Classic Coral',
         primary: '#FF5A62',
         light: '#FF3D7F',
         dark: '#C7303E',
@@ -4560,7 +4589,7 @@ class SpotifyApp {
       }
     };
 
-    if (!themes[themeKey]) themeKey = 'musiqora';
+    if (!themes[themeKey]) themeKey = 'sunset';
     const t = themes[themeKey];
     this.currentThemeKey = themeKey;
     localStorage.setItem('musiqora_ui_theme', themeKey);
@@ -4598,6 +4627,27 @@ class SpotifyApp {
       root.style.setProperty('--accent-deep', t.dark);
       root.style.setProperty('--tint-rgb', hexToRgb(t.dark));
     }
+
+    // Page, card and glow colours all come from the theme, so the whole app changes together
+    const channels = hex => hexToRgb(hex).split(',').map(Number);
+    const blend = (base, hex, share) => {
+      const a = channels(base), b = channels(hex);
+      return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * share)).join(', ')})`;
+    };
+    const edge = blend('#FFFFFF', t.primary, 0.35).slice(4, -1);
+    const look = {
+      '--a1': t.primary,
+      '--a2': t.light,
+      '--a3': t.third || t.dark,
+      '--page': t.page || blend('#0a0a0e', t.dark, 0.12),
+      '--surface': t.surface || blend('#17171c', t.dark, 0.18),
+      '--surface-2': `rgba(${edge}, 0.13)`,
+      '--line': `rgba(${edge}, 0.2)`,
+      '--glow1': `rgba(${hexToRgb(t.glow || t.light)}, 0.42)`,
+      '--glow2': `rgba(${hexToRgb(t.glow2 || t.third || t.dark)}, 0.45)`,
+    };
+    for (const name in look) root.style.setProperty(name, look[name]);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', look['--page']);
 
     this.setAmbientTheme(t.rgb[0], t.rgb[1], t.rgb[2]);
 

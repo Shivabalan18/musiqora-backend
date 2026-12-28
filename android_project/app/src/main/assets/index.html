@@ -7,7 +7,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Musiqora - Premium Music</title>
   <meta name="description" content="Musiqora - Ad-free Indian & Global Music Streaming & 320 kbps Offline Downloads">
-  <meta name="theme-color" content="#0b0b0d">
+  <meta name="theme-color" content="#1a0a1f">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Musiqora">
@@ -15,10 +15,10 @@
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="preload" href="figtree.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=5.3.0">
-  <link rel="stylesheet" href="rooms.css?v=5.3.0">
-  <link rel="stylesheet" href="motion.css?v=5.3.0">
-  <link rel="stylesheet" href="ui.css?v=5.3.0">
+  <link rel="stylesheet" href="styles.css?v=5.4.0">
+  <link rel="stylesheet" href="rooms.css?v=5.4.0">
+  <link rel="stylesheet" href="motion.css?v=5.4.0">
+  <link rel="stylesheet" href="ui.css?v=5.4.0">
   <script>
     (function () {
       try {
@@ -2311,16 +2311,51 @@
 
         <div class="theme-options-grid" id="theme-options-grid"
           style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px;">
-          <!-- Aurora: Green, Blue & White Option -->
-          <div class="theme-option-card active" data-theme-key="musiqora"
+          <div class="theme-option-card active" data-theme-key="sunset"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1.5px solid rgba(255, 255, 255, 0.1); cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #FF9F43, #FF4F8B, #B04DFF);"></div>
+              <div>
+                <div style="font-size: 14px; font-weight: 700; color: #fff;">Sunset</div>
+                <div style="font-size: 11px; color: var(--text-2);">The default look: orange, pink &amp; purple</div>
+              </div>
+            </div>
+            <span class="theme-check" style="color: #FF9F43; font-weight: 900; font-size: 16px;">✓</span>
+          </div>
+
+          <div class="theme-option-card" data-theme-key="ocean"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1.5px solid rgba(255, 255, 255, 0.1); cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #3DF0C5, #22A7FF);"></div>
+              <div>
+                <div style="font-size: 14px; font-weight: 700; color: #fff;">Ocean</div>
+                <div style="font-size: 11px; color: var(--text-2);">Aqua &amp; deep blue</div>
+              </div>
+            </div>
+            <span class="theme-check" style="display: none; color: #3DF0C5; font-weight: 900; font-size: 16px;">✓</span>
+          </div>
+
+          <div class="theme-option-card" data-theme-key="festival"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1.5px solid rgba(255, 255, 255, 0.1); cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #FFD23F, #FF7A3D, #19D3A2);"></div>
+              <div>
+                <div style="font-size: 14px; font-weight: 700; color: #fff;">Festival</div>
+                <div style="font-size: 11px; color: var(--text-2);">Gold, violet &amp; green</div>
+              </div>
+            </div>
+            <span class="theme-check" style="display: none; color: #FFD23F; font-weight: 900; font-size: 16px;">✓</span>
+          </div>
+
+          <div class="theme-option-card" data-theme-key="musiqora"
             style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; background: rgba(255, 90, 98, 0.12); border: 1.5px solid #FF5A62; cursor: pointer;">
             <div style="display: flex; align-items: center; gap: 12px;">
               <div
                 style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #FF5A62 0%, #FF3D7F 55%, #FFB3B8 100%); box-shadow: 0 0 14px rgba(255,90,98,0.75);">
               </div>
               <div>
-                <div style="font-size: 14px; font-weight: 700; color: #fff; letter-spacing: 0.3px;">Musiqora Red</div>
-                <div style="font-size: 11px; color: #FF5A62;">The default look: coral red & rose</div>
+                <div style="font-size: 14px; font-weight: 700; color: #fff; letter-spacing: 0.3px;">Classic Coral</div>
+                <div style="font-size: 11px; color: #FF5A62;">The earlier look: coral red & rose</div>
               </div>
             </div>
             <span class="theme-check" style="color: #FF5A62; font-weight: 900; font-size: 16px;">✓</span>
@@ -3296,12 +3331,12 @@
   <script src="errorReporter.js?v=3.3.0"></script>
   <script src="recommendationEngine.js"></script>
   <script src="wrapped.js?v=3.3.0"></script>
-  <script src="home.js?v=5.3.0"></script>
+  <script src="home.js?v=5.4.0"></script>
   <script src="blockedContentManager.js"></script>
   <script src="qrcode.min.js"></script>
-  <script src="rooms.js?v=5.3.0"></script>
-  <script src="motion.js?v=5.3.0"></script>
-  <script src="app.js?v=5.3.0"></script>
+  <script src="rooms.js?v=5.4.0"></script>
+  <script src="motion.js?v=5.4.0"></script>
+  <script src="app.js?v=5.4.0"></script>
 </body>
 
 </html>

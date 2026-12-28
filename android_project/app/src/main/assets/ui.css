@@ -1,11 +1,18 @@
 /* Musiqora look: calm dark surfaces, artwork brings the colour, and the accent marks the one
    thing to press. Loaded last, so it settles the older layers in styles.css and rooms.css. */
 :root {
-  --page: #0b0b0d;
-  --surface: #18181b;
-  --surface-2: rgba(255, 255, 255, 0.07);
-  --line: rgba(255, 255, 255, 0.08);
-  --text-2: rgba(255, 255, 255, 0.66);
+  /* Sunset, until applyTheme() in app.js sets the chosen theme's colours */
+  --a1: #ff9f43;
+  --a2: #ff4f8b;
+  --a3: #b04dff;
+  --page: #1a0a1f;
+  --surface: #331537;
+  --surface-2: rgba(255, 222, 189, 0.13);
+  --line: rgba(255, 222, 189, 0.2);
+  --glow1: rgba(255, 79, 139, 0.42);
+  --glow2: rgba(176, 77, 255, 0.45);
+  --grad: linear-gradient(120deg, var(--a1), var(--a2));
+  --text-2: rgba(255, 255, 255, 0.74);
   --on-accent: #180508; /* readable on every theme's accent, from red to gold */
   --ambient: var(--ambient-r, 120), var(--ambient-g, 40), var(--ambient-b, 50);
   --dock-h: calc(58px + var(--safe-bottom, 0px));
@@ -706,3 +713,106 @@ html, body { background-color: var(--page); }
 #room-welcome-song-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #room-welcome-name-field { display: block; margin-top: 16px; }
 #modal-room-welcome #input-room-welcome-name { width: 100%; box-sizing: border-box; margin-top: 6px; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); font-size: 16px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+
+/* ==================== Colour ==================== */
+/* Colour falls from the top of every page */
+.view-viewport { background: radial-gradient(90% 420px at 100% 0, var(--glow1), transparent 72%), radial-gradient(100% 480px at 0 0, var(--glow2), transparent 74%), var(--page) !important; }
+
+/* Headings carry a small gradient bar */
+.home-lux-title, .search-section-title, .rooms-section-label:not(.rooms-live-label) { display: flex !important; align-items: center; gap: 10px; }
+.home-lux-title::before, .search-section-title::before, .rooms-section-label:not(.rooms-live-label)::before { content: ''; flex: none; width: 5px; height: 20px; border-radius: 5px; background: linear-gradient(var(--a1), var(--a2)); }
+
+/* Main buttons and active chips */
+:is(.fast-join-btn, .btn-create-submit, .btn-room-pill.accent-btn, .btn-room-play, .modal-btn-confirm, .hero-play-btn, .top-result-play-btn, .lib-starter-btn.primary, #_#_#_#_),
+:is(.cat-pill, .chip, .lang-chip, #_#_#_).active,
+.now-playing-sheet .np-play.np-play, .trending-play-bubble-btn.trending-play-bubble-btn, .trending-play-bubble-btn.trending-play-bubble-btn:hover { background: var(--grad) !important; color: var(--on-accent) !important; box-shadow: 0 8px 22px rgba(var(--accent-rgb), .35) !important; }
+.cat-pill, .chip, .lang-chip, .trending-chip { min-height: 38px; border: 1px solid var(--line) !important; }
+.home-avatar-circle, .home-avatar-circle .home-avatar-initial { background: var(--grad) !important; color: var(--on-accent) !important; }
+
+/* Cards: tinted, with a light edge */
+#recent-scroll-row .recent-card, .home-shelf-row#recent-scroll-row .recent-card { border: 1px solid var(--line) !important; background: linear-gradient(110deg, var(--surface-2), rgba(255,255,255,.04)) !important; border-radius: 14px; }
+.trending-featured-card { border: 1px solid var(--line) !important; border-radius: 22px; box-shadow: 0 18px 44px rgba(0,0,0,.35) !important; }
+.trending-card-backdrop { filter: blur(30px) brightness(.7) saturate(1.7); }
+.trending-featured-card .trending-card-thumb { border-radius: 14px; }
+.top-playlists-list { gap: 8px; }
+.top-playlist-item { padding: 9px 12px 9px 9px; border: 1px solid var(--line) !important; border-radius: 18px; background: linear-gradient(100deg, var(--surface-2), rgba(255,255,255,.03)) !important; }
+.top-pl-play-btn { background: var(--surface-2); color: var(--a1) !important; }
+.top-pl-play-btn svg { fill: var(--a1); }
+.daily-mix-art-wrap { border-radius: 20px; }
+.daily-mix-art-wrap::after { background: linear-gradient(transparent 25%, var(--mix)); }
+.daily-mix-card { --mix: color-mix(in srgb, var(--a2) 85%, #000); }
+.daily-mix-card:nth-child(3n + 2) { --mix: color-mix(in srgb, var(--a3) 75%, #000); }
+.daily-mix-card:nth-child(3n) { --mix: color-mix(in srgb, var(--a1) 75%, #000); }
+.home-shelf-row :is(.recent-card, .shelf-card) img { border-radius: 20px; }
+.genre-tile, .genre-tile:hover { border-radius: 20px !important; }
+.search-input-box { border: 1px solid var(--line) !important; border-radius: 999px !important; }
+.lib-playlist-row, .public-room-row { padding: 9px 12px 9px 9px !important; margin-bottom: 8px; border: 1px solid var(--line) !important; border-radius: 18px !important; background: linear-gradient(100deg, var(--surface-2), rgba(255,255,255,.03)) !important; }
+.public-room-join-pill { background: var(--surface-2) !important; color: var(--a1) !important; }
+
+/* Rooms: the invitation card is the brightest thing on the page */
+.room-hero-card { border-radius: 26px !important; background: radial-gradient(circle at 100% 0, color-mix(in srgb, var(--a3) 70%, transparent), transparent 60%), var(--grad) !important; }
+.room-hero-card :is(.room-action-card-title, .room-hero-sub, .btn-room-own) { color: var(--on-accent) !important; }
+.room-hero-card .room-action-card-title { font-size: 26px; font-weight: 800; }
+.room-hero-card .btn-whatsapp { background: #0c1d14; color: #4bea8b; }
+.room-hero-eq i { background: var(--on-accent) !important; }
+
+/* Phones: the tab bar floats, and the current tab lights up */
+@media (max-width: 899px) {
+  :root { --dock-h: calc(78px + var(--safe-bottom, 0px)); }
+  .bottom-nav-bar.floating-dock, .bottom-nav-bar { left: 12px; right: 12px; bottom: calc(var(--safe-bottom, 0px) + 10px); width: auto; height: 64px; padding: 6px; border: 1px solid var(--line) !important; border-radius: 24px; background: var(--surface) !important; box-shadow: 0 0 0 14px var(--page) !important; /* hides the list scrolling past its edges */ }
+  .bottom-nav-bar::before { left: -13px; right: -13px; bottom: 100%; height: 84px; }
+  .bottom-nav-bar::after { content: ''; position: absolute; z-index: -1; left: -13px; right: -13px; top: 100%; height: 40px; background: var(--page); }
+  .bottom-nav-bar .nav-tab, .bottom-nav-bar .nav-tab.active { border-radius: 18px; gap: 2px; }
+  .bottom-nav-bar.has-pill.has-pill .nav-tab.active { background: var(--grad) !important; color: var(--on-accent) !important; }
+  .mini-player-bar, #mini-player, .mini-player-bar:hover { width: calc(100% - 24px); border-radius: 20px; border: 1px solid var(--line) !important; background: color-mix(in srgb, var(--cover) 26%, var(--surface)) !important; box-shadow: 0 10px 30px rgba(0,0,0,.4) !important; }
+}
+.mini-thumb { border-radius: 12px; }
+#mini-progress-line { background: var(--grad) !important; }
+
+/* Player */
+.now-playing-sheet { background: radial-gradient(110% 60% at 100% 0, var(--glow1), transparent 70%), radial-gradient(110% 60% at 0 20%, color-mix(in srgb, var(--cover) 75%, transparent), transparent 75%), radial-gradient(120% 50% at 50% 100%, var(--glow2), transparent 75%), var(--page) !important; }
+.np-cover { border-radius: 26px; }
+.np-play { width: 74px; height: 74px; }
+.np-seek i { background: var(--grad); }
+.np-seek::before, .np-seek i { height: 6px; top: 13px; border-radius: 6px; }
+.np-seek::after { width: 16px; height: 16px; top: 8px; }
+.np-lyrics { border-radius: 22px !important; border: 1px solid var(--line); background: color-mix(in srgb, var(--cover) 35%, var(--surface)) !important; }
+
+/* Computer: sidebar and player bar in the theme's own colours */
+@media (min-width: 900px) {
+  .bottom-nav-bar.floating-dock, .bottom-nav-bar { background: var(--surface) !important; border-right: 1px solid var(--line) !important; }
+  .bottom-nav-bar .nav-tab, .bottom-nav-bar .nav-tab.active { border-radius: 14px; }
+  .bottom-nav-bar .nav-tab.nav-tab.active { background: var(--grad) !important; color: var(--on-accent) !important; }
+  #mini-player.mini-player-bar.visible, #mini-player.mini-player-bar.visible:hover { background: color-mix(in srgb, var(--cover) 22%, var(--surface)) !important; border-top: 1px solid var(--line) !important; }
+  .mini-player-bar #btn-mini-play-pause { background: var(--grad) !important; color: var(--on-accent) !important; }
+  .view-viewport { background: radial-gradient(60% 460px at 100% 0, var(--glow1), transparent 72%), radial-gradient(60% 520px at var(--rail) 0, var(--glow2), transparent 74%), var(--page) !important; }
+}
+
+/* Pop-ups and rooms */
+.popup-sheet-overlay:not(#modal-lyrics) > .popup-sheet-content, .modal-room-content { background: radial-gradient(90% 260px at 100% 0, color-mix(in srgb, var(--glow2) 60%, transparent), transparent 75%), var(--surface) !important; }
+.room-sidebar-card { background: var(--surface-2); }
+.active-room-view .room-ambient-glow { background: radial-gradient(100% 50% at 100% 0, var(--glow1), transparent 72%), linear-gradient(rgba(var(--ambient), 0.28), rgba(var(--ambient), 0.1) 45%, transparent 75%); }
+.btn-chat-send { background: var(--grad); }
+
+/* ---------- Finishing touches ---------- */
+.status-bar-scrim { background: linear-gradient(var(--page), transparent) !important; }
+:is(.cat-pill, .chip, .lang-chip, #_#_#_#_#_).active { box-shadow: none !important; } /* the rows would cut the glow off */
+.shelf-title { display: flex; align-items: center; gap: 10px; }
+.shelf-title::before { content: ''; flex: none; width: 5px; height: 20px; border-radius: 5px; background: linear-gradient(var(--a1), var(--a2)); }
+:is(#btn-modal-do-login, #btn-modal-do-reg, #btn-reset-password, #btn-email-code-ok, #btn-profile-save-name, #btn-profile-save-pwd,
+#btn-jam-join-submit, #btn-jam-guest-add-song, #btn-native-share, #btn-received-play-now, .taste-action-btn, .taste-add-custom-artist-btn,
+.import-report-btn-play, .lyrics-card-btn-share, .car-mode-btn-play, .picker-new-icon, .preview-action-btn.primary, #btn-dup-confirm,
+.lyrics-mini-btn.play-btn, .taste-progress-fill, #profile-modal-avatar, #_#_#_) { background: var(--grad) !important; color: var(--on-accent) !important; }
+#btn-dup-cancel, #btn-dup-confirm { min-height: 46px; border: 0; border-radius: 23px; font: 700 15px/1 'Figtree', sans-serif; cursor: pointer; }
+#btn-dup-cancel { background: var(--surface-2); color: #fff; }
+.storage-manager-card { background: var(--surface-2) !important; border-color: var(--line) !important; box-shadow: none !important; }
+#modal-network-info { --glass-surface: var(--surface-2); }
+#view-library .library-content-container .lib-playlist-row { margin-bottom: 4px; }
+/* Covers that are still loading: the theme's own tint, never a black box */
+.top-pl-avatar-wrap, .np-cover, .mini-thumb, .song-row .song-thumb, .lib-playlist-row .lib-pl-thumb { background-color: var(--surface-2); }
+.search-skeleton-row { background: none !important; border-color: transparent !important; }
+.search-skeleton-thumb, .search-skeleton-line-title, .search-skeleton-line-sub { background-color: var(--surface-2); }
+/* First screen and lyrics */
+.discover-screen, .discover-screen.auth-gateway-screen { background: radial-gradient(90% 60% at 100% 0, var(--glow1), transparent 72%), radial-gradient(100% 60% at 0 100%, var(--glow2), transparent 74%), var(--page); }
+#modal-lyrics > .popup-sheet-content { background: radial-gradient(100% 50% at 100% 0, var(--glow1), transparent 72%), radial-gradient(110% 50% at 0 100%, var(--glow2), transparent 75%), color-mix(in srgb, var(--cover) 22%, var(--page)) !important; }
+.mosaic-cover-grid, .quick-mosaic-grid { background: var(--surface-2); }

@@ -4,8 +4,8 @@
   "description": "Musiqora - Stream and Download Indian and Global Music in 320 kbps",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#060709",
-  "theme_color": "#060709",
+  "background_color": "#1a0a1f",
+  "theme_color": "#1a0a1f",
   "orientation": "portrait",
   "icons": [
     {

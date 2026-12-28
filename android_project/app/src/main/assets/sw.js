@@ -1,4 +1,4 @@
-const CACHE_NAME = 'musiqora-v94-release';
+const CACHE_NAME = 'musiqora-v95-release';
 const SLOW_MS = 2500;
 const CORE_ASSETS = [
   '/',
