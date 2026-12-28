@@ -1,16 +1,20 @@
 /* Musiqora look: calm dark surfaces, artwork brings the colour, and the accent marks the one
    thing to press. Loaded last, so it settles the older layers in styles.css and rooms.css. */
 :root {
-  /* Sunset, until applyTheme() in app.js sets the chosen theme's colours */
-  --a1: #ff9f43;
-  --a2: #ff4f8b;
-  --a3: #b04dff;
-  --page: #1a0a1f;
-  --surface: #331537;
-  --surface-2: rgba(255, 222, 189, 0.13);
-  --line: rgba(255, 222, 189, 0.2);
-  --glow1: rgba(255, 79, 139, 0.42);
-  --glow2: rgba(176, 77, 255, 0.45);
+  /* Midnight Blue, until applyTheme() in app.js sets the chosen theme's colours */
+  --accent-green: #7db7ff;
+  --accent-rgb: 110, 165, 255;
+  --gold-primary: #7db7ff;
+  --gold-light: #3d7bff;
+  --a1: #7db7ff;
+  --a2: #3d7bff;
+  --a3: #4c6fd8;
+  --page: #070c18;
+  --surface: #14203a;
+  --surface-2: rgba(210, 230, 255, 0.13);
+  --line: rgba(210, 230, 255, 0.2);
+  --glow1: rgba(31, 79, 176, 0.42);
+  --glow2: rgba(27, 58, 128, 0.45);
   --grad: linear-gradient(120deg, var(--a1), var(--a2));
   --text-2: rgba(255, 255, 255, 0.74);
   --on-accent: #180508; /* readable on every theme's accent, from red to gold */
@@ -816,3 +820,8 @@ html, body { background-color: var(--page); }
 .discover-screen, .discover-screen.auth-gateway-screen { background: radial-gradient(90% 60% at 100% 0, var(--glow1), transparent 72%), radial-gradient(100% 60% at 0 100%, var(--glow2), transparent 74%), var(--page); }
 #modal-lyrics > .popup-sheet-content { background: radial-gradient(100% 50% at 100% 0, var(--glow1), transparent 72%), radial-gradient(110% 50% at 0 100%, var(--glow2), transparent 75%), color-mix(in srgb, var(--cover) 22%, var(--page)) !important; }
 .mosaic-cover-grid, .quick-mosaic-grid { background: var(--surface-2); }
+/* These were fixed reds: follow the theme too */
+.liked-songs-thumb.liked-songs-thumb, #view-library.home-lux-view .lib-pl-thumb.liked-songs-thumb, .discover-capsule-action-btn { background: var(--grad) !important; color: var(--on-accent) !important; }
+.liked-songs-thumb svg { fill: var(--on-accent); }
+.discover-capsule-action-btn svg { color: inherit; }
+.discover-capsule-bar { background: linear-gradient(165deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05)); border-color: rgba(255, 255, 255, 0.2); }

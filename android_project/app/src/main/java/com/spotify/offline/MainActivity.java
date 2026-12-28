@@ -418,7 +418,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#1a0a1f"));
+        webView.setBackgroundColor(Color.parseColor("#070c18"));
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         setContentView(webView);
 

@@ -2808,12 +2808,14 @@ class SpotifyApp {
       if ((localStorage.getItem('musiqora_ui_theme') || 'aurora') === 'aurora') localStorage.removeItem('musiqora_ui_theme');
       localStorage.setItem('musiqora_theme_v2', '1');
     }
-    // The old red was saved on every launch too. Move those people to Sunset once; it stays in the menu.
-    if (!localStorage.getItem('musiqora_theme_v3')) {
-      if (localStorage.getItem('musiqora_ui_theme') === 'musiqora') localStorage.removeItem('musiqora_ui_theme');
-      localStorage.setItem('musiqora_theme_v3', '1');
+    // The earlier defaults (red, then Sunset) were saved on every launch too. Move those people to
+    // Midnight Blue once; both stay in the menu.
+    if (!localStorage.getItem('musiqora_theme_v4')) {
+      if (['musiqora', 'sunset'].includes(localStorage.getItem('musiqora_ui_theme'))) localStorage.removeItem('musiqora_ui_theme');
+      localStorage.setItem('musiqora_theme_v4', '1');
+      localStorage.removeItem('musiqora_theme_v3');
     }
-    const savedTheme = localStorage.getItem('musiqora_ui_theme') || 'sunset';
+    const savedTheme = localStorage.getItem('musiqora_ui_theme') || 'midnight';
     this.applyTheme(savedTheme, false);
   }
 
@@ -4473,6 +4475,38 @@ class SpotifyApp {
 
   applyTheme(themeKey, showToast = true) {
     const themes = {
+      midnight: {
+        name: 'Midnight Blue',
+        primary: '#7DB7FF', light: '#3D7BFF', dark: '#2450A8', amber: '#142B5C', third: '#4C6FD8',
+        rgb: [110, 165, 255],
+        gradient: 'linear-gradient(135deg, #7DB7FF 0%, #3D7BFF 100%)',
+        rim: '0 0 25px rgba(110, 165, 255, 0.35)',
+        page: '#070c18', surface: '#14203a', glow: '#1F4FB0', glow2: '#1B3A80',
+      },
+      blackgold: {
+        name: 'Black & Gold',
+        primary: '#F2C14E', light: '#D9962B', dark: '#8A6420', amber: '#4A3511', third: '#B98A3A',
+        rgb: [242, 193, 78],
+        gradient: 'linear-gradient(135deg, #F2C14E 0%, #D9962B 100%)',
+        rim: '0 0 25px rgba(242, 193, 78, 0.35)',
+        page: '#0c0b09', surface: '#221d14', glow: '#7A5520', glow2: '#4A3A1C',
+      },
+      graphite: {
+        name: 'Graphite',
+        primary: '#FFFFFF', light: '#C9CED6', dark: '#6B7280', amber: '#30343B', third: '#8A93A3',
+        rgb: [210, 216, 226],
+        gradient: 'linear-gradient(135deg, #FFFFFF 0%, #C9CED6 100%)',
+        rim: '0 0 25px rgba(210, 216, 226, 0.35)',
+        page: '#0b0c0e', surface: '#1f2126', glow: '#4A5160', glow2: '#363B46',
+      },
+      forest: {
+        name: 'Emerald Green',
+        primary: '#5BE3A5', light: '#1FB57A', dark: '#14724F', amber: '#0C3F2C', third: '#3A9C86',
+        rgb: [80, 215, 155],
+        gradient: 'linear-gradient(135deg, #5BE3A5 0%, #1FB57A 100%)',
+        rim: '0 0 25px rgba(80, 215, 155, 0.35)',
+        page: '#07100d', surface: '#12261f', glow: '#14704F', glow2: '#0F4F45',
+      },
       sunset: {
         name: 'Sunset',
         primary: '#FF9F43', light: '#FF4F8B', dark: '#B8326A', amber: '#5B1F52', third: '#B04DFF',
@@ -4589,7 +4623,7 @@ class SpotifyApp {
       }
     };
 
-    if (!themes[themeKey]) themeKey = 'sunset';
+    if (!themes[themeKey]) themeKey = 'midnight';
     const t = themes[themeKey];
     this.currentThemeKey = themeKey;
     localStorage.setItem('musiqora_ui_theme', themeKey);
