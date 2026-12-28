@@ -1,0 +1,121 @@
+/* Glass. Loaded last.
+   Liquid glass (clear, bright rim, bends what is behind it): things that float.
+   Frosted glass (soft blur, easy to read on): things that hold text.
+   Only floating layers really blur the page. Cards sit on a smooth background, where a blur
+   would cost battery and change nothing, so they get the tint and the rim alone. */
+:root {
+  --rim: inset 0 1px 0.5px rgba(255, 255, 255, 0.5), inset 1px 0 0.5px rgba(255, 255, 255, 0.16), inset -1px 0 0.5px rgba(255, 255, 255, 0.1), inset 0 -1px 0.5px rgba(255, 255, 255, 0.2);
+  --rim-soft: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  --shine: linear-gradient(165deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.04) 38%, transparent 62%, rgba(255, 255, 255, 0.1));
+  --frost: linear-gradient(135deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05));
+  --liquid: blur(10px) brightness(0.42) saturate(1.9);
+  --shine-bar: linear-gradient(175deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03) 32%, transparent 70%, rgba(255, 255, 255, 0.07));
+}
+
+/* Glass needs colour behind it: light pools all the way down the page */
+.view-viewport {
+  background:
+    radial-gradient(80% 400px at 100% 0, var(--glow1), transparent 72%),
+    radial-gradient(90% 460px at 0 0, var(--glow2), transparent 74%),
+    radial-gradient(75% 380px at 105% 62%, var(--glow2), transparent 72%),
+    radial-gradient(80% 360px at 0 100%, var(--glow1), transparent 72%),
+    var(--page) !important;
+}
+
+/* ---------- Frosted: cards ---------- */
+#recent-scroll-row .recent-card, .home-shelf-row#recent-scroll-row .recent-card, .top-playlist-item, .lib-playlist-row, .public-room-row,
+.top-result-card, .room-sidebar-card, .storage-manager-card, .room-join-bar, .search-input-box, .vote-skip-bar, .queue-now-playing-card {
+  background: var(--frost) !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  box-shadow: var(--rim-soft), 0 8px 24px rgba(0, 0, 0, 0.16) !important;
+}
+.lib-playlist-row.is-selected-pl { background: rgba(var(--accent-rgb), 0.22) !important; }
+
+/* ---------- Liquid: small controls ---------- */
+.cat-pill:not(.active), .chip:not(.active), .lang-chip:not(.active), .trending-chip, .top-pl-play-btn, .public-room-join-pill,
+.search-filter-chips .chip:not(.active), .search-lang-chips .lang-chip:not(.active), .room-member-avatar-chip, .btn-room-pill:not(.accent-btn) {
+  background: var(--shine), rgba(255, 255, 255, 0.08) !important;
+  border-color: transparent !important;
+  box-shadow: var(--rim) !important;
+}
+/* Coloured buttons look like tinted glass: the same rim, over the theme's colours */
+:is(.cat-pill, .chip, .lang-chip, #_#_#_#_#_#_).active { box-shadow: var(--rim) !important; }
+.now-playing-sheet .np-play.np-play, .trending-play-bubble-btn.trending-play-bubble-btn, .trending-play-bubble-btn.trending-play-bubble-btn:hover,
+:is(.hero-play-btn, .btn-room-play, .top-result-play-btn, .btn-create-submit, .fast-join-btn, .modal-btn-confirm, #_#_#_#_#_) {
+  box-shadow: var(--rim), 0 8px 24px rgba(var(--accent-rgb), 0.38) !important;
+}
+
+/* ---------- Liquid: tab bar and mini player ---------- */
+@media (max-width: 899px) {
+  .bottom-nav-bar.floating-dock, .bottom-nav-bar, .mini-player-bar, #mini-player, .mini-player-bar:hover {
+    border-color: transparent !important;
+    -webkit-backdrop-filter: var(--liquid) !important;
+    backdrop-filter: var(--bend, ) var(--liquid) !important;
+    box-shadow: var(--rim), inset 0 0 16px rgba(255, 255, 255, 0.07), 0 12px 34px rgba(0, 0, 0, 0.38) !important;
+  }
+  .bottom-nav-bar.floating-dock, .bottom-nav-bar { border-radius: 32px; background: var(--shine-bar), color-mix(in srgb, var(--surface) 50%, transparent) !important; }
+  .mini-player-bar, #mini-player, .mini-player-bar:hover { border-radius: 24px; background: var(--shine-bar), color-mix(in srgb, color-mix(in srgb, color-mix(in srgb, var(--cover) 45%, #000) 45%, var(--surface)) 70%, transparent) !important; }
+  .mini-thumb { border-radius: 16px; }
+  .mini-artist { color: rgba(255, 255, 255, 0.92); }
+  #mini-progress-track { left: 20px; right: 20px; }
+  .bottom-nav-bar .nav-tab { color: rgba(255, 255, 255, 0.86); }
+  .bottom-nav-bar .nav-tab, .bottom-nav-bar .nav-tab.active { border-radius: 26px; }
+  .bottom-nav-bar.has-pill.has-pill .nav-tab.active { box-shadow: var(--rim), 0 4px 16px rgba(var(--accent-rgb), 0.4) !important; }
+  /* The page shows through now, so nothing hides or fades it around the bar */
+  .bottom-nav-bar::before, .bottom-nav-bar::after { display: none; }
+}
+
+/* ---------- Frosted: pop-ups. The layer behind frosts the page and the sheet is clear on top of it.
+   (A blur on the sheet itself does nothing: its fading parent cuts it off from the page.) ---------- */
+.popup-sheet-overlay, .modal-room-sheet {
+  background: color-mix(in srgb, var(--page) 34%, transparent) !important;
+  -webkit-backdrop-filter: blur(20px) brightness(0.68) saturate(1.6) !important;
+  backdrop-filter: blur(20px) brightness(0.68) saturate(1.6) !important;
+}
+.popup-sheet-overlay:not(#modal-lyrics) > .popup-sheet-content, .modal-room-content, #modal-lyrics > .popup-sheet-content {
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: var(--rim-soft), 0 -10px 50px rgba(0, 0, 0, 0.45) !important;
+}
+#modal-lyrics .lyrics-header-bar { background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.popup-sheet-overlay:not(#modal-lyrics) > .popup-sheet-content, .modal-room-content {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.13), transparent 34%), color-mix(in srgb, var(--surface) 58%, transparent) !important;
+}
+#modal-lyrics > .popup-sheet-content {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.12), transparent 30%), color-mix(in srgb, color-mix(in srgb, var(--cover) 25%, var(--page)) 58%, transparent) !important;
+}
+.taste-sheet-header, .taste-sheet-footer { background: none; }
+
+/* ---------- Player ---------- */
+.np-lyrics { background: linear-gradient(135deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.05)) !important; border-color: rgba(255, 255, 255, 0.14); box-shadow: var(--rim-soft), 0 10px 30px rgba(0, 0, 0, 0.18); }
+.np-top .np-icon-btn, .home-icon-circle-btn { border-radius: 50%; background: var(--shine), rgba(255, 255, 255, 0.07) !important; box-shadow: var(--rim) !important; }
+.np-top .np-icon-btn { width: 44px; }
+
+/* ---------- Computer: frosted sidebar, liquid player bar floating over the page ---------- */
+@media (min-width: 900px) {
+  .bottom-nav-bar.floating-dock, .bottom-nav-bar { background: linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03) 40%), color-mix(in srgb, var(--surface) 72%, transparent) !important; border-right-color: rgba(255, 255, 255, 0.12) !important; }
+  .bottom-nav-bar .nav-tab.nav-tab.active { box-shadow: var(--rim) !important; }
+  #mini-player.mini-player-bar.visible, #mini-player.mini-player-bar.visible:hover {
+    left: calc(var(--rail) + 16px);
+    bottom: 14px;
+    width: calc(100% - var(--rail) - 32px);
+    border: 0 !important;
+    border-radius: 26px;
+    background: var(--shine-bar), color-mix(in srgb, color-mix(in srgb, color-mix(in srgb, var(--cover) 45%, #000) 45%, var(--surface)) 70%, transparent) !important;
+    -webkit-backdrop-filter: var(--liquid) !important;
+    backdrop-filter: var(--bend, ) var(--liquid) !important;
+    box-shadow: var(--rim), inset 0 0 16px rgba(255, 255, 255, 0.07), 0 16px 44px rgba(0, 0, 0, 0.42) !important;
+  }
+  .view-viewport { padding-bottom: calc(var(--bar-h) + 48px); }
+  .toast-container { bottom: calc(var(--bar-h) + 30px); }
+  .mini-player-bar .mini-thumb { border-radius: 16px; }
+}
+
+/* No blur in this browser, or the person asked for less transparency: solid surfaces */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .bottom-nav-bar.bottom-nav-bar.bottom-nav-bar, #mini-player.mini-player-bar.mini-player-bar.mini-player-bar, #modal-lyrics > .popup-sheet-content.popup-sheet-content, .popup-sheet-overlay:not(#modal-lyrics) > .popup-sheet-content.popup-sheet-content, .modal-room-content.modal-room-content { background: var(--surface) !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .bottom-nav-bar.bottom-nav-bar.bottom-nav-bar, #mini-player.mini-player-bar.mini-player-bar.mini-player-bar, #modal-lyrics > .popup-sheet-content.popup-sheet-content, .popup-sheet-overlay:not(#modal-lyrics) > .popup-sheet-content.popup-sheet-content, .modal-room-content.modal-room-content { background: var(--surface) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}

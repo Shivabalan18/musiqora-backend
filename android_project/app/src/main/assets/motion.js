@@ -216,7 +216,42 @@
     }).observe(row, { childList: true });
   }
 
+  // ---------- liquid glass ----------
+  // Bends the page at the rim of the floating bars, like thick glass. The filter image has to match
+  // the bar's size. Only Chromium can use an SVG filter here; elsewhere the bars keep their plain blur.
+  function initGlass() {
+    if (!window.chrome && !/Chrome\//.test(navigator.userAgent)) return;
+    if ((navigator.deviceMemory || 4) < 4 || typeof ResizeObserver !== 'function') return; // keep small phones smooth
+    const holder = document.createElement('div');
+    holder.setAttribute('aria-hidden', 'true');
+    holder.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+    document.body.append(holder);
+    for (const id of ['bottom-nav', 'mini-player']) {
+      const bar = $(id);
+      if (!bar) continue;
+      const box = document.createElement('div');
+      holder.append(box);
+      let last = '';
+      const draw = () => {
+        const w = bar.offsetWidth, h = bar.offsetHeight;
+        if (!w || !h) return;
+        if (h > 200) { bar.style.removeProperty('--bend'); last = ''; return; } // the computer sidebar is frosted
+        const r = Math.min(parseFloat(getComputedStyle(bar).borderTopLeftRadius) || 0, h / 2);
+        const size = `${w}x${h}x${r}`;
+        if (size === last) return;
+        last = size;
+        // Red moves the picture sideways, blue up and down; the grey middle leaves it alone
+        const map = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="x"><stop stop-color="#f00"/><stop offset="1" stop-color="#000"/></linearGradient><linearGradient id="y" x2="0" y2="1"><stop stop-color="#00f"/><stop offset="1" stop-color="#000"/></linearGradient><filter id="s" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs><rect width="${w}" height="${h}" fill="url(#x)"/><rect width="${w}" height="${h}" fill="url(#y)" style="mix-blend-mode:screen"/><rect x="9" y="9" width="${w - 18}" height="${h - 18}" rx="${Math.max(r - 9, 0)}" fill="#800080" filter="url(#s)"/></svg>`;
+        box.innerHTML = `<svg width="0" height="0"><filter id="bend-${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feImage x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" href="data:image/svg+xml,${encodeURIComponent(map)}" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="46" xChannelSelector="R" yChannelSelector="B"/></filter></svg>`;
+        bar.style.setProperty('--bend', `url(#bend-${id})`);
+      };
+      new ResizeObserver(draw).observe(bar);
+      draw();
+    }
+  }
+
   function init() {
+    initGlass();
     initDock();
     initShelves();
     initRoomMembers();
