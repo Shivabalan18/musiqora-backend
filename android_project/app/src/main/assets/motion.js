@@ -92,7 +92,7 @@
       transform: `translate(${mini.left - d.left}px, ${mini.top - top}px) scale(${scale})`,
       borderRadius: 6 / scale + 'px'
     };
-    const atDisc = { transform: 'none', borderRadius: '10px' };
+    const atDisc = { transform: 'none', borderRadius: getComputedStyle(disc).borderTopLeftRadius };
     const hidden = opening ? disc : thumb;
     hidden.style.visibility = 'hidden';
     const anim = img.animate(opening ? [atMini, atDisc] : [atDisc, atMini], { duration: 380, easing: EASE, fill: 'both' });

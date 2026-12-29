@@ -1,20 +1,20 @@
 /* Musiqora look: calm dark surfaces, artwork brings the colour, and the accent marks the one
    thing to press. Loaded last, so it settles the older layers in styles.css and rooms.css. */
 :root {
-  /* Midnight Blue, until applyTheme() in app.js sets the chosen theme's colours */
-  --accent-green: #7db7ff;
-  --accent-rgb: 110, 165, 255;
-  --gold-primary: #7db7ff;
-  --gold-light: #3d7bff;
-  --a1: #7db7ff;
-  --a2: #3d7bff;
-  --a3: #4c6fd8;
-  --page: #070c18;
-  --surface: #14203a;
+  /* Doom Magic, until applyTheme() in app.js sets the chosen theme's colours */
+  --accent-green: #4cf59a;
+  --accent-rgb: 62, 240, 146;
+  --gold-primary: #4cf59a;
+  --gold-light: #17b866;
+  --a1: #4cf59a;
+  --a2: #17b866;
+  --a3: #c9a24a;
+  --page: #050a07;
+  --surface: #13201a;
   --surface-2: rgba(210, 230, 255, 0.13);
   --line: rgba(210, 230, 255, 0.2);
-  --glow1: rgba(31, 79, 176, 0.42);
-  --glow2: rgba(27, 58, 128, 0.45);
+  --glow1: rgba(14, 138, 76, 0.42);
+  --glow2: rgba(29, 74, 53, 0.45);
   --grad: linear-gradient(120deg, var(--a1), var(--a2));
   --text-2: rgba(255, 255, 255, 0.74);
   --on-accent: #180508; /* readable on every theme's accent, from red to gold */

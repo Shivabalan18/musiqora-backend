@@ -2847,7 +2847,12 @@ class SpotifyApp {
       localStorage.setItem('musiqora_theme_v4', '1');
       localStorage.removeItem('musiqora_theme_v3');
     }
-    const savedTheme = localStorage.getItem('musiqora_ui_theme') || 'midnight';
+    // Doom Magic is the new default. Midnight Blue was saved on every launch, so move those people once.
+    if (!localStorage.getItem('musiqora_theme_v5')) {
+      if (localStorage.getItem('musiqora_ui_theme') === 'midnight') localStorage.removeItem('musiqora_ui_theme');
+      localStorage.setItem('musiqora_theme_v5', '1');
+    }
+    const savedTheme = localStorage.getItem('musiqora_ui_theme') || 'doom';
     this.applyTheme(savedTheme, false);
   }
 
@@ -4663,14 +4668,12 @@ class SpotifyApp {
         rim: '0 0 25px rgba(255, 0, 63, 0.45), 0 0 45px rgba(255, 92, 122, 0.25)',
       },
       doom: {
-        name: 'Doom: Latverian Monolithic',
-        primary: '#10E57A',
-        light: '#64FFAC',
-        dark: '#059A4E',
-        amber: '#03542B',
-        rgb: [16, 229, 122],
-        gradient: 'linear-gradient(135deg, #64FFAC 0%, #10E57A 50%, #059A4E 100%)',
-        rim: '0 0 25px rgba(16, 229, 122, 0.45), 0 0 45px rgba(100, 255, 172, 0.28)',
+        name: 'Doom Magic',
+        primary: '#4CF59A', light: '#17B866', dark: '#0B7A43', amber: '#0A3D24', third: '#C9A24A',
+        rgb: [62, 240, 146],
+        gradient: 'linear-gradient(135deg, #4CF59A 0%, #17B866 100%)',
+        rim: '0 0 25px rgba(62, 240, 146, 0.45)',
+        page: '#050a07', surface: '#13201a', glow: '#0E8A4C', glow2: '#1D4A35',
       },
       emerald: {
         name: 'Electric Cyber Emerald',
@@ -4724,12 +4727,13 @@ class SpotifyApp {
       }
     };
 
-    if (!themes[themeKey]) themeKey = 'midnight';
+    if (!themes[themeKey]) themeKey = 'doom';
     const t = themes[themeKey];
     this.currentThemeKey = themeKey;
     localStorage.setItem('musiqora_ui_theme', themeKey);
 
     const root = document.documentElement;
+    root.dataset.theme = themeKey;
     root.style.setProperty('--gold-primary', t.primary);
     root.style.setProperty('--accent-green', t.primary);
     root.style.setProperty('--spotify-green', t.primary);
@@ -4801,6 +4805,7 @@ class SpotifyApp {
       }
     });
 
+    window.musiqoraMagic?.themeChanged();
     if (showToast) {
       this.showToast(`✨ ${t.name} applied`);
     }

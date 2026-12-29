@@ -1,0 +1,102 @@
+/* Doom Magic: dark iron, old gold and green sorcery. Only used while <html data-theme="doom">.
+   Loaded after glass.css. The drawings and effects come from magic.js. Moving parts change only
+   transform and opacity, so they stay smooth and cheap on phones. */
+.magic-sky, .magic-ring, .magic-embers, .magic-gate { display: none; }
+
+:root[data-theme="doom"] {
+  --gold: #e2c069;
+  --gold-soft: #f1e4bd;
+  --on-accent: #04130a;
+  --frost: linear-gradient(135deg, rgba(190, 255, 220, 0.13), rgba(120, 160, 140, 0.04) 55%, rgba(0, 0, 0, 0.12));
+  --rim-soft: inset 0 1px 0 rgba(200, 255, 225, 0.2), inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+@keyframes magicTurn { to { rotate: 360deg; } }
+@keyframes magicTurnBack { to { rotate: -360deg; } }
+@keyframes magicBreathe { from { opacity: 0.45; } to { opacity: 1; } }
+
+[data-theme="doom"] :is(.magic-sky, .magic-ring, .magic-gate) svg {
+  position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
+  fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round;
+}
+.magic-rune { stroke-width: 1.7; }
+.magic-gold { stroke: var(--gold); }
+
+/* ---------- Every page: a great seal turning slowly behind the content ---------- */
+[data-theme="doom"] .magic-sky { display: block; position: sticky; top: 0; z-index: 0; height: 0; pointer-events: none; }
+.magic-sky > div { position: absolute; top: -150px; right: -170px; width: 480px; height: 480px; color: var(--accent-green); opacity: 0.16; }
+.magic-sky svg:first-child { animation: magicTurn 120s linear infinite; }
+.magic-sky svg:last-child { animation: magicTurnBack 80s linear infinite; }
+[data-theme="doom"] .view-viewport > .page-view, [data-theme="doom"] .view-viewport > section { position: relative; z-index: 1; }
+
+/* ---------- Iron and gold ---------- */
+[data-theme="doom"] :is(.home-lux-title, .search-section-title, .shelf-title, .rooms-section-label, .popup-sheet-title, .search-main-title, .home-greeting-name, .rooms-hero-title-wrap h1) { color: var(--gold-soft) !important; }
+[data-theme="doom"] :is(.home-lux-title, .search-section-title, .shelf-title, .rooms-section-label:not(.rooms-live-label))::before {
+  width: 9px; height: 9px; border-radius: 1px; rotate: 45deg; margin: 0 3px;
+  background: var(--accent-green); box-shadow: 0 0 0 2px #0b1510, 0 0 0 3px var(--gold), 0 0 14px rgba(var(--accent-rgb), 0.9);
+}
+[data-theme="doom"] :is(.trending-featured-card, .room-hero-card, .np-lyrics, .queue-now-playing-card) {
+  border: 1px solid rgba(226, 192, 105, 0.42) !important;
+}
+[data-theme="doom"] .popup-sheet-overlay:not(#modal-lyrics) > .popup-sheet-content, [data-theme="doom"] .modal-room-content { border-color: rgba(226, 192, 105, 0.36) !important; }
+/* The invitation: a dark spell card, so its one green button stands out */
+[data-theme="doom"] .room-hero-card { background: radial-gradient(circle at 100% 0, rgba(var(--accent-rgb), 0.42), transparent 58%), linear-gradient(150deg, #1c2f25, #0b1510) !important; box-shadow: var(--rim-soft), 0 0 36px rgba(var(--accent-rgb), 0.16) !important; }
+[data-theme="doom"] .room-hero-card .room-action-card-title { color: var(--gold-soft) !important; }
+[data-theme="doom"] .room-hero-card :is(.room-hero-sub, .btn-room-own) { color: rgba(255, 255, 255, 0.86) !important; }
+[data-theme="doom"] .room-hero-card .btn-whatsapp { background: var(--grad); color: var(--on-accent); }
+[data-theme="doom"] .room-hero-eq i { background: var(--accent-green) !important; }
+[data-theme="doom"] .queue-play-btn { background: var(--grad); color: var(--on-accent); }
+[data-theme="doom"] .sheet-drag-handle { background: var(--gold); opacity: 0.7; }
+[data-theme="doom"] .home-avatar-circle { box-shadow: 0 0 0 2px #0b1510, 0 0 0 3px var(--gold), 0 0 16px rgba(var(--accent-rgb), 0.6) !important; }
+[data-theme="doom"] .dock-pill { box-shadow: inset 0 0 0 1px rgba(255, 240, 190, 0.5), 0 0 22px rgba(var(--accent-rgb), 0.6); }
+[data-theme="doom"] #mini-progress-line { box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.95); }
+[data-theme="doom"] .song-row.active .song-title { text-shadow: 0 0 16px rgba(var(--accent-rgb), 0.75); }
+[data-theme="doom"] .lyric-line.active { text-shadow: 0 0 24px rgba(var(--accent-rgb), 0.95); }
+@media (hover: hover) {
+  [data-theme="doom"] :is(.top-playlist-item, .lib-playlist-row, .public-room-row, .recent-card):hover { box-shadow: var(--rim-soft), 0 0 0 1px rgba(var(--accent-rgb), 0.45), 0 0 26px rgba(var(--accent-rgb), 0.24) !important; }
+}
+
+/* ---------- Pop-ups are summoned: a line of green light runs along the top ---------- */
+@keyframes magicEdge { from { transform: scaleX(0); opacity: 1; } 60% { opacity: 1; } to { transform: scaleX(1); opacity: 0; } }
+[data-theme="doom"] :is(.popup-sheet-overlay.active > .popup-sheet-content, .modal-room-sheet.open > .modal-room-content)::after {
+  content: ''; position: absolute; top: 0; left: 6%; right: 6%; height: 2px; border-radius: 2px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent-green), #eafff3, var(--accent-green), transparent);
+  box-shadow: 0 0 18px 2px rgba(var(--accent-rgb), 0.8); animation: magicEdge 0.8s var(--ease-out) both;
+}
+
+/* ---------- Player: the cover is an amulet inside a magic circle ---------- */
+[data-theme="doom"] .now-playing-sheet {
+  overflow-x: clip;
+  background:
+    radial-gradient(75% 40% at 50% 30%, rgba(var(--accent-rgb), 0.3), transparent 75%),
+    radial-gradient(120% 45% at 50% 100%, var(--glow2), transparent 75%),
+    color-mix(in srgb, var(--cover) 4%, var(--page)) !important;
+}
+[data-theme="doom"] .np-stage { position: relative; isolation: isolate; --amulet: min(64vw, 35vh, 400px); min-height: calc(var(--amulet) * 1.46); justify-content: center !important; box-sizing: border-box; padding-block: 0; }
+[data-theme="doom"] .np-cover { width: var(--amulet); border-radius: 50%; background: #13201a; box-shadow: 0 0 0 3px #0a130e, 0 0 0 5px var(--gold), 0 0 0 9px #16241c, 0 0 0 10px rgba(var(--accent-rgb), 0.7), 0 18px 60px rgba(0, 0, 0, 0.6); }
+[data-theme="doom"] .magic-ring { display: block; position: absolute; z-index: -1; top: 50%; left: 50%; width: calc(var(--amulet) * 1.42); aspect-ratio: 1; translate: -50% -50%; color: var(--accent-green); pointer-events: none; }
+.magic-ring::before { content: ''; position: absolute; inset: 2%; border-radius: 50%; background: radial-gradient(circle, rgba(var(--accent-rgb), 0.55) 52%, rgba(var(--accent-rgb), 0.16) 64%, transparent 71%); opacity: 0.35; }
+.magic-ring svg { opacity: 0.5; transition: opacity 0.6s; }
+.magic-ring svg:first-of-type { animation: magicTurn 48s linear infinite paused; }
+.magic-ring svg:last-of-type { animation: magicTurnBack 30s linear infinite paused; }
+.now-playing-sheet.is-playing .magic-ring svg { opacity: 1; animation-play-state: running; }
+.now-playing-sheet.is-playing .magic-ring::before { animation: magicBreathe 1.8s ease-in-out infinite alternate; }
+[data-theme="doom"] .magic-embers { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+[data-theme="doom"] .now-playing-sheet > :not(.magic-embers) { position: relative; }
+[data-theme="doom"] .np-title { color: var(--gold-soft); }
+[data-theme="doom"] .now-playing-sheet .np-play.np-play { box-shadow: inset 0 0 0 2px rgba(255, 240, 190, 0.55), 0 0 0 4px #0c1711, 0 0 0 5px var(--gold), 0 0 34px rgba(var(--accent-rgb), 0.65) !important; }
+[data-theme="doom"] .np-seek::after { background: #eafff3; box-shadow: 0 0 0 2px var(--accent-green), 0 0 16px 3px rgba(var(--accent-rgb), 0.9); }
+
+/* ---------- Effects drawn for a moment ---------- */
+[data-theme="doom"] .magic-gate { display: grid; place-items: center; position: fixed; inset: 0; z-index: 3000; pointer-events: none; background: radial-gradient(circle, rgba(var(--accent-rgb), 0.3), rgba(4, 9, 6, 0.82) 62%); }
+.magic-gate > div { position: relative; width: min(82vmin, 520px); aspect-ratio: 1; color: var(--accent-green); }
+.magic-tap { position: fixed; z-index: 2500; width: 64px; height: 64px; margin: -32px; pointer-events: none; color: var(--accent-green); }
+.magic-tap svg, .magic-bolt, .magic-spark svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.magic-bolt { position: fixed; z-index: 140; pointer-events: none; color: #c9ffe0; overflow: visible; }
+.magic-bolt .halo { stroke: var(--accent-green); stroke-width: 5; opacity: 0.45; }
+.magic-bolt .core { stroke-width: 1.2; }
+.magic-spark { position: fixed; z-index: 2500; width: 18px; height: 18px; margin: -9px; pointer-events: none; color: var(--accent-green); }
+.magic-spark svg { stroke-width: 2.4; }
+
+@media (max-width: 899px) and (max-height: 700px) { [data-theme="doom"] .np-stage { --amulet: min(56vw, 30vh); } }
+@media (min-width: 900px) { [data-theme="doom"] .np-stage { --amulet: min(27vw, 50vh, 400px); } .magic-sky > div { top: -220px; right: -160px; width: 760px; height: 760px; opacity: 0.17; } }
