@@ -1172,7 +1172,41 @@ def stream_youtube_song(video_id: str, request: Request):
             break
     return RedirectResponse(url=f"/api/resolve/audio?query={urllib.parse.quote(video_id)}", status_code=307)
 
+def _same_title_songs(songs: list, title: str, artist: str = "") -> list:
+    """Songs that really are `title`, those by `artist` first. A replacement must never
+    be a different song playing under the wanted song's name."""
+    def key(text: str) -> str:
+        return _phonetic_key(re.split(r"\s[-–|]\s", _strip_brackets(text))[0])
+
+    wanted = key(title)
+    # A title in another script cannot be compared with the romanised one in the catalog
+    if not wanted or not re.search(r"[a-z0-9]", wanted):
+        return list(songs or [])
+
+    def same(song: dict) -> bool:
+        found = key(song.get("title", ""))
+        if not found:
+            return False
+        short, long = sorted((wanted, found), key=len)
+        return found == wanted or (len(short) >= 5 and long.startswith(short)) \
+            or (len(short) >= 5 and difflib.SequenceMatcher(None, wanted, found).ratio() >= 0.8)
+
+    names = {w for w in re.findall(r"\w+", (artist or "").lower()) if len(w) > 2}
+    def other_artist(song: dict) -> bool:
+        return not names & set(re.findall(r"\w+", str(song.get("artist", "")).lower()))
+    def changed_version(song: dict) -> bool:
+        words = set(re.findall(r"\w+", str(song.get("title", "")).lower())) - set(re.findall(r"\w+", title.lower()))
+        return bool(words & {"karaoke", "instrumental", "backing", "cover", "tribute", "remix", "lofi", "slowed", "reverb", "ringtone"})
+    return sorted((s for s in songs or [] if same(s)),
+                  key=lambda s: (changed_version(s), other_artist(s), key(s.get("title", "")) != wanted))
+
 @app.get("/api/resolve/audio")
+def resolve_audio_endpoint(title: str = "", artist: str = "", query: str = "", redirect: bool = False):
+    """Details of a playable stream or, with redirect=true (what downloads ask for), the audio itself."""
+    if redirect:
+        return resolve_stream(title=title, artist=artist, query=query)
+    return resolve_audio(title=title, artist=artist, query=query)
+
 def resolve_audio(title: str = "", artist: str = "", query: str = ""):
     """Universal audio fallback resolver: Finds working stream on JioSaavn or YouTube Music."""
     search_q = query.strip() or f"{title} {artist}".strip()
@@ -1181,7 +1215,7 @@ def resolve_audio(title: str = "", artist: str = "", query: str = ""):
         
     # 1. Try JioSaavn first for 320kbps studio stream
     try:
-        saavn_songs = online_search(search_q, n=3, type="songs")
+        saavn_songs = _same_title_songs(online_search(search_q, n=8, type="songs"), title, artist)
         for s in saavn_songs:
             if s.get("stream_url"):
                 return {
@@ -1198,7 +1232,7 @@ def resolve_audio(title: str = "", artist: str = "", query: str = ""):
         
     # 2. Try YouTube Music safety net
     try:
-        yt_songs = search_youtube_music(search_q, limit=3)
+        yt_songs = _same_title_songs(search_youtube_music(search_q, limit=3), title, artist)
         if yt_songs:
             top = yt_songs[0]
             return {
@@ -1215,7 +1249,7 @@ def resolve_audio(title: str = "", artist: str = "", query: str = ""):
 
     # 3. Try Apple iTunes official preview safety net
     try:
-        itunes_songs = search_itunes(search_q, limit=1)
+        itunes_songs = _same_title_songs(search_itunes(search_q, limit=5), title, artist)
         if itunes_songs:
             top = itunes_songs[0]
             return {
@@ -6796,6 +6830,9 @@ def auth_change_password(request: Request, body: JsonBody = Depends(read_json_bo
 
         new_hash, new_salt = hash_pw(new_password)
         c.execute("UPDATE users SET password_hash = ?, salt = ?, auth_provider = 'password' WHERE id = ?", (new_hash, new_salt, user["id"]))
+        # Every other device has to sign in again with the new password
+        this_device = request.headers.get("Authorization", "").split(" ")[-1].strip()
+        c.execute("DELETE FROM sessions WHERE user_id = ? AND token <> ?", (user["id"], this_device))
         conn.commit()
         conn.close()
         return {"success": True, "message": "Password updated successfully"}

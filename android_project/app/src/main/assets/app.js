@@ -2513,6 +2513,9 @@ class SpotifyApp {
         valEl.innerText = `${val > 0 ? '+' : ''}${val} dB`;
         this.eqBands[bandKey] = val;
         this.storageSet('musiqora_eq_bands', this.eqBands);
+        this.eqPreset = 'custom'; // the sliders no longer match a ready-made sound
+        localStorage.setItem('musiqora_eq_preset', 'custom');
+        this.modalEq?.querySelectorAll('.sheet-option-item[data-preset]').forEach(o => o.classList.remove('selected'));
         this.ensureAudioDsp();
         const f = this[filterProp];
         if (f) {
@@ -3853,6 +3856,7 @@ class SpotifyApp {
 
   /** Songs unliked on another device leave this one too; details of songs liked elsewhere arrive. */
   applyCloudLikes(lib) {
+    if (!this.usesAccountLikes()) return;
     let removed = false;
     (lib.unliked_songs || []).forEach(id => {
       if (this.likedSongs.has(id) && !this.newlyLikedIds.has(id)) {
@@ -3873,6 +3877,7 @@ class SpotifyApp {
   }
 
   forgetSyncMarks() {
+    this.resetToMainProfile();
     this.newlyLikedIds.clear();
     this.playlistBases = {};
     this._cloudLikedDetails = this._likedDetailsSent = null;
@@ -4039,7 +4044,7 @@ class SpotifyApp {
         }
 
         // 2. Sync liked songs from cloud (respecting unliked tracks)
-        if (Array.isArray(lib.liked_songs)) {
+        if (Array.isArray(lib.liked_songs) && this.usesAccountLikes()) {
           // Liked songs that only this phone knows about (e.g. after the server was
           // reset) are uploaded again, so they can never be lost.
           this.applyCloudLikes(lib);
@@ -4451,7 +4456,7 @@ class SpotifyApp {
       return;
     }
     try {
-      const likedArr = Array.from(this.likedSongs || []);
+      const likedArr = this.usesAccountLikes() ? Array.from(this.likedSongs || []) : [];
       const baseUrl = this.getServerBaseUrl();
       const payload = {
         liked_songs: likedArr,
@@ -4541,7 +4546,7 @@ class SpotifyApp {
           }).filter(Boolean);
           this.storageSet('musiqora_custom_playlists', this.customPlaylists);
           this.rememberPlaylistBases(this.customPlaylists);
-          if (Array.isArray(data.merged_library.liked_songs)) {
+          if (Array.isArray(data.merged_library.liked_songs) && this.usesAccountLikes()) {
             this.applyCloudLikes(data.merged_library);
             this.likedSongs = new Set(data.merged_library.liked_songs);
             this.storageSet('spotify_liked', [...this.likedSongs]);
@@ -5500,15 +5505,22 @@ class SpotifyApp {
 
   // Reorder a playlist by finger: the row follows, the others make room, and the page
   // scrolls when the finger nears an edge. (Mouse uses the drag events in attachTracklistEvents.)
-  bindTouchReorder(handle, row, container) {
+  bindTouchReorder(handle, row, container, {
+    selector = '.song-row',
+    scroller = this.viewport,
+    onMove = (from, to) => this.reorderCustomPlaylistSong(this.currentCustomPlaylistId, from, to)
+  } = {}) {
     handle.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' || !e.isPrimary) return;
       e.preventDefault();
-      const rows = [...container.querySelectorAll('.song-row')];
+      const rows = [...container.querySelectorAll(selector)];
       const from = rows.indexOf(row);
       const height = rows.length > 1 ? rows[1].offsetTop - rows[0].offsetTop : row.offsetHeight;
       const startY = e.clientY;
-      const startScroll = this.viewport.scrollTop;
+      const startScroll = scroller.scrollTop;
+      const area = scroller.getBoundingClientRect();
+      const topEdge = Math.max(area.top + 40, 100);
+      const bottomEdge = Math.min(area.bottom - 40, window.innerHeight - (scroller === this.viewport ? 150 : 60));
       let y = startY;
       let to = from;
       let frame = 0;
@@ -5519,9 +5531,9 @@ class SpotifyApp {
 
       const step = () => {
         // Only scroll once the finger has headed for that edge, not just because it started there.
-        if (y < 100 && y < startY - 10) this.viewport.scrollTop -= 7;
-        else if (y > window.innerHeight - 150 && y > startY + 10) this.viewport.scrollTop += 7;
-        const moved = y - startY + this.viewport.scrollTop - startScroll;
+        if (y < topEdge && y < startY - 10) scroller.scrollTop -= 7;
+        else if (y > bottomEdge && y > startY + 10) scroller.scrollTop += 7;
+        const moved = y - startY + scroller.scrollTop - startScroll;
         row.style.transform = `translateY(${moved}px)`;
         const target = Math.max(0, Math.min(rows.length - 1, from + Math.round(moved / height)));
         if (target !== to) this.triggerHaptic(8);
@@ -5543,7 +5555,7 @@ class SpotifyApp {
         container.classList.remove('is-reordering');
         rows.forEach(r => { r.style.transform = ''; });
         if (ev.type === 'pointerup' && to !== from) {
-          this.reorderCustomPlaylistSong(this.currentCustomPlaylistId, from, to);
+          onMove(from, to);
         }
       };
       handle.addEventListener('pointermove', move);
@@ -7106,6 +7118,14 @@ class SpotifyApp {
     this.sheetLikeBtn?.classList.toggle('active', isLiked);
     this.sheetLikeBtn?.classList.toggle('liked', isLiked);
 
+    // An open queue follows the song
+    const refreshQueue = () => {
+      if (!this.modalQueue?.classList.contains('active')) return;
+      if (this.queueList.querySelector('.touch-dragging, .dragging, .swiping')) setTimeout(refreshQueue, 300); // wait for the finger
+      else this.renderQueueModal();
+    };
+    setTimeout(refreshQueue, 0);
+
     // Car Mode UI Sync & Smart Wi-Fi Stream Pre-Caching
     this.updateCarModeUI();
     this.precacheUpcomingTracks();
@@ -7190,6 +7210,7 @@ class SpotifyApp {
       discWrap.classList.toggle('playing', isPlaying);
       discWrap.classList.toggle('paused', !isPlaying);
     }
+    this.queueList?.querySelector('.queue-now-playing-card')?.classList.toggle('is-playing', isPlaying);
     if (this.nowPlayingSheet) {
       this.nowPlayingSheet.classList.toggle('is-playing', isPlaying);
     }
@@ -7807,15 +7828,16 @@ class SpotifyApp {
   toggleLike(track) {
     if (!track) return;
     const wasLiked = this.likedSongs.has(track.id);
+    const forAccount = this.usesAccountLikes();
     if (wasLiked) {
       this.likedSongs.delete(track.id);
       delete this.likedTracksCache[track.id];
       if (!this.unlikedSongIds) this.unlikedSongIds = new Set();
-      this.unlikedSongIds.add(track.id);
+      if (forAccount) this.unlikedSongIds.add(track.id);
       this.newlyLikedIds.delete(track.id);
       this.saveLocal('musiqora_newly_liked', JSON.stringify([...this.newlyLikedIds]));
       this.storageSet('musiqora_unliked_song_ids', Array.from(this.unlikedSongIds));
-      if (this.currentUser && this.currentUser.id) {
+      if (forAccount && this.currentUser && this.currentUser.id) {
         try {
           const key = 'musiqora_pending_tombstones_' + this.currentUser.id;
           const tb = JSON.parse(localStorage.getItem(key) || '{"deleted_playlist_ids":[],"unliked_songs":[]}');
@@ -7827,12 +7849,12 @@ class SpotifyApp {
       this.recordArtistAffinityFeedback(track, -2);
       this.showToast('Removed from Liked Songs');
       this.triggerHaptic(18);
-      this.sendDeltaMutation('UNLIKE_SONG', { track_id: track.id });
+      if (forAccount) this.sendDeltaMutation('UNLIKE_SONG', { track_id: track.id });
     } else {
       this.likedSongs.add(track.id);
-      this.newlyLikedIds.add(track.id);
+      if (forAccount) this.newlyLikedIds.add(track.id);
       this.saveLocal('musiqora_newly_liked', JSON.stringify([...this.newlyLikedIds]));
-      if (this.unlikedSongIds) {
+      if (forAccount && this.unlikedSongIds) {
         this.unlikedSongIds.delete(track.id);
         this.storageSet('musiqora_unliked_song_ids', Array.from(this.unlikedSongIds));
       }
@@ -7845,7 +7867,7 @@ class SpotifyApp {
         this.triggerDownload(track);
       }
       this.triggerHaptic(35);
-      this.sendDeltaMutation('LIKE_SONG', { track });
+      if (forAccount) this.sendDeltaMutation('LIKE_SONG', { track });
       window.musiqoraMotion?.liked();
     }
     this.saveLikedSongs();
@@ -9340,9 +9362,12 @@ class SpotifyApp {
       this.parseAndSetLyricsData(cached, true);
     }
 
+    // An open lyrics screen must not keep showing the previous song's words
+    if (!this.lyricsLines.length && this.modalLyrics?.classList.contains('active')) this.renderLyrics();
+
     // 2. Fetch fresh lyrics from network if online
     try {
-      const res = await fetch(`/api/online/lyrics?track=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(track.artist)}`);
+      const res = await fetch(`/api/online/lyrics?track=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}`);
       if (!res.ok) {
         if (cached && this.lyricsOfflineBadge) {
           this.lyricsOfflineBadge.style.display = 'inline-block';
@@ -10670,6 +10695,10 @@ class SpotifyApp {
   setSleepTimer(minutes) {
     clearTimeout(this.sleepTimerId);
     clearInterval(this.sleepTimerTickInterval);
+    // The old timer may have been fading the sound out already
+    if (this.sleepTimerMode === 'minutes' && this.audio && !this.isCrossfading) this.audio.volume = this.getTargetVolume();
+    const sheetBadge = document.getElementById('sheet-timer-badge');
+    if (sheetBadge) sheetBadge.style.display = 'none';
 
     if (minutes === '0') {
       this.sleepTimerMode = null;
@@ -10695,7 +10724,7 @@ class SpotifyApp {
 
       this.sleepTimerId = setTimeout(() => {
         this.pauseAudio();
-        if (this.audio) this.audio.volume = this.volume || 1.0;
+        if (this.audio) this.audio.volume = this.getTargetVolume();
         clearInterval(this.sleepTimerTickInterval);
         this.sleepTimerMode = null;
         this.sleepTimerEndTimestamp = null;
@@ -10717,13 +10746,13 @@ class SpotifyApp {
         // OPTION D: Gentle volume fade-out over final 45 seconds
         if (remainingMs <= 45000 && remainingMs > 0) {
           const fadeFraction = Math.max(0.05, remainingMs / 45000);
-          if (this.audio) this.audio.volume = (this.volume || 1.0) * fadeFraction;
+          if (this.audio) this.audio.volume = this.getTargetVolume() * fadeFraction;
         }
 
         if (remainingMs <= 0) {
           clearInterval(this.sleepTimerTickInterval);
           this.pauseAudio();
-          if (this.audio) this.audio.volume = this.volume || 1.0;
+          if (this.audio) this.audio.volume = this.getTargetVolume();
           this.sleepTimerMode = null;
           this.sleepTimerEndTimestamp = null;
           if (this.timerBadge) this.timerBadge.innerText = '';
@@ -10819,7 +10848,7 @@ class SpotifyApp {
     }
   }
 
-  applyEqPreset(preset) {
+  applyEqPreset(preset, customBands = null) {
     const presets = {
       flat: { subBass: 0, bass: 0, mid: 0, upperMid: 0, treble: 0 },
       bass: { subBass: 6, bass: 4, mid: 0, upperMid: 0, treble: -1 },
@@ -10831,7 +10860,7 @@ class SpotifyApp {
       classical: { subBass: 3, bass: 2, mid: -1, upperMid: 2, treble: 3 }
     };
 
-    const p = presets[preset] || presets.flat;
+    const p = (preset === 'custom' && customBands) || presets[preset] || presets.flat;
     this.eqBands = { ...p };
     this.eqPreset = preset;
     localStorage.setItem('musiqora_eq_bands', JSON.stringify(this.eqBands));
@@ -10904,8 +10933,14 @@ class SpotifyApp {
         return;
       }
 
-      // 2. Play item immediately
-      const meta = e.target.closest('.queue-meta');
+      if (e.target.closest('.queue-now-playing-card')) {
+        this.togglePlayPause();
+        return;
+      }
+
+      // 2. Play item immediately (tapping anywhere on the row except its handle)
+      const row = e.target.closest('.queue-drag-handle') ? null : e.target.closest('.queue-item');
+      const meta = row?.querySelector('.queue-meta');
       if (meta) {
         const type = meta.dataset.queueType;
         const offset = parseInt(meta.dataset.playOffset);
@@ -10926,6 +10961,24 @@ class SpotifyApp {
     });
   }
 
+  queueRowHtml(s, type, idx) {
+    const length = this.formatTrackDuration(s);
+    return `
+        <div class="queue-item" draggable="true" data-queue-type="${type}" data-queue-offset="${idx}" data-track-id="${escapeHtml(s.id)}">
+          <img class="queue-thumb" src="${escapeHtml(this.getTrackCover(s))}" alt="" draggable="false" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(s.title)}, ${jsAttrString(s.artist)});">
+          <div class="queue-meta" data-queue-type="${type}" data-play-offset="${idx}">
+            <div class="queue-title">${escapeHtml(s.title)}</div>
+            <div class="queue-artist">${length ? `${escapeHtml(length)} · ` : ''}${escapeHtml(s.artist)}</div>
+          </div>
+          <button class="btn-queue-remove" data-queue-type="${type}" data-remove-offset="${idx}" title="Remove from queue" aria-label="Remove ${escapeHtml(s.title)}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+          <div class="queue-drag-handle" title="Drag to reorder">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 9h14M5 15h14"/></svg>
+          </div>
+        </div>`;
+  }
+
   renderQueueModal() {
     if (!this.queueList) return;
     this.bindQueueContainerDelegation();
@@ -10935,90 +10988,56 @@ class SpotifyApp {
     const currentTrack = this.currentTrack || playing[this.currentIndex];
     const userQueue = this.upNextQueue || [];
     const upcomingPlaylist = playing.slice(this.currentIndex + 1);
+    const upcoming = [...userQueue, ...upcomingPlaylist];
 
-    const totalUpcoming = userQueue.length + upcomingPlaylist.length;
-
-    if (!currentTrack && totalUpcoming === 0) {
-      this.queueList.innerHTML = '<div style="padding: 36px 16px; color: var(--text-subdued); text-align: center;"><div style="font-size: 28px; margin-bottom: 8px;">📑</div>Queue is empty<br><span style="font-size: 12px;">Add songs to queue from any song menu!</span></div>';
-      if (this.queueCountSub) this.queueCountSub.innerText = '0 songs in queue';
-      return;
+    // Clear removes the songs you added first, then the rest of the list
+    const clearBtn = document.getElementById('btn-queue-clear');
+    if (clearBtn) {
+      clearBtn.style.display = upcoming.length ? '' : 'none';
+      clearBtn.innerText = userQueue.length && upcomingPlaylist.length ? 'Clear added' : 'Clear all';
     }
 
     if (this.queueCountSub) {
-      this.queueCountSub.innerText = `${totalUpcoming} song${totalUpcoming === 1 ? '' : 's'}`;
+      const lengths = upcoming.map(s => this.getTrackDurationSeconds(s) || 0);
+      const minutes = lengths.every(Boolean) ? Math.round(lengths.reduce((a, b) => a + b, 0) / 60) : 0;
+      const time = minutes >= 60 ? `${Math.floor(minutes / 60)} hr ${minutes % 60} min` : minutes ? `${minutes} min` : '';
+      this.queueCountSub.innerText = upcoming.length
+        ? `${upcoming.length} song${upcoming.length === 1 ? '' : 's'}${time ? ` · ${time}` : ''}`
+        : 'No songs waiting';
     }
 
     let html = '';
-
-    // 1. Now Playing Card
     if (currentTrack) {
       html += `
-        <div class="queue-section-header" style="margin-top: 4px;">
-          <span>Now Playing</span>
-          <span style="color: var(--liquid-emerald); font-weight: 700; font-size: 11px;">PLAYING</span>
-        </div>
-        <div class="queue-now-playing-card">
-          <img class="queue-thumb" src="${escapeHtml(this.getTrackCover(currentTrack))}" alt="${(currentTrack.title || '').replace(/"/g, '&quot;')}" onerror="window.handleSongImageError(this, ${jsAttrString(currentTrack.title)}, ${jsAttrString(currentTrack.artist)});">
+        <div class="queue-section-header"><span>Now playing</span></div>
+        <div class="queue-now-playing-card${this.isPlaying ? ' is-playing' : ''}">
+          <img class="queue-thumb" src="${escapeHtml(this.getTrackCover(currentTrack))}" alt="" onerror="window.handleSongImageError(this, ${jsAttrString(currentTrack.title)}, ${jsAttrString(currentTrack.artist)});">
           <div class="queue-meta">
             <div class="queue-title">${escapeHtml(currentTrack.title)}</div>
             <div class="queue-artist">${escapeHtml(currentTrack.artist)}</div>
           </div>
-          <div style="color: var(--liquid-emerald); font-size: 18px; margin-right: 6px;">▶</div>
+          <div class="queue-bars" aria-hidden="true"><i></i><i></i><i></i></div>
+          <button type="button" class="queue-play-btn" aria-label="Play or pause">
+            <svg class="icon-play" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            <svg class="icon-pause" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+          </button>
         </div>
       `;
     }
 
-    // 2. Next In Queue (User-added queue)
-    if (userQueue.length > 0) {
-      html += `
-        <div class="queue-section-header">
-          <span>Next In Queue <span class="section-tag">• Added by you</span></span>
-          <span>${userQueue.length} song${userQueue.length === 1 ? '' : 's'}</span>
-        </div>
-      `;
-      html += userQueue.map((s, idx) => `
-        <div class="queue-item" draggable="true" data-queue-type="user" data-queue-offset="${idx}" data-track-id="${escapeHtml(s.id)}">
-          <div class="queue-drag-handle" title="Drag to reorder">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
-          </div>
-          <img class="queue-thumb" src="${escapeHtml(this.getTrackCover(s))}" alt="${(s.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(s.title)}, ${jsAttrString(s.artist)});">
-          <div class="queue-meta" data-queue-type="user" data-play-offset="${idx}">
-            <div class="queue-title">${escapeHtml(s.title)}</div>
-            <div class="queue-artist">${escapeHtml(s.artist)}</div>
-          </div>
-          <button class="btn-queue-remove" data-queue-type="user" data-remove-offset="${idx}" title="Remove from queue" aria-label="Remove">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-          </button>
-        </div>
-      `).join('');
-    }
+    const section = (label, songs, type) => songs.length ? `
+        <div class="queue-section-header"><span>${label}</span><span class="queue-section-count">${songs.length}</span></div>
+        ${songs.map((s, idx) => this.queueRowHtml(s, type, idx)).join('')}` : '';
+    html += section('Added by you', userQueue, 'user');
+    html += section(`Next from ${escapeHtml(this.currentPlaylistName || 'your list')}`, upcomingPlaylist, 'playlist');
 
-    // 3. Next From Playlist / Album
-    if (upcomingPlaylist.length > 0) {
-      const plLabel = this.currentPlaylistName || 'Playlist';
+    if (!upcoming.length) {
       html += `
-        <div class="queue-section-header">
-          <span>Next From: ${plLabel}</span>
-          <span>${upcomingPlaylist.length} song${upcomingPlaylist.length === 1 ? '' : 's'}</span>
-        </div>
-      `;
-      html += upcomingPlaylist.map((s, idx) => `
-        <div class="queue-item" draggable="true" data-queue-type="playlist" data-queue-offset="${idx}" data-track-id="${escapeHtml(s.id)}">
-          <div class="queue-drag-handle" title="Drag to reorder">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
-          </div>
-          <img class="queue-thumb" src="${escapeHtml(this.getTrackCover(s))}" alt="${(s.title || '').replace(/"/g, '&quot;')}" loading="lazy" onerror="window.handleSongImageError(this, ${jsAttrString(s.title)}, ${jsAttrString(s.artist)});">
-          <div class="queue-meta" data-queue-type="playlist" data-play-offset="${idx}">
-            <div class="queue-title">${escapeHtml(s.title)}</div>
-            <div class="queue-artist">${escapeHtml(s.artist)}</div>
-          </div>
-          <button class="btn-queue-remove" data-queue-type="playlist" data-remove-offset="${idx}" title="Remove from queue" aria-label="Remove">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-          </button>
-        </div>
-      `).join('');
-    } else if (userQueue.length === 0) {
-      html += '<div style="padding: 24px; color: var(--text-subdued); text-align: center; font-size: 13px;">No upcoming tracks. Add songs to queue from any song menu!</div>';
+        <div class="queue-empty">
+          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h11M4 11h11M4 16h6"/><path d="M14 14.5v6l5-3z" fill="currentColor"/></svg>
+          <b>Nothing up next</b>
+          <span>Open the menu on any song and choose “Add to queue”.</span>
+        </div>`;
     }
 
     this.queueList.innerHTML = html;
@@ -11085,6 +11104,9 @@ class SpotifyApp {
     let draggedType = null;
 
     const items = this.queueList.querySelectorAll('.queue-item');
+    // Whichever box scrolls: the list itself or the sheet around it
+    let scroller = this.queueList;
+    while (scroller.parentElement && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
 
     // Desktop HTML5 Drag & Drop
     items.forEach((item) => {
@@ -11126,47 +11148,13 @@ class SpotifyApp {
         draggedType = null;
       });
 
-      // Mobile Touch Drag & Drop
       const handle = item.querySelector('.queue-drag-handle');
       if (handle) {
-        let activeTouchItem = null;
-        let currentTargetItem = null;
-
-        handle.addEventListener('touchstart', (e) => {
-          activeTouchItem = item;
-          draggedIndex = parseInt(item.dataset.queueOffset);
-          draggedType = item.dataset.queueType;
-          item.classList.add('dragging');
-          this.triggerHaptic(15);
-        }, { passive: true });
-
-        handle.addEventListener('touchmove', (e) => {
-          if (!activeTouchItem) return;
-          const touchY = e.touches[0].clientY;
-          const element = document.elementFromPoint(e.touches[0].clientX, touchY);
-          const targetRow = element ? element.closest('.queue-item') : null;
-
-          items.forEach(i => i.classList.remove('drag-over'));
-          if (targetRow && targetRow !== activeTouchItem && targetRow.dataset.queueType === draggedType) {
-            targetRow.classList.add('drag-over');
-            currentTargetItem = targetRow;
-          }
-        }, { passive: true });
-
-        handle.addEventListener('touchend', () => {
-          if (!activeTouchItem) return;
-          activeTouchItem.classList.remove('dragging');
-          if (currentTargetItem && currentTargetItem.dataset.queueType === draggedType) {
-            currentTargetItem.classList.remove('drag-over');
-            const targetIndex = parseInt(currentTargetItem.dataset.queueOffset);
-            if (draggedIndex >= 0 && targetIndex >= 0 && draggedIndex !== targetIndex) {
-              this.reorderQueue(draggedType, draggedIndex, targetIndex);
-            }
-          }
-          activeTouchItem = null;
-          currentTargetItem = null;
-          draggedIndex = -1;
-          draggedType = null;
+        const type = item.dataset.queueType;
+        this.bindTouchReorder(handle, item, this.queueList, {
+          selector: `.queue-item[data-queue-type="${type}"]`,
+          scroller,
+          onMove: (from, to) => this.reorderQueue(type, from, to)
         });
       }
     });
@@ -12647,6 +12635,7 @@ class SpotifyApp {
         exportedAt: new Date().toISOString(),
         customPlaylists: this.customPlaylists || [],
         likedSongs: Array.from(this.likedSongs || []),
+        likedTracks: this.getLikedTracksList().map(t => ({ ...t, lyrics_data: undefined })),
         settings: {
           eqPreset: this.eqPreset,
           eqBands: this.eqBands
@@ -12709,14 +12698,22 @@ class SpotifyApp {
             }
           });
         } else {
-          this.customPlaylists.push(importedPl);
+          // A playlist deleted earlier is remembered as deleted, so it returns under a new id
+          const id = importedPl.id && !this.deletedPlaylistIds?.has(importedPl.id)
+            ? importedPl.id : `custom_pl_${Date.now()}_${restoredCount}`;
+          this.customPlaylists.push({ ...importedPl, id, songs: Array.isArray(importedPl.songs) ? importedPl.songs : [] });
         }
         restoredCount++;
       });
 
+      if (Array.isArray(data.likedTracks)) {
+        data.likedTracks.forEach(t => {
+          if (t && t.id && !this.likedTracksCache[t.id]) this.likedTracksCache[t.id] = t;
+        });
+      }
       if (Array.isArray(data.likedSongs)) {
         data.likedSongs.forEach(id => {
-            if (!this.likedSongs.has(id)) this.newlyLikedIds.add(id);
+            if (!this.likedSongs.has(id) && this.usesAccountLikes()) this.newlyLikedIds.add(id);
             this.likedSongs.add(id);
           });
           this.saveLocal('musiqora_newly_liked', JSON.stringify([...this.newlyLikedIds]));
@@ -12724,7 +12721,7 @@ class SpotifyApp {
       }
 
       if (data.settings && data.settings.eqPreset) {
-        this.applyEqPreset(data.settings.eqPreset);
+        this.applyEqPreset(data.settings.eqPreset, data.settings.eqBands);
       }
 
       this.saveCustomPlaylists();
@@ -14761,11 +14758,11 @@ class SpotifyApp {
     this.headerProfileName = document.getElementById('header-profile-name');
 
     const defaultProfiles = [
-      { id: 'shiva', name: 'Shiva', avatar: '🎧', role: 'Main', color: '#00FFA3', isCleanMode: false },
-      { id: 'mom', name: 'Mom', avatar: '🌸', role: 'Melodies & Classics', color: '#FF69B4', isCleanMode: true },
-      { id: 'dad', name: 'Dad', avatar: '👔', role: 'Retro & Oldies', color: '#4DA8DA', isCleanMode: true },
-      { id: 'kids', name: 'Kids', avatar: '🧒', role: 'Soundtracks & Pop', color: '#FFD700', isCleanMode: true },
-      { id: 'living_room', name: 'Living Room', avatar: '🏠', role: 'Shared TV / Soundbar', color: '#A855F7', isCleanMode: true }
+      { id: 'shiva', name: 'Me', avatar: '🎧', role: 'Main', color: '#00FFA3' },
+      { id: 'mom', name: 'Mom', avatar: '🌸', role: 'Melodies & Classics', color: '#FF69B4' },
+      { id: 'dad', name: 'Dad', avatar: '👔', role: 'Retro & Oldies', color: '#4DA8DA' },
+      { id: 'kids', name: 'Kids', avatar: '🧒', role: 'Soundtracks & Pop', color: '#FFD700' },
+      { id: 'living_room', name: 'Living Room', avatar: '🏠', role: 'Shared TV / Soundbar', color: '#A855F7' }
     ];
 
     this.familyProfiles = JSON.parse(localStorage.getItem('musiqora_family_profiles') || 'null') || defaultProfiles;
@@ -14798,8 +14795,7 @@ class SpotifyApp {
           name: name.trim(),
           avatar: avatar,
           role: 'Family Member',
-          color: '#00FFA3',
-          isCleanMode: false
+          color: '#00FFA3'
         };
         this.familyProfiles.push(newProf);
         localStorage.setItem('musiqora_family_profiles', JSON.stringify(this.familyProfiles));
@@ -14833,7 +14829,6 @@ class SpotifyApp {
           </div>
           <div class="family-profile-name">${escapeHtml(p.name)}</div>
           <div class="family-profile-role">${p.role}</div>
-          ${p.isCleanMode ? '<span class="family-profile-clean-tag">🛡️ Clean Mode</span>' : ''}
         </div>
       `;
     }).join('');
@@ -14847,18 +14842,52 @@ class SpotifyApp {
     });
   }
 
+  /** Only the main profile's likes belong to the signed-in account; the others stay on this device. */
+  usesAccountLikes() {
+    return !this.activeProfileId || this.activeProfileId === 'shiva';
+  }
+
+  /** Back to the main profile, forgetting its stored copy: used when the account changes. */
+  resetToMainProfile() {
+    if (!this.usesAccountLikes()) this.keepProfileData(this.activeProfileId);
+    this.activeProfileId = 'shiva';
+    localStorage.setItem('musiqora_active_profile', 'shiva');
+    localStorage.removeItem('musiqora_profile_data_shiva');
+    if (this.familyProfiles) this.updateHeaderProfilePill();
+  }
+
+  keepProfileData(profileId) {
+    return this.saveLocal(`musiqora_profile_data_${profileId}`, JSON.stringify({
+      liked: [...this.likedSongs],
+      tracks: this.getLikedTracksList(),
+      recent: this.recentlyPlayed || [],
+      taste: this.tasteProfile || null
+    }));
+  }
+
   switchFamilyProfile(profileId) {
     if (this.activeProfileId === profileId) return;
+    if (!this.keepProfileData(this.activeProfileId)) return; // storage full: do not lose this profile's songs
     this.activeProfileId = profileId;
     localStorage.setItem('musiqora_active_profile', profileId);
 
     const prof = this.getActiveProfile();
     this.updateHeaderProfilePill();
 
-    // Profile-isolated storage keys
-    this.likedSongs = new Set(JSON.parse(localStorage.getItem(`musiqora_liked_songs_${profileId}`) || '[]'));
-    this.recentlyPlayed = JSON.parse(localStorage.getItem(`musiqora_recently_played_${profileId}`) || '[]');
-    this.tasteProfile = JSON.parse(localStorage.getItem(`musiqora_taste_profile_${profileId}`) || 'null');
+    // Each profile has its own liked songs, history and taste
+    const own = JSON.parse(localStorage.getItem(`musiqora_profile_data_${profileId}`) || '{}');
+    this.likedSongs = new Set(own.liked || []);
+    this.likedTracksCache = Object.fromEntries((own.tracks || []).map(t => [t.id, t]));
+    this.recentlyPlayed = own.recent || [];
+    this.tasteProfile = own.taste || null;
+    this.storageSet('spotify_liked', [...this.likedSongs]);
+    this.storageSet('musiqora_liked_tracks_cache', this.likedTracksCache);
+    this.saveLocal('musiqora_recently_played', JSON.stringify(this.recentlyPlayed));
+    if (this.tasteProfile) localStorage.setItem('musiqora_taste_profile', JSON.stringify(this.tasteProfile));
+    else localStorage.removeItem('musiqora_taste_profile');
+    this.updateLibraryPinnedCounts();
+    if (this.currentTrack) this.updateTrackInfoUI(this.currentTrack);
+    if (this.isUserLoggedIn() && this.usesAccountLikes()) this.syncCloudLibrary();
 
     this.renderRecentlyPlayedHome();
     this.renderQuickPlaylistsGrid();

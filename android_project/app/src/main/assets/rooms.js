@@ -948,9 +948,14 @@ class MusicRoomManager {
     const candidates = this.getServerCandidates();
     const cleanCode = code.trim().toUpperCase().replace(/^#/, '');
 
+    const pubUrl = (localStorage.getItem('musiqora_public_tunnel_url') || 'https://musiqora-backend.onrender.com').replace(/\/+$/, '');
+    let mainSaysMissing = false;
+
     const promises = candidates.map(async (base) => {
       const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 5500);
+      // A computer on the same Wi-Fi answers at once; do not hold everyone up waiting for one that is not there
+      const atHome = base !== window.location.origin && /^http:\/\/(192\.168\.|10\.|localhost|127\.)/.test(base);
+      const tid = setTimeout(() => ctrl.abort(), atHome ? 1500 : 5500);
       try {
         const res = await fetch(`${base}/api/rooms/${encodeURIComponent(cleanCode)}`, { signal: ctrl.signal });
         clearTimeout(tid);
@@ -960,6 +965,7 @@ class MusicRoomManager {
             return { baseUrl: base, room: data.room };
           }
         }
+        if (res.status === 404 && (base === window.location.origin || base === pubUrl)) mainSaysMissing = true;
       } catch (err) {
         clearTimeout(tid);
       }
@@ -969,8 +975,11 @@ class MusicRoomManager {
     try {
       return await Promise.any(promises);
     } catch (allErr) {
+      if (mainSaysMissing) {
+        this.roomMissing = true;
+        return null;
+      }
       // Final fallback: try live public tunnel directly with generous 8s cellular timeout
-      const pubUrl = (localStorage.getItem('musiqora_public_tunnel_url') || 'https://musiqora-backend.onrender.com').replace(/\/+$/, '');
       try {
         const ctrl = new AbortController();
         const tid = setTimeout(() => ctrl.abort(), 8000);

@@ -365,6 +365,15 @@ class TwoPhonesTests(IsolatedServerTestCase):
         self.assertEqual(res.status_code, 200, res.text)
         self.assertEqual(server.make_password_reset_code("alice@example.com")["email"], "alice@example.com")
 
+    def test_changing_the_password_signs_out_other_devices(self):
+        login = {"identifier": "alice", "password": "correct-horse"}
+        other = {"Authorization": "Bearer " + self.client.post("/api/auth/login", json=login).json()["token"]}
+        res = self.client.post("/api/auth/password", headers=self.headers,
+                               json={"current_password": "correct-horse", "new_password": "brand-new-horse"})
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(self.client.get("/api/auth/library", headers=other).status_code, 401)
+        self.assertEqual(self.client.get("/api/auth/library", headers=self.headers).status_code, 200)
+
     def test_password_reset_ends_the_wrong_password_lock(self):
         for _ in range(server.MAX_LOGIN_FAILURES):
             server.start_login_attempt("alice@example.com")
@@ -1406,6 +1415,48 @@ class AccountManagementTests(IsolatedServerTestCase):
         self.assertEqual(denied.status_code, 403)
         self.assertEqual(allowed.status_code, 200)
         self.assertRegex(allowed.json()["code"], r"^[A-Z2-9]{5}-[A-Z2-9]{5}$")
+
+
+
+class ReplacementSongTests(unittest.TestCase):
+    """A broken song may only be replaced by the same song, never by another one."""
+
+    def resolve(self, found, **wanted):
+        with patch.object(server, "online_search", return_value=found), \
+                patch.object(server, "search_youtube_music", return_value=[]), \
+                patch.object(server, "search_itunes", return_value=[]):
+            return server.resolve_audio(**wanted)
+
+    def song(self, title, artist="Someone"):
+        return {"title": title, "artist": artist, "stream_url": "https://cdn.example/" + title}
+
+    def test_a_different_song_is_not_used(self):
+        res = self.resolve([self.song("Apna Bana Le", "Arijit Singh")], title="Mockingbird", artist="Arijit Singh")
+        self.assertFalse(res["found"])
+
+    def test_the_right_artist_comes_first(self):
+        res = self.resolve([self.song("Hello", "Cover Band"), self.song("Hello", "Adele")], title="Hello", artist="Adele")
+        self.assertEqual(res["artist"], "Adele")
+
+    def test_spelling_and_extra_words_are_accepted(self):
+        for wanted, found in (("Munbe Vaa", "Munbey Va"), ('Chaleya (From "Jawan")', "Chaleya"),
+                              ("Kesariya - From Brahmastra", "Kesariya"), ("Kun Faya", "Kun Faya Kun"),
+                              ("முன்பே வா", "Munbe Vaa")):
+            self.assertTrue(self.resolve([self.song(found)], title=wanted)["found"], wanted)
+
+    def test_the_sung_version_comes_before_an_instrumental(self):
+        res = self.resolve([self.song("Munbe Vaa Instrumental", "A.R. Rahman"), self.song("Munbe Vaa", "Shreya")],
+                           title="Munbe Vaa", artist="A.R. Rahman")
+        self.assertEqual(res["title"], "Munbe Vaa")
+
+    def test_downloads_are_sent_to_the_audio(self):
+        with patch.object(server, "online_search", return_value=[self.song("Hello")]):
+            res = server.resolve_audio_endpoint(title="Hello", redirect=True)
+        self.assertEqual((res.status_code, res.headers["location"]), (307, "https://cdn.example/Hello"))
+
+    def test_a_plain_search_still_takes_the_best_result(self):
+        self.assertTrue(self.resolve([self.song("Anything")], query="some words")["found"])
+
 
 
 if __name__ == "__main__":
