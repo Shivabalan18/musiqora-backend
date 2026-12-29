@@ -2847,12 +2847,12 @@ class SpotifyApp {
       localStorage.setItem('musiqora_theme_v4', '1');
       localStorage.removeItem('musiqora_theme_v3');
     }
-    // Doom Magic is the new default. Midnight Blue was saved on every launch, so move those people once.
+    // God Emperor is the default (it replaced a theme called "doom"). Midnight Blue was saved on every launch, so move those people once.
     if (!localStorage.getItem('musiqora_theme_v5')) {
       if (localStorage.getItem('musiqora_ui_theme') === 'midnight') localStorage.removeItem('musiqora_ui_theme');
       localStorage.setItem('musiqora_theme_v5', '1');
     }
-    const savedTheme = localStorage.getItem('musiqora_ui_theme') || 'doom';
+    const savedTheme = localStorage.getItem('musiqora_ui_theme') || 'emperor';
     this.applyTheme(savedTheme, false);
   }
 
@@ -4667,13 +4667,13 @@ class SpotifyApp {
         gradient: 'linear-gradient(135deg, #FF5C7A 0%, #FF003F 50%, #BA002C 100%)',
         rim: '0 0 25px rgba(255, 0, 63, 0.45), 0 0 45px rgba(255, 92, 122, 0.25)',
       },
-      doom: {
-        name: 'Doom Magic',
-        primary: '#4CF59A', light: '#17B866', dark: '#0B7A43', amber: '#0A3D24', third: '#C9A24A',
-        rgb: [62, 240, 146],
-        gradient: 'linear-gradient(135deg, #4CF59A 0%, #17B866 100%)',
-        rim: '0 0 25px rgba(62, 240, 146, 0.45)',
-        page: '#050a07', surface: '#13201a', glow: '#0E8A4C', glow2: '#1D4A35',
+      emperor: {
+        name: 'God Emperor',
+        primary: '#F0CD78', light: '#C08F2B', dark: '#8D6215', amber: '#4A340A', third: '#16B46B',
+        rgb: [240, 205, 120],
+        gradient: 'linear-gradient(135deg, #FFF0B8 0%, #C08F2B 100%)',
+        rim: '0 0 25px rgba(240, 205, 120, 0.4)',
+        page: '#0b110e', surface: '#16201b', glow: '#0E7A48', glow2: '#5A4212',
       },
       emerald: {
         name: 'Electric Cyber Emerald',
@@ -4727,7 +4727,7 @@ class SpotifyApp {
       }
     };
 
-    if (!themes[themeKey]) themeKey = 'doom';
+    if (!themes[themeKey]) themeKey = 'emperor';
     const t = themes[themeKey];
     this.currentThemeKey = themeKey;
     localStorage.setItem('musiqora_ui_theme', themeKey);
@@ -4786,7 +4786,7 @@ class SpotifyApp {
       '--glow2': `rgba(${hexToRgb(t.glow2 || t.third || t.dark)}, 0.45)`,
     };
     for (const name in look) root.style.setProperty(name, look[name]);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', look['--page']);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeKey === 'emperor' ? '#ecbf66' : look['--page']);
 
     this.setAmbientTheme(t.rgb[0], t.rgb[1], t.rgb[2]);
 
@@ -4805,7 +4805,7 @@ class SpotifyApp {
       }
     });
 
-    window.musiqoraMagic?.themeChanged();
+    window.musiqoraRoyal?.themeChanged();
     if (showToast) {
       this.showToast(`✨ ${t.name} applied`);
     }

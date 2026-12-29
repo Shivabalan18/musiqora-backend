@@ -1,16 +1,16 @@
 /* Musiqora look: calm dark surfaces, artwork brings the colour, and the accent marks the one
    thing to press. Loaded last, so it settles the older layers in styles.css and rooms.css. */
 :root {
-  /* Doom Magic, until applyTheme() in app.js sets the chosen theme's colours */
-  --accent-green: #4cf59a;
-  --accent-rgb: 62, 240, 146;
-  --gold-primary: #4cf59a;
-  --gold-light: #17b866;
-  --a1: #4cf59a;
-  --a2: #17b866;
-  --a3: #c9a24a;
-  --page: #050a07;
-  --surface: #13201a;
+  /* God Emperor, until applyTheme() in app.js sets the chosen theme's colours */
+  --accent-green: #f0cd78;
+  --accent-rgb: 240, 205, 120;
+  --gold-primary: #f0cd78;
+  --gold-light: #c08f2b;
+  --a1: #f0cd78;
+  --a2: #c08f2b;
+  --a3: #16b46b;
+  --page: #0b110e;
+  --surface: #16201b;
   --surface-2: rgba(210, 230, 255, 0.13);
   --line: rgba(210, 230, 255, 0.2);
   --glow1: rgba(14, 138, 76, 0.42);

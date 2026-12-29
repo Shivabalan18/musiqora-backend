@@ -1,4 +1,4 @@
-const CACHE_NAME = 'musiqora-v100-release';
+const CACHE_NAME = 'musiqora-v101-release';
 const SLOW_MS = 2500;
 const CORE_ASSETS = [
   '/',
@@ -8,10 +8,16 @@ const CORE_ASSETS = [
   '/motion.css',
   '/ui.css',
   '/glass.css',
-  '/magic.css',
+  '/royal.css',
+  '/royal/clouds.webp',
+  '/royal/plate.webp',
+  '/royal/iron.webp',
+  '/royal/frame.webp',
+  '/royal/knob.webp',
+  '/royal/cinzel.woff2',
   '/figtree.woff2',
   '/motion.js',
-  '/magic.js',
+  '/royal.js',
   '/rooms.js',
   '/errorReporter.js',
   '/recommendationEngine.js',
