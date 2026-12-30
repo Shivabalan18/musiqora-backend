@@ -10,8 +10,8 @@ android {
         applicationId "com.musiqora.music"
         minSdk 24
         targetSdk 34
-        versionCode 15
-        versionName "2.1.1"
+        versionCode 16
+        versionName "2.1.2"
     }
 
     // Signing secrets live in android_project/keystore.properties (not in git):

@@ -855,3 +855,14 @@ html, body { background-color: var(--page); }
 .liked-songs-thumb svg { fill: var(--on-accent); }
 .discover-capsule-action-btn svg { color: inherit; }
 .discover-capsule-bar { background: linear-gradient(165deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05)); border-color: rgba(255, 255, 255, 0.2); }
+
+/* ---------- A song is still loading: a ring turns around the play buttons ---------- */
+#btn-ctrl-play-pause, #btn-mini-play-pause { position: relative; }
+.song-loading :is(#btn-ctrl-play-pause, #btn-mini-play-pause)::after {
+  content: ''; position: absolute; inset: -6px; border-radius: 50%; pointer-events: none;
+  border: 3px solid rgba(255, 255, 255, 0.22); border-top-color: var(--a1); animation: songLoading 0.9s linear infinite;
+}
+.song-loading #btn-mini-play-pause::after { inset: -1px; border-width: 2.5px; }
+.song-loading :is(#btn-ctrl-play-pause, #btn-mini-play-pause) svg { opacity: 0.55; }
+@keyframes songLoading { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .song-loading :is(#btn-ctrl-play-pause, #btn-mini-play-pause)::after { animation: none; border-style: dashed; } }

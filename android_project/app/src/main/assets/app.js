@@ -1249,7 +1249,7 @@ class SpotifyApp {
         const dur = this.getActiveDuration();
         if (dur > 0 && this.audio) {
           const newTime = pct * dur;
-          try { this.audio.currentTime = newTime; } catch (err) { }
+          this.seekAudio(newTime);
           this.triggerHaptic(15);
         }
       });
@@ -2316,11 +2316,7 @@ class SpotifyApp {
           }
         }
 
-        if (this.audio.duration && !isNaN(this.audio.duration) && isFinite(this.audio.duration) && this.audio.duration > 0) {
-          this.audio.currentTime = Math.max(0, Math.min(this.audio.duration, seekTo));
-        } else {
-          try { this.audio.currentTime = seekTo; } catch (ignored) { }
-        }
+        this.seekAudio(seekTo);
         this.timeCurrent.innerText = this.formatTime(seekTo);
         this.timeDuration.innerText = this.formatTime(d);
         this.scrubSlider.style.setProperty('--progress', pct + '%');
@@ -2370,7 +2366,7 @@ class SpotifyApp {
         const offsetX = Math.max(0, Math.min(rect.width, clientX - rect.left));
         const pct = (offsetX / rect.width) * 100;
         const targetTime = (pct / 100) * d;
-        try { this.audio.currentTime = Math.max(0, Math.min(d, targetTime)); } catch (ignored) { }
+        this.seekAudio(Math.max(0, Math.min(d, targetTime)));
         this.scrubSlider.value = pct;
         this.scrubSlider.style.setProperty('--progress', pct + '%');
         this.miniProgressLine.style.width = pct + '%';
@@ -2581,7 +2577,7 @@ class SpotifyApp {
     if (!audioEl) return;
 
     const updateDurationFromAudio = () => {
-      if (audioEl !== this.audio) return;
+      if (audioEl !== this.shownAudio()) return;
       const dur = this.getActiveDuration();
       if (dur > 0) {
         const formatted = this.formatTime(dur);
@@ -2594,7 +2590,7 @@ class SpotifyApp {
     };
 
     audioEl.addEventListener('timeupdate', () => {
-      if (audioEl !== this.audio) return;
+      if (audioEl !== this.shownAudio()) return;
       const dur = this.getActiveDuration();
       const cur = audioEl.currentTime || 0;
 
@@ -2689,11 +2685,14 @@ class SpotifyApp {
     });
 
     audioEl.addEventListener('loadedmetadata', () => {
-      if (audioEl !== this.audio) return;
+      if (audioEl !== this.shownAudio()) return;
       updateDurationFromAudio();
       if (!this.isScrubbing) {
-        this.scrubSlider.value = 0;
-        this.scrubSlider.style.setProperty('--progress', '0%');
+        // Not always the start: a restored song or a replaced stream continues where it was
+        const dur = this.getActiveDuration();
+        const pct = dur > 0 ? Math.min(100, ((audioEl.currentTime || 0) / dur) * 100) : 0;
+        this.scrubSlider.value = pct;
+        this.scrubSlider.style.setProperty('--progress', pct + '%');
       }
     });
 
@@ -2739,38 +2738,15 @@ class SpotifyApp {
       this.savePlaybackState();
     });
 
-    let stallTimer = null;
-    const clearStall = () => {
-      if (stallTimer) {
-        clearTimeout(stallTimer);
-        stallTimer = null;
-      }
-    };
-
+    const clearStall = () => { if (audioEl === this.audio) this.stopStallWatch(); };
     audioEl.addEventListener('playing', clearStall);
-    audioEl.addEventListener('timeupdate', clearStall);
-
-    audioEl.addEventListener('waiting', () => {
-      if (audioEl !== this.audio || audioEl.paused) return;
-      clearStall();
-      stallTimer = setTimeout(() => {
-        if (!audioEl.paused && audioEl.readyState < 3 && this.currentTrack && this._fallbackTriedFor !== this.currentTrack) {
-          console.warn('Playback stalled for >7s, triggering fallback...');
-          this.attemptUniversalFallback(this.currentTrack, audioEl);
-        }
-      }, 7000);
-    });
-
-    audioEl.addEventListener('stalled', () => {
-      if (audioEl !== this.audio || audioEl.paused) return;
-      clearStall();
-      stallTimer = setTimeout(() => {
-        if (!audioEl.paused && audioEl.readyState < 3 && this.currentTrack && this._fallbackTriedFor !== this.currentTrack) {
-          console.warn('Playback stalled event, triggering fallback...');
-          this.attemptUniversalFallback(this.currentTrack, audioEl);
-        }
-      }, 7000);
-    });
+    audioEl.addEventListener('pause', clearStall);
+    audioEl.addEventListener('timeupdate', () => { if (audioEl.readyState >= 3) clearStall(); });
+    ['waiting', 'stalled'].forEach(type => audioEl.addEventListener(type, () => {
+      if (audioEl === this.audio && !audioEl.paused) this.watchForStall(audioEl);
+    }));
+    ['loadstart', 'waiting', 'canplay', 'playing', 'pause', 'error', 'emptied'].forEach(type =>
+      audioEl.addEventListener(type, () => this.updateLoadingUI()));
 
     audioEl.addEventListener('playing', () => {
       if (audioEl === this.audio) this._brokenInRow = 0;
@@ -2783,12 +2759,12 @@ class SpotifyApp {
       if (!this.isPlaying) return;
       console.warn('Audio stream error, attempting fallback...', e);
       if (audioEl.src.includes('_320.mp4')) {
-        audioEl.src = audioEl.src.replace('_320.mp4', '_160.mp4');
+        this.switchStream(audioEl, audioEl.src.replace('_320.mp4', '_160.mp4'));
         audioEl.play().catch(() => { });
         return;
       }
       if (audioEl.src.includes('_160.mp4')) {
-        audioEl.src = audioEl.src.replace('_160.mp4', '_96.mp4');
+        this.switchStream(audioEl, audioEl.src.replace('_160.mp4', '_96.mp4'));
         audioEl.play().catch(() => { });
         return;
       }
@@ -2802,7 +2778,7 @@ class SpotifyApp {
       }
       // If offline stream failed and we are online, fallback to stream_url
       if (this.currentTrack && this.currentTrack.stream_url && audioEl.src.includes('/api/offline/')) {
-        audioEl.src = this.currentTrack.stream_url;
+        this.switchStream(audioEl, this.currentTrack.stream_url);
         audioEl.play().catch(() => { });
         return;
       }
@@ -4824,6 +4800,81 @@ class SpotifyApp {
     });
   }
 
+  /** The player whose song is on screen: while two songs overlap that is already the incoming one. */
+  shownAudio() {
+    return this.isCrossfading && this.secondaryAudio ? this.secondaryAudio : this.audio;
+  }
+
+  /** Moves the song on screen to a time in seconds. */
+  seekAudio(seconds) {
+    if (this.isCrossfading && this.crossfadeTimer) this.finishCrossfade();
+    try { this.audio.currentTime = seconds; } catch (ignored) { }
+  }
+
+  /** Another address for the same song: keep the place in it. */
+  switchStream(audioEl, url) {
+    const at = audioEl.currentTime || 0;
+    audioEl.src = url;
+    if (at > 1) {
+      try { audioEl.currentTime = at; } catch (ignored) { }
+    }
+  }
+
+  stopStallWatch() {
+    clearTimeout(this._stallTimer);
+    this._stallTimer = null;
+    this._stallKey = null;
+  }
+
+  /**
+   * The song stopped to load. After 7 s look for another copy; without one keep waiting while data
+   * still arrives, because slow internet is no reason to skip a good song.
+   */
+  watchForStall(audioEl) {
+    const track = this.currentTrack;
+    const key = `${track?.id}|${audioEl.src}`;
+    if (this._stallTimer && this._stallKey === key) return;
+    this.stopStallWatch();
+    this._stallKey = key;
+    const loaded = () => (audioEl.buffered.length ? audioEl.buffered.end(audioEl.buffered.length - 1) : 0);
+    let before = loaded();
+    let quietRounds = 0;
+    const check = first => {
+      this._stallTimer = null;
+      if (this._stallKey !== key || this.audio !== audioEl || this.currentTrack !== track
+        || !this.isPlaying || audioEl.paused || audioEl.readyState >= 3) return;
+      if (first && this._fallbackTriedFor !== track) this.attemptUniversalFallback(track, audioEl, true);
+      quietRounds = loaded() > before ? 0 : quietRounds + 1;
+      before = loaded();
+      if (quietRounds > 3) return this.skipBrokenTrack(track, audioEl); // about 40 s without any data
+      this._stallTimer = setTimeout(check, 11000);
+    };
+    this._stallTimer = setTimeout(() => check(true), 7000);
+  }
+
+  /** Shows on the play buttons that a song is still loading (only when it takes a moment). */
+  updateLoadingUI() {
+    const loading = () => {
+      const el = this.shownAudio();
+      if (!this.isPlaying || !this.currentTrack || !el) return false;
+      return this._findingSong === this.currentTrack || (!!el.getAttribute('src') && !el.error && el.readyState < 3);
+    };
+    const show = on => {
+      document.body.classList.toggle('song-loading', on);
+      ['btn-ctrl-play-pause', 'btn-mini-play-pause'].forEach(id => document.getElementById(id)?.setAttribute('aria-busy', String(on)));
+    };
+    if (!loading()) {
+      clearTimeout(this._loadingTimer);
+      this._loadingTimer = null;
+      show(false);
+    } else if (!this._loadingTimer) {
+      this._loadingTimer = setTimeout(() => {
+        this._loadingTimer = null;
+        if (loading()) show(true);
+      }, 450);
+    }
+  }
+
   /** Moves past a song that cannot be played, or stops when skipping would not help. */
   skipBrokenTrack(track, audioEl) {
     const stillWanted = () => this.currentTrack === track && this.audio === audioEl;
@@ -4845,31 +4896,44 @@ class SpotifyApp {
     setTimeout(() => { if (stillWanted() && this.isPlaying) this.playNext(); }, 1400);
   }
 
-  async attemptUniversalFallback(track, audioEl) {
-    if (!track) return;
+  /** slow: the song only loads slowly, so it stays when there is no other copy. */
+  async attemptUniversalFallback(track, audioEl, slow = false) {
+    if (!track || this._findingSong === track) return;
     this._fallbackTriedFor = track;
-    const giveUp = () => this.skipBrokenTrack(track, audioEl);
+    const giveUp = () => {
+      if (!slow) this.skipBrokenTrack(track, audioEl);
+      else if (this.currentTrack === track && this.audio === audioEl && audioEl.readyState < 3) this.showToast('Slow internet. Still loading this song...');
+    };
     if (!navigator.onLine) return giveUp();
+    const hadNoLink = !track.stream_url;
+    this._findingSong = track;
+    this.updateLoadingUI();
     try {
-      this.showToast(`Resolving alternative stream for "${track.title}"...`);
+      if (!slow) this.showToast(`Finding "${track.title}"...`);
       const q = encodeURIComponent(`${track.title} ${track.artist || ''}`);
       const res = await fetch(`${this.getServerBaseUrl()}/api/resolve/audio?title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&query=${q}`);
       if (!res.ok) throw new Error('Fallback failed');
       const data = await res.json();
       if (this.currentTrack !== track || this.audio !== audioEl) return; // another song was picked while this was loading
+      if (slow && audioEl.readyState >= 3) return; // it plays again by itself
       if (data.found && data.stream_url && data.stream_url !== audioEl.src) {
         track.stream_url = data.stream_url;
         track.source = data.source || 'backup';
         track.badge = data.badge || 'Studio 320k';
-        audioEl.src = data.stream_url;
-        this.showToast(`Auto-switched to working stream 🎵`);
+        this.switchStream(audioEl, data.stream_url);
         if (this.isPlaying) audioEl.play().catch(err => console.warn('Play after fallback failed', err));
+        if (hadNoLink && window.musicRooms?.activeRoom && window.musicRooms.canControlPlayback()) {
+          window.musicRooms.syncTrackFromPlayer(track);
+        }
       } else {
         giveUp();
       }
     } catch (err) {
       console.warn('Universal fallback error', err);
       giveUp();
+    } finally {
+      if (this._findingSong === track) this._findingSong = null;
+      this.updateLoadingUI();
     }
   }
 
@@ -6818,8 +6882,8 @@ class SpotifyApp {
         playlistName: this.currentPlaylistName,
         songs,
         index: this.currentIndex - start,
-        currentTime: this.audio ? Math.floor(this.audio.currentTime) : 0,
-        duration: this.audio && this.audio.duration ? Math.floor(this.audio.duration) : 0,
+        currentTime: Math.floor(this.shownAudio()?.currentTime || 0),
+        duration: Math.floor(this.shownAudio()?.duration || 0),
         isShuffle: this.isShuffle,
         repeatMode: this.repeatMode,
         upNextQueue: this.upNextQueue || [],
@@ -6920,13 +6984,6 @@ class SpotifyApp {
       if (this.playerAudioSource) this.playerAudioSource.innerText = '320 kbps Stream';
     }
 
-    if (!playUrl) {
-      this.updateTrackInfoUI(track);
-      this.updateActiveSongRows(track.id);
-      this.attemptUniversalFallback(track, this.audio);
-      return;
-    }
-
     this.scrubSlider.value = 0;
     this.scrubSlider.style.setProperty('--progress', '0%');
     this.miniProgressLine.style.width = '0%';
@@ -6951,30 +7008,35 @@ class SpotifyApp {
       } catch (e) { }
     }
 
-    // Hard stop primary audio before loading new track to guarantee 0 ms overlap
-    if (this.audio) {
+    this.stopStallWatch();
+    this.prebufferedTrackId = null;
+    this.isPlaying = true;
+    if (playUrl) {
+      // Hard stop primary audio before loading new track to guarantee 0 ms overlap
       try {
         this.audio.pause();
         this.audio.currentTime = 0;
       } catch (e) { }
+      this.audio.src = playUrl;
+      this.audio.volume = this.getTargetVolume();
+      this.audio.muted = false;
+      this.audio.play().catch(e => console.warn('Play error:', e));
+    } else {
+      // No link yet: silence the old song (without a "pause", nobody paused) and look for this one
+      this.audio.removeAttribute('src');
+      this.audio.load();
+      this.attemptUniversalFallback(track, this.audio);
     }
-
-    this.audio.src = playUrl;
-    this.prebufferedTrackId = null;
-
-    this.audio.volume = this.getTargetVolume();
-    this.audio.muted = false;
-    this.audio.play().catch(e => console.warn('Play error:', e));
-
-    this.isPlaying = true;
     this.updatePlayStateUI(true);
+    this.updateLoadingUI();
 
     this.updateTrackInfoUI(track);
     this.updateActiveSongRows(track.id);
     this.fetchLyrics(track);
 
     // Sync room if user is host/DJ in an active room
-    if (window.musicRooms && window.musicRooms.activeRoom && window.musicRooms.canControlPlayback()) {
+    // (a song without a link is sent when its link is found)
+    if (playUrl && window.musicRooms && window.musicRooms.activeRoom && window.musicRooms.canControlPlayback()) {
       window.musicRooms.syncTrackFromPlayer(track);
     }
     this.updateMediaSession(track);
@@ -7133,9 +7195,7 @@ class SpotifyApp {
     };
     setTimeout(refreshQueue, 0);
 
-    // Car Mode UI Sync & Smart Wi-Fi Stream Pre-Caching
     this.updateCarModeUI();
-    this.precacheUpcomingTracks();
 
     // Dynamic Island & AndroidBridge Sync
     this.updateDynamicIslandUI();
@@ -7279,7 +7339,7 @@ class SpotifyApp {
     }
     // True 1-click toggle based on actual audio playback state
     // (in a crossfade the old song may have ended already while the new one plays)
-    if (this.audio && (!this.audio.paused || (this.isCrossfading && this.isPlaying))) {
+    if (this.audio && (!this.audio.paused || (this.isPlaying && (this.isCrossfading || this._findingSong === this.currentTrack)))) {
       this.pauseAudio();
     } else {
       this.playAudio();
@@ -7360,6 +7420,7 @@ class SpotifyApp {
     if (this.isCrossfading && this.crossfadeTimer) this.finishCrossfade();
     this.isPlaying = false;
     this.updatePlayStateUI(false);
+    this.updateLoadingUI();
     if (window.musicRooms && window.musicRooms.activeRoom && window.musicRooms.canControlPlayback()) {
       const curMs = Math.round((this.audio?.currentTime || 0) * 1000);
       window.musicRooms.sendPlaybackSync(curMs, false);
@@ -7390,7 +7451,7 @@ class SpotifyApp {
     const dur = this.getActiveDuration();
     if (this.audio && dur > 0) {
       const s = Math.max(0, Math.min(dur, parseFloat(seconds)));
-      try { this.audio.currentTime = s; } catch (ignored) { }
+      this.seekAudio(s);
       const pct = (s / dur) * 100;
       this.scrubSlider.value = pct;
       this.scrubSlider.style.setProperty('--progress', pct + '%');
@@ -7433,8 +7494,17 @@ class SpotifyApp {
       // Keep the pick until the song changes, so the song pre-loaded is the one that plays.
       const pick = this._shufflePick;
       if (pick && pick.list === list && pick.length === list.length && pick.from === this.currentIndex) return pick.idx;
-      let idx = Math.floor(Math.random() * list.length);
-      if (idx === this.currentIndex) idx = (idx + 1) % list.length;
+      // Every song once before any song comes again
+      if (this._shuffleHeard?.list !== list) this._shuffleHeard = { list, ids: new Set() };
+      const heard = this._shuffleHeard.ids;
+      heard.add(this.currentTrack?.id);
+      const others = list.map((_, i) => i).filter(i => i !== this.currentIndex);
+      let choice = others.filter(i => !heard.has(list[i]?.id));
+      if (!choice.length) {
+        heard.clear();
+        choice = others;
+      }
+      const idx = choice[Math.floor(Math.random() * choice.length)];
       this._shufflePick = { list, length: list.length, from: this.currentIndex, idx };
       return idx;
     }
@@ -7448,6 +7518,7 @@ class SpotifyApp {
     const playing = this.playingList();
     const current = playing[this.currentIndex];
     this._playingSongs = this.currentPlaylistSongs = playing.filter(t => t === current || !isUnwanted(t));
+    if (this._shuffleHeard?.list === playing) this._shuffleHeard.list = this._playingSongs;
     if (current) this.currentIndex = this.currentPlaylistSongs.indexOf(current);
     this.upNextQueue = (this.upNextQueue || []).filter(t => !isUnwanted(t));
     this.updateQueueBadge();
@@ -7587,6 +7658,8 @@ class SpotifyApp {
     this.prebufferedTrackId = null;
     // Errors on the incoming player are not handled until it is the main one
     if (this.audio.error) this.audio.dispatchEvent(new Event('error'));
+    else if (this.isPlaying && this.audio.readyState < 3) this.watchForStall(this.audio);
+    this.updateLoadingUI();
     setTimeout(() => this.prebufferNextTrack(), 3000);
   }
 
@@ -7713,8 +7786,8 @@ class SpotifyApp {
     }
 
     // Only restart current song if > 3s AND NOT forced by next/prev controls
-    if (!forcePrevious && this.audio && this.audio.currentTime > 3) {
-      this.audio.currentTime = 0;
+    if (!forcePrevious && this.audio && this.shownAudio().currentTime > 3) {
+      this.seekAudio(0);
       return;
     }
 
@@ -7749,8 +7822,8 @@ class SpotifyApp {
   seekRelative(seconds) {
     const dur = this.getActiveDuration();
     if (!this.audio || dur <= 0) return;
-    const targetTime = Math.max(0, Math.min(dur, (this.audio.currentTime || 0) + seconds));
-    try { this.audio.currentTime = targetTime; } catch (ignored) { }
+    const targetTime = Math.max(0, Math.min(dur, (this.shownAudio().currentTime || 0) + seconds));
+    this.seekAudio(targetTime);
     const pct = (targetTime / dur) * 100;
     this.scrubSlider.value = pct;
     this.scrubSlider.style.setProperty('--progress', pct + '%');
@@ -9502,7 +9575,7 @@ class SpotifyApp {
         const dur = this.getActiveDuration();
         if (t >= 0 && this.audio && dur > 0) {
           this.triggerHaptic(15);
-          try { this.audio.currentTime = t; } catch (ignored) { }
+          this.seekAudio(t);
           const pct = (t / dur) * 100;
           this.scrubSlider.value = pct;
           this.scrubSlider.style.setProperty('--progress', pct + '%');
@@ -9735,7 +9808,7 @@ class SpotifyApp {
         const dur = this.getActiveDuration();
         if (details.seekTime !== undefined && dur > 0) {
           const targetTime = Math.max(0, Math.min(dur, details.seekTime));
-          try { this.audio.currentTime = targetTime; } catch (ignored) { }
+          this.seekAudio(targetTime);
           const pct = (targetTime / dur) * 100;
           this.scrubSlider.value = pct;
           this.scrubSlider.style.setProperty('--progress', pct + '%');
@@ -9884,7 +9957,7 @@ class SpotifyApp {
     this.nowPlayingSheet.style.transform = '';
     const dur = this.getActiveDuration();
     if (dur > 0 && this.audio) {
-      this.updateWaveformProgress(this.audio.currentTime / dur);
+      this.updateWaveformProgress(this.shownAudio().currentTime / dur);
     }
   }
 
@@ -10104,25 +10177,6 @@ class SpotifyApp {
     if (this.btnCarLike) {
       this.btnCarLike.classList.toggle('active', isLiked);
     }
-  }
-
-  // ================= 2. SMART WI-FI STREAM PRE-CACHING =================
-  async precacheUpcomingTracks() {
-    if (!('caches' in window) || !navigator.onLine) return;
-    try {
-      const cache = await caches.open('musiqora-stream-cache');
-      {
-        const nextTrack = this.peekNextTrack();
-        if (nextTrack && nextTrack.stream_url && !nextTrack.stream_url.startsWith('blob:') && !nextTrack.stream_url.startsWith('data:')) {
-          const match = await cache.match(nextTrack.stream_url);
-          if (!match) {
-            fetch(nextTrack.stream_url, { mode: 'cors' }).then(res => {
-              if (res.ok) cache.put(nextTrack.stream_url, res);
-            }).catch(() => { });
-          }
-        }
-      }
-    } catch (e) { }
   }
 
   // ================= 3. VOICE SEARCH =================
@@ -10647,7 +10701,7 @@ class SpotifyApp {
         this.btnToolLyrics?.classList.add('active');
         this.renderLyrics();
         if (this.audio) {
-          this.updateActiveLyric(this.audio.currentTime || 0);
+          this.updateActiveLyric(this.shownAudio().currentTime || 0);
           setTimeout(() => {
             if (this.currentLyricIndex >= 0) {
               const activeEl = document.getElementById(`lyric-${this.currentLyricIndex}`);
@@ -11337,9 +11391,8 @@ class SpotifyApp {
   }
 
   getActiveDuration() {
-    if (this.audio && this.audio.duration && !isNaN(this.audio.duration) && isFinite(this.audio.duration) && this.audio.duration > 0) {
-      return this.audio.duration;
-    }
+    const dur = this.shownAudio()?.duration;
+    if (dur > 0 && isFinite(dur)) return dur;
     return this.getTrackDurationSeconds(this.currentTrack);
   }
 
@@ -14001,7 +14054,7 @@ class SpotifyApp {
     }
     const islandTimer = document.getElementById('island-time-current');
     if (islandTimer && this.audio) {
-      islandTimer.innerText = this.formatTime(this.audio.currentTime || 0);
+      islandTimer.innerText = this.formatTime(this.shownAudio().currentTime || 0);
     }
   }
 
