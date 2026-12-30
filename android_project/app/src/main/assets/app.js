@@ -2847,12 +2847,14 @@ class SpotifyApp {
       localStorage.setItem('musiqora_theme_v4', '1');
       localStorage.removeItem('musiqora_theme_v3');
     }
-    // God Emperor is the default (it replaced a theme called "doom"). Midnight Blue was saved on every launch, so move those people once.
-    if (!localStorage.getItem('musiqora_theme_v5')) {
-      if (localStorage.getItem('musiqora_ui_theme') === 'midnight') localStorage.removeItem('musiqora_ui_theme');
-      localStorage.setItem('musiqora_theme_v5', '1');
+    // Midnight Blue is the default again. For a short time a green theme ("doom") and God Emperor were given
+    // to everyone and saved on launch, so move those people back once; God Emperor stays in the menu.
+    if (!localStorage.getItem('musiqora_theme_v6')) {
+      if (['doom', 'emperor'].includes(localStorage.getItem('musiqora_ui_theme'))) localStorage.removeItem('musiqora_ui_theme');
+      localStorage.setItem('musiqora_theme_v6', '1');
+      localStorage.removeItem('musiqora_theme_v5');
     }
-    const savedTheme = localStorage.getItem('musiqora_ui_theme') || 'emperor';
+    const savedTheme = localStorage.getItem('musiqora_ui_theme') || 'midnight';
     this.applyTheme(savedTheme, false);
   }
 
@@ -4727,7 +4729,7 @@ class SpotifyApp {
       }
     };
 
-    if (!themes[themeKey]) themeKey = 'emperor';
+    if (!themes[themeKey]) themeKey = 'midnight';
     const t = themes[themeKey];
     this.currentThemeKey = themeKey;
     localStorage.setItem('musiqora_ui_theme', themeKey);
